@@ -19,7 +19,7 @@ metadata:
 
 ## Tổng quan & Khi nào sử dụng
 
-Tự động hóa đồng bộ đa repo an toàn bằng `scripts/sync/repo-sync.js`: kiểm tra working tree sạch → `git fetch --all --prune` → `git pull --ff-only` toàn bộ nhánh local → checkout trả lại nhánh ban đầu → xuất bảng Markdown tổng hợp. Mặc định bỏ qua repo dirty (`DIRTY_SKIPPED`) để tránh mất code dở.
+Tự động hóa đồng bộ đa repo an toàn bằng `scripts/sync/repo-sync.js`: kiểm tra working tree sạch → `git fetch --all --prune` → `git pull --ff-only` toàn bộ nhánh local của từng repo → checkout trả lại nhánh (hoặc detached commit) ban đầu → xuất bảng Markdown tổng hợp. Mặc định bỏ qua repo dirty (`DIRTY_SKIPPED`) để tránh mất code dở.
 
 - **Dùng khi:** Cần cập nhật code mới nhất trước `/qa-code2spec`, `/qa-full-pipeline`, `/e2e-delivery`, review MR hoặc khi user yêu cầu pull/sync repo.
 - **Khi KHÔNG sử dụng:** Repo đang commit/rebase dở cần giữ thay đổi (trừ `--stash`), chưa có remote origin, hoặc cần `git push`/`git commit` (CẤM TUYỆT ĐỐI mọi thao tác push).
@@ -33,18 +33,19 @@ node ${AGENT_SKILLS_HOME:-.}/scripts/sync/repo-sync.js [flags]
 ```
 
 **Quy trình tự động bên trong `repo-sync.js`:**
-1. **Định vị Repo:** Tra alias `-p <name>` từ `config/projects.json` (repo đơn hoặc quét cụm repo con, loại trừ `node_modules`/`.git`/`venv`) hoặc dùng CWD.
-2. **An toàn Working Tree (`git status --porcelain`):** Lưu `initialBranch`; mặc định `DIRTY_SKIPPED` nếu dirty · `--stash` để auto-stash/pop · `--force` (chỉ khi user xác nhận) để `git reset --hard HEAD && git clean -fd`.
-3. **Fetch & Pull `--ff-only`:** Chạy `git fetch --all --prune`, duyệt nhánh `refs/heads/*` kéo `git pull --ff-only` (trừ `--dry-run`), phân loại `PULLED` / `UP_TO_DATE` / `DIVERGED` / `AHEAD`.
-4. **Khôi phục & Báo cáo:** Checkout về `initialBranch` và xuất bảng Markdown (Repository, Nhánh, Trạng thái, Delta, Commit SHA, Ghi chú).
+1. **Định vị Repo:** Tra alias `-p <name>` từ `config/projects.json` + `PROJECT_SCAN_DIRS` (quét đệ quy tối đa 3 cấp, dừng tại `.git`, loại trừ `node_modules`/`venv`/`workspace`) hoặc dùng CWD.
+2. **An toàn Working Tree (`git status --porcelain`):** Lưu `initialBranch`/`initialSha`; mặc định `DIRTY_SKIPPED` nếu dirty · `--stash` để auto-stash/pop (nếu pop xung đột sẽ khôi phục cây sạch và giữ nguyên stash trong `git stash list`, báo `STASH_CONFLICT`) · `--force` (chỉ khi user xác nhận) để `git reset --hard HEAD && git clean -fd`.
+3. **Fetch & Pull `--ff-only` toàn bộ nhánh:** Chạy `git fetch --all --prune`, duyệt **toàn bộ nhánh local** (`refs/heads/*`, trừ khi chỉ định `-b <nhánh>` hoặc `--primary-only`) kéo `git pull --ff-only` (trừ `--dry-run`), phân loại `PULLED` / `UP_TO_DATE` / `DIVERGED` / `AHEAD`.
+4. **Khôi phục & Báo cáo:** Checkout về trạng thái ban đầu và xuất bảng Markdown (hoặc JSON khi có `--json`).
 
 ### Hệ thống Cờ Hỗ Trợ
 | Cờ | Biến thể | Ý nghĩa |
 |---|---|---|
 | `-p <name>` | `--project <name>`, `project: <name>` | Alias dự án trong `config/projects.json` hoặc đường dẫn |
-| `-b <name>` | `--branch <name>`, `branch: <name>` | Checkout và ưu tiên đồng bộ nhánh chỉ định |
+| `-b <name>` | `--branch <name>`, `branch: <name>` | Chỉ đồng bộ nhánh chỉ định (checkout từ origin nếu chưa có ở local) |
 | `--stash` / `--force` | — | Auto-stash/pop khi dirty / Reset sạch (KHÔNG hoàn tác được) |
-| `--dry-run` / `--all` / `--list` | — | Chỉ xem delta / Sync tất cả alias / Liệt kê dự án |
+| `--dry-run` / `--primary-only` | — | Chỉ xem delta / Chỉ pull nhánh chính (`main`/`master`/`uat`/`dev`/`develop`) |
+| `--all` / `--list` / `--json` | — | Sync tất cả alias / Liệt kê dự án / Xuất JSON có cấu trúc |
 
 **Ví dụ:** `/sync -p order-service` · `/sync -p 3.1 --stash` · `npm run sync -- -p order-service`
 

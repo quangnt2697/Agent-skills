@@ -439,6 +439,17 @@ export async function downloadFigmaFrame(fileKeyOrUrl, nodeId, outputPath, optio
   }
 }
 
+/**
+ * Fast-Path: Đồng bộ (fetch & pull toàn bộ nhánh) các repo qua n8n -> Host Runner Bridge
+ * @param {object} [params] { project, branch, all, stash, dryRun, primaryOnly }
+ * @param {object} [options] { timeoutMs: number }
+ * @returns {Promise<object>}
+ */
+export async function syncRepos(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 310000;
+  return await callN8nWebhook('repo-sync', params, timeoutMs);
+}
+
 // ── CLI ENTRYPOINT (Chống sai lệch kiến trúc) ──────────────────────────────
 // Cho phép gọi trực tiếp script này từ Bash thay vì chỉ làm JS Module
 // Dùng pathToFileURL để đảm bảo portable trên Windows (path separator khác nhau)
@@ -524,6 +535,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           break;
         case 'triggerAgentSkill':
           result = await triggerAgentSkill(args[1], args[2], JSON.parse(args[3] || '{}'));
+          break;
+        case 'syncRepos':
+          result = await syncRepos(JSON.parse(args[1] || '{}'));
           break;
         default:
           console.error(`Unknown action: ${action}`);

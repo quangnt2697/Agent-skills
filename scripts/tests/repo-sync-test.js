@@ -9,10 +9,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
+import { execFileSync } from 'node:child_process';
 import {
   parseArgs,
   loadProjectsConfig,
   resolveTargetProjects,
+  syncSingleRepo,
   formatReport
 } from '../sync/repo-sync.js';
 
@@ -62,6 +64,14 @@ test('repo-sync parseArgs: Nhận diện đúng các cờ boolean (--stash, --dr
 
   const t5 = parseArgs('-p openapi-tyk --no-reset');
   assert.equal(t5.noReset, true);
+
+  const t6 = parseArgs('-p "/Users/me/DNSE Trading/web/dnse-trading" --primary-only --json');
+  assert.equal(t6.project, '/Users/me/DNSE Trading/web/dnse-trading');
+  assert.equal(t6.primaryOnly, true);
+  assert.equal(t6.json, true);
+
+  const t7 = parseArgs(['-p', '/Users/me/DNSE Trading/mobile']);
+  assert.equal(t7.project, '/Users/me/DNSE Trading/mobile');
 });
 
 test('repo-sync loadProjectsConfig: Đọc và phân giải danh sách alias từ fixture projects.json', (t) => {
@@ -222,5 +232,123 @@ test('repo-sync formatReport: Hiển thị đúng trạng thái UNBORN và LOCAL
   assert.ok(md.includes('⚪ Unborn'));
   assert.ok(md.includes('⚪ Local-only'));
   assert.ok(md.includes('⚠️ Bỏ qua: 2'));
+});
+
+function gitCmd(cwd, args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+test('repo-sync syncSingleRepo: Pull TOÀN BỘ các nhánh local (kể cả feature/release) và giữ nguyên initialBranch', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-sync-all-branches-'));
+  const remoteDir = path.join(tmpDir, 'remote.git');
+  const upstreamWork = path.join(tmpDir, 'upstream-work');
+  const localDir = path.join(tmpDir, 'local-repo');
+
+  t.after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  gitCmd(tmpDir, ['init', '--bare', remoteDir]);
+  gitCmd(tmpDir, ['clone', remoteDir, upstreamWork]);
+  gitCmd(upstreamWork, ['config', 'user.email', 'test@example.com']);
+  gitCmd(upstreamWork, ['config', 'user.name', 'Test User']);
+  gitCmd(upstreamWork, ['checkout', '-b', 'main']);
+  fs.writeFileSync(path.join(upstreamWork, 'README.md'), 'v1\n');
+  gitCmd(upstreamWork, ['add', '.']);
+  gitCmd(upstreamWork, ['commit', '-m', 'init main']);
+  gitCmd(upstreamWork, ['push', '-u', 'origin', 'main']);
+
+  gitCmd(upstreamWork, ['checkout', '-b', 'feature/krx-sync']);
+  fs.writeFileSync(path.join(upstreamWork, 'feature.txt'), 'f1\n');
+  gitCmd(upstreamWork, ['add', '.']);
+  gitCmd(upstreamWork, ['commit', '-m', 'init feature']);
+  gitCmd(upstreamWork, ['push', '-u', 'origin', 'feature/krx-sync']);
+
+  // Clone local repo có cả main và feature/krx-sync
+  gitCmd(tmpDir, ['clone', remoteDir, localDir]);
+  gitCmd(localDir, ['config', 'user.email', 'test@example.com']);
+  gitCmd(localDir, ['config', 'user.name', 'Test User']);
+  gitCmd(localDir, ['checkout', 'main']);
+  gitCmd(localDir, ['checkout', '-b', 'feature/krx-sync', 'origin/feature/krx-sync']);
+
+  // Push commit mới lên CẢ 2 nhánh ở remote
+  gitCmd(upstreamWork, ['checkout', 'main']);
+  fs.writeFileSync(path.join(upstreamWork, 'README.md'), 'v2\n');
+  gitCmd(upstreamWork, ['commit', '-am', 'update main v2']);
+  gitCmd(upstreamWork, ['push', 'origin', 'main']);
+
+  gitCmd(upstreamWork, ['checkout', 'feature/krx-sync']);
+  fs.writeFileSync(path.join(upstreamWork, 'feature.txt'), 'f2\n');
+  gitCmd(upstreamWork, ['commit', '-am', 'update feature v2']);
+  gitCmd(upstreamWork, ['push', 'origin', 'feature/krx-sync']);
+
+  // Local đang đứng ở feature/krx-sync -> sync phải pull cả main lẫn feature/krx-sync rồi quay lại feature/krx-sync
+  const res = await syncSingleRepo(localDir, {});
+  assert.equal(res.status, 'PULLED');
+  assert.equal(res.currentBranch, 'feature/krx-sync');
+  assert.equal(res.branches.length, 2);
+  const byName = Object.fromEntries(res.branches.map(b => [b.name, b]));
+  assert.equal(byName['main'].status, 'PULLED');
+  assert.equal(byName['main'].behind, 1);
+  assert.equal(byName['feature/krx-sync'].status, 'PULLED');
+  assert.equal(byName['feature/krx-sync'].behind, 1);
+  assert.equal(fs.readFileSync(path.join(localDir, 'feature.txt'), 'utf8').trim(), 'f2');
+});
+
+test('repo-sync syncSingleRepo: Báo lỗi khi -b không tồn tại và xử lý STASH_CONFLICT an toàn', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-sync-edge-'));
+  const remoteDir = path.join(tmpDir, 'remote.git');
+  const upstreamWork = path.join(tmpDir, 'upstream-work');
+  const localDir = path.join(tmpDir, 'local-repo');
+
+  t.after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  gitCmd(tmpDir, ['init', '--bare', remoteDir]);
+  gitCmd(tmpDir, ['clone', remoteDir, upstreamWork]);
+  gitCmd(upstreamWork, ['config', 'user.email', 'test@example.com']);
+  gitCmd(upstreamWork, ['config', 'user.name', 'Test User']);
+  gitCmd(upstreamWork, ['checkout', '-b', 'main']);
+  fs.writeFileSync(path.join(upstreamWork, 'shared.txt'), 'base\n');
+  gitCmd(upstreamWork, ['add', '.']);
+  gitCmd(upstreamWork, ['commit', '-m', 'init']);
+  gitCmd(upstreamWork, ['push', '-u', 'origin', 'main']);
+
+  gitCmd(tmpDir, ['clone', remoteDir, localDir]);
+  gitCmd(localDir, ['config', 'user.email', 'test@example.com']);
+  gitCmd(localDir, ['config', 'user.name', 'Test User']);
+  gitCmd(localDir, ['checkout', 'main']);
+
+  // 1. Nhánh không tồn tại -> ERROR thay vì UP_TO_DATE
+  const missingRes = await syncSingleRepo(localDir, { branch: 'nonexistent-branch-xyz' });
+  assert.equal(missingRes.status, 'ERROR');
+  assert.equal(missingRes.branches[0].status, 'ERROR');
+
+  // 2. Stash conflict khi cùng sửa shared.txt
+  fs.writeFileSync(path.join(upstreamWork, 'shared.txt'), 'remote change\n');
+  gitCmd(upstreamWork, ['commit', '-am', 'remote change']);
+  gitCmd(upstreamWork, ['push', 'origin', 'main']);
+
+  fs.writeFileSync(path.join(localDir, 'shared.txt'), 'local change\n');
+  const conflictRes = await syncSingleRepo(localDir, { stash: true });
+  assert.equal(conflictRes.status, 'STASH_CONFLICT');
+  // Working tree được dọn sạch conflict marker và stash vẫn còn nguyên trong stash list
+  assert.equal(gitCmd(localDir, ['status', '--porcelain']), '');
+  assert.ok(gitCmd(localDir, ['stash', 'list']).includes('auto-stash-before-repo-sync'));
+});
+
+test('repo-sync resolveTargetProjects: Hỗ trợ tìm repo lồng nhiều tầng trong nhóm', (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-sync-nested-'));
+  const nestedRepo = path.join(tmpDir, 'group', 'sub', 'deep-repo');
+  fs.mkdirSync(path.join(nestedRepo, '.git'), { recursive: true });
+
+  t.after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const targets = resolveTargetProjects('group', { group: path.join(tmpDir, 'group') });
+  assert.equal(targets.length, 1);
+  assert.equal(targets[0].name, 'deep-repo');
 });
 
