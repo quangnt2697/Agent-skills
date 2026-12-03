@@ -879,6 +879,7 @@ export async function handleRepoSync(payload = {}, rootDir = projectRoot) {
   const branch = String(payload.branch || '').trim();
   const useAll = payload.all !== undefined ? Boolean(payload.all) : !project;
   const stash = payload.stash !== undefined ? Boolean(payload.stash) : false;
+  const keepLocal = Boolean(payload.keepLocal);
   const dryRun = Boolean(payload.dryRun);
   const primaryOnly = Boolean(payload.primaryOnly);
 
@@ -926,6 +927,7 @@ export async function handleRepoSync(payload = {}, rootDir = projectRoot) {
   else if (useAll) cliArgs.push('--all');
   if (branch) cliArgs.push('-b', branch);
   if (stash) cliArgs.push('--stash');
+  if (keepLocal) cliArgs.push('--keep-local');
   if (dryRun) cliArgs.push('--dry-run');
   if (primaryOnly) cliArgs.push('--primary-only');
   cliArgs.push('--json');

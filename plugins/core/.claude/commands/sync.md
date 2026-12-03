@@ -8,9 +8,10 @@ Lệnh đồng bộ nhanh mã nguồn: TẬP TRUNG DUY NHẤT VÀO CHỨC NĂNG 
 Trích xuất các cờ từ câu lệnh:
 - `-p <tên>`, `--project <tên>`, `project: <tên>`: Tên alias dự án trong `config/projects.json` hoặc đường dẫn thư mục.
 - `-b <nhánh>`, `--branch <nhánh>`, `branch: <nhánh>`: Chỉ pull riêng nhánh chỉ định (mặc định: pull **toàn bộ các nhánh local** của repo).
-- `--force`: Cho phép `git reset --hard` + `git clean -fd` khi có thay đổi chưa commit (mặc định: bỏ qua repo dirty để tránh mất code).
+- `--keep-local`: Giữ nguyên thay đổi local (bỏ qua repo dirty và nhánh diverged/ahead thay vì reset theo remote).
 - `--stash`: Tự động stash thay đổi dở dang trước khi pull và pop lại (nếu conflict vẫn giữ nguyên stash trong `git stash list`).
-- `--dry-run`: Chỉ kiểm tra độ lệch commit mà không pull thật.
+- `--force`: Cưỡng bức reset cả với repo công cụ `agent-skills`.
+- `--dry-run`: Chỉ kiểm tra độ lệch commit mà không pull/reset thật.
 - `--primary-only`: Chỉ đồng bộ các nhánh chính (`main`, `master`, `uat`, `dev`, `develop`).
 - `--all`: Đồng bộ toàn bộ các dự án trong cấu hình.
 - `--list`: Liệt kê danh sách các dự án có trong cấu hình.
@@ -29,5 +30,5 @@ In trực tiếp bảng báo cáo Markdown từ kết quả thực thi của scr
 ## 🔒 Scope Boundaries & Immutable Hard Stops (Bắt buộc tuân thủ 100%)
 
 1. **CHỈ LÀM (TIER 2b - EXTERNAL-WRITE):** Lệnh này CHỈ làm nhiệm vụ fetch/pull mã nguồn của các repositories cấu hình về máy cục bộ an toàn và in bảng báo cáo trạng thái.
-2. **TUYỆT ĐỐI CẤM (STRICT FORBIDDEN):** TUYỆT ĐỐI CẤM phân tích logic nghiệp vụ, cấm viết spec, cấm viết test, cấm sửa đổi mã nguồn. Mặc định cấm reset làm mất uncommitted changes; cờ `--force` (`git reset --hard` + `git clean -fd`) là hành vi không thể hoàn tác (Trường hợp #5 của `autonomy-contract.md`), bắt buộc phải có sự chỉ định hoặc xác nhận rõ từ người dùng.
+2. **TUYỆT ĐỐI CẤM (STRICT FORBIDDEN):** TUYỆT ĐỐI CẤM `git commit`, `git merge`, `git push`, phân tích logic nghiệp vụ, viết spec, viết test hoặc sửa đổi code ứng dụng. Với repo dự án, mặc định ưu tiên lấy code mới nhất từ remote (không giữ thay đổi local, trừ khi có `--keep-local`/`--stash`); riêng repo công cụ `agent-skills` yêu cầu có cờ `--force` mới reset thay đổi local.
 3. **ĐIỀU KIỆN DỪNG (HARD STOP):** In bảng báo cáo pull code xong là DỪNG LẠI NGAY.

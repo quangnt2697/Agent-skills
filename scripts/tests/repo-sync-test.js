@@ -352,3 +352,57 @@ test('repo-sync resolveTargetProjects: Hỗ trợ tìm repo lồng nhiều tần
   assert.equal(targets[0].name, 'deep-repo');
 });
 
+test('repo-sync syncSingleRepo: Mặc định ưu tiên remote (xóa thay đổi local & reset nhánh diverged, KHÔNG commit/merge) và hỗ trợ --keep-local', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-sync-mirror-'));
+  const remoteDir = path.join(tmpDir, 'remote.git');
+  const upstreamWork = path.join(tmpDir, 'upstream-work');
+  const localDir = path.join(tmpDir, 'local-repo');
+
+  t.after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  gitCmd(tmpDir, ['init', '--bare', remoteDir]);
+  gitCmd(tmpDir, ['clone', remoteDir, upstreamWork]);
+  gitCmd(upstreamWork, ['config', 'user.email', 'test@example.com']);
+  gitCmd(upstreamWork, ['config', 'user.name', 'Test User']);
+  gitCmd(upstreamWork, ['checkout', '-b', 'main']);
+  fs.writeFileSync(path.join(upstreamWork, 'app.txt'), 'base\n');
+  gitCmd(upstreamWork, ['add', '.']);
+  gitCmd(upstreamWork, ['commit', '-m', 'base']);
+  gitCmd(upstreamWork, ['push', '-u', 'origin', 'main']);
+
+  gitCmd(tmpDir, ['clone', remoteDir, localDir]);
+  gitCmd(localDir, ['config', 'user.email', 'test@example.com']);
+  gitCmd(localDir, ['config', 'user.name', 'Test User']);
+  gitCmd(localDir, ['checkout', 'main']);
+
+  // Tạo commit riêng ở local + thay đổi dirty + file untracked -> tạo diverged
+  fs.writeFileSync(path.join(localDir, 'local-only.txt'), 'junk commit\n');
+  gitCmd(localDir, ['add', '.']);
+  gitCmd(localDir, ['commit', '-m', 'local diverged commit']);
+  fs.writeFileSync(path.join(localDir, 'app.txt'), 'dirty edit\n');
+  fs.writeFileSync(path.join(localDir, 'untracked.txt'), 'untracked\n');
+
+  // Remote cũng có commit mới
+  fs.writeFileSync(path.join(upstreamWork, 'app.txt'), 'remote latest\n');
+  gitCmd(upstreamWork, ['commit', '-am', 'remote latest']);
+  gitCmd(upstreamWork, ['push', 'origin', 'main']);
+  const remoteSha = gitCmd(upstreamWork, ['rev-parse', 'HEAD']);
+
+  // 1. Với --keep-local: phải giữ nguyên dirty -> DIRTY_SKIPPED
+  const kept = await syncSingleRepo(localDir, { keepLocal: true });
+  assert.equal(kept.status, 'DIRTY_SKIPPED');
+  assert.equal(fs.readFileSync(path.join(localDir, 'app.txt'), 'utf8').trim(), 'dirty edit');
+
+  // 2. Mặc định (không --keep-local): bỏ thay đổi local, reset cứng theo remote, KHÔNG merge commit
+  const synced = await syncSingleRepo(localDir, {});
+  assert.equal(synced.status, 'PULLED');
+  assert.equal(synced.wasReset, true);
+  assert.equal(gitCmd(localDir, ['rev-parse', 'HEAD']), remoteSha);
+  assert.equal(gitCmd(localDir, ['status', '--porcelain']), '');
+  assert.equal(fs.readFileSync(path.join(localDir, 'app.txt'), 'utf8').trim(), 'remote latest');
+  assert.equal(fs.existsSync(path.join(localDir, 'local-only.txt')), false);
+  assert.equal(fs.existsSync(path.join(localDir, 'untracked.txt')), false);
+});
+

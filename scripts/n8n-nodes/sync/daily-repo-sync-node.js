@@ -27,7 +27,8 @@ const params = json.params || body.params || {};
 const targetProject = String(params.project || body.project || json.project || '').trim();
 const targetBranch = String(params.branch || body.branch || json.branch || '').trim();
 const rawStash = params.stash ?? body.stash ?? json.stash;
-const useStash = rawStash !== undefined ? Boolean(rawStash) : true;
+const useStash = rawStash !== undefined ? Boolean(rawStash) : false;
+const keepLocal = Boolean(params.keepLocal ?? body.keepLocal ?? json.keepLocal);
 const dryRun = Boolean(params.dryRun ?? body.dryRun ?? json.dryRun);
 const primaryOnly = Boolean(params.primaryOnly ?? body.primaryOnly ?? json.primaryOnly);
 
@@ -120,6 +121,7 @@ try {
     branch: targetBranch,
     all: !targetProject,
     stash: useStash,
+    keepLocal,
     dryRun,
     primaryOnly
   });
@@ -141,6 +143,7 @@ if (!syncData && workspaceDir !== '/workspace' && !fs.existsSync('/.dockerenv'))
   else cliArgs.push('--all');
   if (targetBranch) cliArgs.push('-b', targetBranch);
   if (useStash) cliArgs.push('--stash');
+  if (keepLocal) cliArgs.push('--keep-local');
   if (dryRun) cliArgs.push('--dry-run');
   if (primaryOnly) cliArgs.push('--primary-only');
   cliArgs.push('--json');
@@ -213,7 +216,7 @@ else if (errCount > 0) headerEmoji = '⚠️';
 else if (pulledCount > 0) headerEmoji = '🚀';
 
 const finalMessage = `${headerEmoji} **[Repo Sync - ${runTime}]** (${targetLabel})\n\n${reportText}`;
-const shouldNotifySlack = Boolean(isError || errCount > 0 || pulledCount > 0);
+const shouldNotifySlack = Boolean(isError || errCount > 0 || pulledCount > 0 || resetCount > 0);
 
 // Ghi audit log lịch sử chạy sync để dễ kiểm tra
 try {
