@@ -28,8 +28,8 @@ metadata:
 ## 2. Quy trình 5 Phase Điều phối
 - **Phase 0 (Pre-flight Validation):** Kiểm tra sự tồn tại của `final.md`, nạp biến môi trường `.env`, thiết lập trạng thái pipeline.
 - **Phase 1 (Test Design - `qa-test-design`):** Sinh `checklist.md`, sinh `{issueKey}.feature`, chạy `qa-validate.js` (exit 0 mới được đi tiếp).
-- **Phase 2 (Test Automation - `qa-auto-design`):** Khảo sát codebase (Recon), sinh mã phân tầng POM/Service + Test steps, thẩm định cú pháp (`pytest --collect-only`).
-- **Phase 3 (Test Execution - `qa-run-test`):** Thực thi toàn bộ test suite, ghi nhận log vào `test-output.log` và xuất báo cáo chi tiết `report.md`.
+- **Phase 2 (Test Automation - `qa-auto-design`):** Khảo sát codebase (Recon/AST outline), chia micro-task theo từng file POM/Service/Test (nếu >5 scenarios), sinh mã phân tầng + thẩm định cú pháp (`pytest --collect-only`), sau đó chạy **Kiểm định 2 chặng (Two-Stage Gate)**: (2a) *Spec Compliance & Grounding* (khớp 1-1 AC/Gherkin, không tự bịa assertion) → (2b) *Code Quality & Reuse* (`Never-Cut List`, `qa-lint.js`).
+- **Phase 3 (Test Execution - `qa-run-test`):** Thực thi toàn bộ test suite, ghi nhận log vào `test-output.log` và xuất báo cáo chi tiết `report.md`. Mọi quyết định tự chủ không thuộc 5 trường hợp dừng ghi vào `rulings[]` (`Ruling Ledger`) của `.pipeline-state.json`.
 - **Phase 4 (Summary & Traceability):** Chạy `trace-check.js --stage=all` (skill `meta-cross-validation`) sinh `workspace/issues/{issueKey}/trace/matrix.md` theo mã BR/AC. Nếu pass rate ≥ 90% và không có `--no-squash` → đẩy `.feature` lên Squash TM (`qa-squash-push`).
 
 ## 3. Cú pháp và Tham số Lệnh

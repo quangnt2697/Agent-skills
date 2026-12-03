@@ -199,3 +199,24 @@ Dành cho các ứng dụng tích hợp LLM / AI Agent. Tham khảo [OWASP GenAI
 | **LLM08** | **Vector and Embedding Weaknesses** (Điểm yếu Vector/RAG) | Phân tách không gian vector/embedding theo từng khách hàng (tenant); kiểm duyệt tài liệu trước khi đánh chỉ mục |
 | **LLM09** | **Misinformation / Hallucination** (Thông tin sai lệch / Ảo giác) | Bắt rễ dữ liệu thực tế kèm trích dẫn nguồn (Grounding); xác thực chéo các tuyên bố quan trọng |
 | **LLM10** | **Unbounded Consumption** (Tiêu thụ tài nguyên không giới hạn) | Áp trần số lượng token, tần suất request và số vòng lặp tối đa của agent |
+
+
+---
+
+## 14. Checklist Chuyên Sâu Fintech / Chứng Khoán, GraphQL & Race Condition (TOCTOU)
+
+*(Chắt lọc từ các disclosed patterns thực chiến sát hệ thống giao dịch API/GraphQL)*
+
+### 14.1. GraphQL API Security
+- [ ] **Introspection & Field Suggestion:** Đã tắt GraphQL Introspection trên Production chưa?
+- [ ] **Query Depth / Complexity / Batching Limit:** Có chặn nested query sâu (> 8–10 tầng) hoặc array batching (gửi 500 mutation đặt lệnh/OTP trong 1 HTTP request để vượt rate limit) không?
+- [ ] **Object-Level Authorization (IDOR) trong Resolver:** Mỗi field resolver (VD: `account(id)`, `orderHistory(accountNo)`) có kiểm tra `ctx.user.accountNos.includes(accountNo)` không, hay chỉ kiểm tra ở tầng root query?
+
+### 14.2. Race Condition (TOCTOU) & Financial Integrity
+- [ ] **Double-Spend / Double-Order (Check-Then-Act):** Giữa bước kiểm tra sức mua (`checkPurchasingPower`) và bước khóa tiền/đẩy lệnh (`reserveBalance`/`placeOrder`) có dùng transaction lock (`SELECT ... FOR UPDATE`, optimistic locking version, hoặc idempotency key duy nhất theo lệnh) không?
+- [ ] **Idempotency Key trên Mutation Tiền/Lệnh:** Gửi song song 2 request `POST /orders` hoặc `POST /withdraw` cùng lúc có bị trừ tiền/đặt lệnh 2 lần không?
+- [ ] **Floating-Point & Tick Size Validation:** Có tính toán tiền, phí, lãi margin, khối lượng bằng `Decimal`/`BigNumber` ở backend (không tin giá/tổng tiền client gửi lên) và ép kiểm tra bước giá/biên độ trần-sàn tại server không?
+
+### 14.3. OAuth / JWT & Token Hygiene
+- [ ] **Token Replay & Revocation:** OTP/2FA và refresh token có single-use + TTL ngắn + hủy ngay sau khi dùng/logout không?
+- [ ] **Evidence Hygiene trong Log/Audit:** Toàn bộ `Authorization`, `Cookie`, `otp`, `apiSecret`, số CCCD/tài khoản ngân hàng có được mask trước khi ghi log ứng dụng hoặc báo cáo QA/Security không?

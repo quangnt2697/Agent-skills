@@ -51,6 +51,22 @@ fi
 echo "📦 Cài đặt các thư viện Node.js (Dependencies)..."
 npm install
 
+# 5a. Cài đặt agent-browser (Rust CLI + CDP Daemon cho QA Web UI, Mockup & WebPerf)
+if ! command -v agent-browser &> /dev/null; then
+    echo "🌐 Đang cài đặt agent-browser CLI (ưu tiên Homebrew, fallback npm global)..."
+    if brew install agent-browser 2>/dev/null; then
+        echo "✅ Đã cài agent-browser qua Homebrew."
+    else
+        npm install -g agent-browser
+        echo "✅ Đã cài agent-browser qua npm."
+    fi
+    if [ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
+        agent-browser install || true
+    fi
+else
+    echo "✅ agent-browser đã sẵn sàng ($(agent-browser --version 2>/dev/null || echo 'installed'))."
+fi
+
 # 5b. Tạo file cấu hình cục bộ từ mẫu (nếu chưa có)
 mkdir -p config
 [ -f config/projects.json ] || [ -f projects.json ] || { [ -f config/projects.json.example ] && cp config/projects.json.example config/projects.json && echo "📄 Tạo config/projects.json từ mẫu."; }

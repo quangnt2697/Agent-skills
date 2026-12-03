@@ -62,9 +62,13 @@ Mỗi bài học (Lesson) phải bao gồm:
 *Ví dụ:* "Khi thiết lập Firebase Firestore trên môi trường X, LUÔN LUÔN phải set tham số Y = true. TUYỆT ĐỐI KHÔNG dùng Z."
 
 ### Bước 3: Ghi nhận (Commit to Memory)
-Sử dụng công cụ sửa file để cập nhật file `{PROJECT_ROOT}/.agents/rules/lessons-learned.md`.
+Sử dụng công cụ sửa file để cập nhật file `{PROJECT_ROOT}/.agents/rules/lessons-learned.md` (giữ gọn các chỉ thị cốt lõi hay dùng để tránh context flooding).
 - Nếu file đã tồn tại, hãy **Append** (Thêm vào cuối) bằng cách đọc file, tìm dòng cuối và ghi đè nội dung mới bao gồm cả nội dung cũ.
 - Khuyến nghị dùng thẻ định dạng markdown rõ ràng (ví dụ: `### Bài học ngày YYYY-MM-DD: [Chủ đề]`).
+- Đồng thời lưu bản ghi chỉ mục có tag vào kho SQLite FTS5 để tra cứu 3 tầng cho các phiên sau:
+  ```bash
+  node ${AGENT_SKILLS_HOME:-.}/scripts/lib/memory-store.js add --type lesson --tags "<tag>" --title "<tiêu đề>" --summary "<tóm tắt>" --detail "<chỉ thị + reference>"
+  ```
 
 ### Bước 4: Tự tiến hóa Kỹ năng (Self-Improving Agent Skills)
 1. Kỹ năng phải tự đánh giá: *"Lỗi này là do user cung cấp thiếu thông tin, hay do các bước hướng dẫn trong file `SKILL.md` của kỹ năng đang sử dụng bị lủng/kém hiệu quả?"*

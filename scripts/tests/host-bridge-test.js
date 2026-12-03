@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   createHostBridgeServer,
   ensureBridgeToken,
+  isAllowedHostHeader,
   isPathInsideRoots,
   translateContainerPath,
   verifyToken
@@ -210,6 +211,68 @@ test('host-bridge: /repo-sync đồng bộ toàn bộ nhánh qua HTTP Bridge và
     assert.equal(fs.readFileSync(path.join(localRepo, 'a.txt'), 'utf8').trim(), '2');
   } finally {
     await new Promise((r) => server.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('host-bridge: Host-header DNS rebinding guard, /agent-browser validation, and /web-vitals', async () => {
+  assert.equal(isAllowedHostHeader('127.0.0.1:5680'), true);
+  assert.equal(isAllowedHostHeader('localhost:5680'), true);
+  assert.equal(isAllowedHostHeader('host.docker.internal:5680'), true);
+  assert.equal(isAllowedHostHeader('evil.attacker.com:5680'), false);
+
+  const http = await import('node:http');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-vitals-'));
+  const token = ensureBridgeToken(tmp);
+  const bridgeServer = createHostBridgeServer({ rootDir: tmp, token });
+  const bridgePort = await listenEphemeral(bridgeServer);
+  const baseUrl = `http://127.0.0.1:${bridgePort}`;
+
+  const webApp = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html><head><title>WebPerf Smoke</title></head><body><h1>Hello CWV</h1></body></html>');
+  });
+  const webPort = await listenEphemeral(webApp);
+
+  try {
+    // /agent-browser: reject invalid action and path traversal
+    const badAct = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'exec-shell', session: 'STK-1' })
+    });
+    assert.equal(badAct.status, 400);
+
+    const badSess = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'snapshot', session: '../bad' })
+    });
+    assert.equal(badSess.status, 400);
+
+    // /web-vitals: reject non-http URL
+    const badUrl = await fetch(`${baseUrl}/web-vitals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ url: 'file:///etc/passwd' })
+    });
+    assert.equal(badUrl.status, 400);
+
+    // /web-vitals: real execution (Playwright fallback guaranteed in test env)
+    const vitalsRes = await fetch(`${baseUrl}/web-vitals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ url: `http://127.0.0.1:${webPort}`, issueKey: 'WP-1', engine: 'playwright' })
+    });
+    assert.equal(vitalsRes.status, 200);
+    const vitals = await vitalsRes.json();
+    assert.equal(vitals.ok, true, vitals.stderr);
+    assert.equal(vitals.vitals.title, 'WebPerf Smoke');
+    assert.equal(typeof vitals.vitals.cls, 'number');
+    assert.ok(fs.existsSync(path.join(tmp, 'workspace', 'issues', 'WP-1', 'trace', 'webperf-metrics.json')));
+  } finally {
+    await new Promise((r) => webApp.close(r));
+    await new Promise((r) => bridgeServer.close(r));
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

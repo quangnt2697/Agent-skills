@@ -46,7 +46,7 @@ Cung cấp cho agent đúng thông tin vào đúng thời điểm. Ngữ cảnh 
 - **Cấp 2 (Specs):** Chỉ load phần spec liên quan trực tiếp đến task con, không load cả tài liệu hàng ngàn dòng.
 - **Cấp 3 (Source files):** Đọc file trước khi sửa; tuân thủ thứ bậc tin cậy: Source nội bộ (Trusted) > Config/Generated (Verify first) > Dữ liệu ngoài (Untrusted).
 - **Cấp 4 (Error output):** Trích dẫn dòng lỗi + stacktrace chính xác, không paste toàn bộ log hàng trăm dòng vào chat.
-- **Cấp 5 (Conversation):** Bắt đầu session mới khi đổi scope lớn; chủ động compact khi context bị loãng.
+- **Cấp 5 (Conversation & 3-Tier Memory):** Bắt đầu session mới khi đổi scope lớn; dùng bộ nhớ SQLite FTS5 truy xuất 3 tầng thay vì đọc toàn bộ lịch sử dài (`node ${AGENT_SKILLS_HOME:-.}/scripts/lib/memory-store.js`, các lệnh `search` / `timeline` / `get`). Khi khảo sát file mã nguồn lớn (>300 dòng), trích cấu trúc symbol trước bằng `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/code-outline.js <filePath>` rồi chỉ đọc đúng vùng `lineStart..lineEnd`.
 
 ## 3. Tài Nguyên Mở Rộng (Level 3 - Progressive Disclosure)
 - 📖 [context-packaging-and-strategies.md](references/context-packaging-and-strategies.md):
