@@ -57,8 +57,17 @@ if (!fs.existsSync(resultDir)) {
   fs.mkdirSync(resultDir, { recursive: true });
 }
 
+function redactErrorDetail(text) {
+  return String(text || '')
+    .replace(/(Authorization["']?\s*[:=]\s*["']?(?:Bearer|Basic)\s+)[^\s"',;}\]]+/gi, '$1[REDACTED]')
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g, '$1[REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
+    .replace(/((?:Set-)?Cookie["']?\s*[:=]\s*["']?)[^\r\n"'\s]+(?:;\s*[^\r\n"'\s]+)*/gi, '$1[REDACTED_COOKIE]')
+    .replace(/(["']?(?:password|api[_-]?key|api[_-]?secret|x-bridge-token|otp|tradingPassword)["']?\s*[:=]\s*["']?)([^"',;\s}\]]{3,})(["']?)/gi, '$1[REDACTED]$3');
+}
+
 const errorDetail = (!success && (execRes.error?.message || execRes.stderr || execRes.message))
-  ? String(execRes.error?.message || execRes.stderr || execRes.message).trim().slice(0, 400)
+  ? redactErrorDetail(String(execRes.error?.message || execRes.stderr || execRes.message).trim()).slice(0, 400)
   : '';
 
 const reportMd = [

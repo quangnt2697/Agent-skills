@@ -39,7 +39,7 @@ node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/captur
   --url "<URL_MÀN_HÌNH_ĐƯỢC_CUNG_CẤP>" \
   --output "workspace/issues/{issueKey}/spec" --login
 ```
-*Script sẽ mở trình duyệt ở độ phân giải Full HD (`1920x1080`), chụp ảnh nền `asis-baseline.png` và dump toàn bộ DOM + inline computed CSS styles ra `asis-snapshot.html` để giữ nguyên 100% phong cách gốc.*
+*Script sẽ mở trình duyệt ở độ phân giải Full HD (`1920x1080`), chụp ảnh nền `asis-baseline.png` và dump toàn bộ DOM + inline computed CSS styles ra `asis-snapshot.html` để giữ nguyên 100% phong cách gốc. Khi cần so sánh nhanh thay đổi A11y tree giữa AS-IS và bản dựng, dùng `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js runAgentBrowser '{"action":"diff","session":"{issueKey}"}'`.*
 
 **Cách B: Trích xuất từ Codebase được cung cấp (`origin/master` hoặc `origin/main`):**
 1. Tra cứu `references/ui-component-map.json` hoặc cây thư mục của repo được cung cấp.

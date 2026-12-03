@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Security Audit Ledger & Findings Schema",
+  "description": "Schema chuẩn cho coverage-ledger.json và findings.json trong security-code-audit (Full Audit Mode).",
+  "definitions": {
+    "coverageLedger": {
+      "type": "object",
+      "required": [
+        "version",
+        "target",
+        "updatedAt",
+        "units"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "trustBoundary",
+              "attackClass",
+              "paths",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^UNIT-[A-Z0-9_-]+$"
+              },
+              "trustBoundary": {
+                "type": "string"
+              },
+              "attackClass": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "planned",
+                  "in_progress",
+                  "covered",
+                  "candidate",
+                  "blocked",
+                  "deferred"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "findingsDocument": {
+      "type": "object",
+      "required": [
+        "version",
+        "target",
+        "updatedAt",
+        "findings"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "verdict",
+              "triageVerdict",
+              "location"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^SEC-[0-9]{3,}$"
+              },
+              "title": {
+                "type": "string"
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "needs_validation",
+                  "rejected"
+                ]
+              },
+              "triageVerdict": {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "KILL",
+                  "CHAIN-REQUIRED",
+                  "DOWNGRADE"
+                ]
+              },
+              "severity": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "Critical",
+                  "High",
+                  "Medium",
+                  "Low",
+                  null
+                ]
+              },
+              "location": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "line"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "sourceToSink": {
+                "type": "string"
+              },
+              "verifierChecked": {
+                "type": "boolean"
+              },
+              "triageGatePassed": {
+                "type": "boolean"
+              },
+              "unresolvedFact": {
+                "type": "string"
+              },
+              "rejectionReason": {
+                "type": "string"
+              },
+              "remediation": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

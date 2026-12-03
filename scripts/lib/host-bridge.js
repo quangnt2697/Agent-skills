@@ -8,7 +8,8 @@
  *
  * Bảo mật:
  * - Xác thực mọi POST request bằng token ngẫu nhiên 32-byte lưu trong `.n8n-data/host-bridge-token`
- * - Allowlist cố định endpoint (`/health`, `/run-pytest`, `/squash-push`, `/discover-web-locators`, `/repo-sync`), không nhận shell tùy ý
+ * - Host-header allowlist chống DNS rebinding (localhost, 127.0.0.1, host.docker.internal, [::1])
+ * - Allowlist cố định endpoint (`/health`, `/run-pytest`, `/squash-push`, `/discover-web-locators`, `/agent-browser`, `/web-vitals`, `/repo-sync`), không nhận shell tùy ý
  * - Validate `issueKey` và kiểm tra containment đường dẫn
  */
 
@@ -36,6 +37,66 @@ export const TOKEN_FILE_REL = path.join('.n8n-data', 'host-bridge-token');
 export const PID_FILE_REL = path.join('.n8n-data', 'host-bridge.pid');
 export const CA_BUNDLE_REL = path.join('.n8n-data', 'corporate-ca.pem');
 const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
+const SESSION_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const ALLOWED_AGENT_BROWSER_ACTIONS = new Set([
+  'open', 'snapshot', 'click', 'fill', 'type', 'press', 'hover', 'select',
+  'screenshot', 'diff', 'get', 'console', 'errors', 'vitals', 'a11y',
+  'profiler', 'trace', 'state-save', 'state-load', 'close'
+]);
+
+/**
+ * Kiểm tra Host header chống DNS rebinding (theo Threat Model T4 của OpenCodeReview).
+ */
+export function isAllowedHostHeader(hostHeader, env = process.env) {
+  if (!hostHeader || typeof hostHeader !== 'string') return true;
+  const raw = hostHeader.trim().toLowerCase();
+  const hostname = raw.startsWith('[')
+    ? raw.slice(0, raw.indexOf(']') + 1)
+    : raw.split(':')[0];
+  const defaults = ['127.0.0.1', 'localhost', '[::1]', 'host.docker.internal'];
+  const extra = String(env.HOST_BRIDGE_ALLOWED_HOSTS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return new Set([...defaults, ...extra]).has(hostname);
+}
+
+/**
+ * Tìm binary `agent-browser` trên máy Host.
+ */
+export function resolveAgentBrowserBin(env = process.env) {
+  const candidates = [
+    env.AGENT_BROWSER_BIN,
+    '/opt/homebrew/bin/agent-browser',
+    '/usr/local/bin/agent-browser'
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  const probe = spawnSync('which', ['agent-browser'], { encoding: 'utf8', timeout: 2000, env });
+  if (probe.status === 0 && probe.stdout && probe.stdout.trim()) {
+    return probe.stdout.trim().split('\n')[0];
+  }
+  return null;
+}
+
+function execAgentBrowser(bin, args, { cwd, env, timeoutMs = 45000 } = {}) {
+  return new Promise((resolve) => {
+    execFile(bin, args, {
+      cwd,
+      env,
+      timeout: timeoutMs,
+      maxBuffer: 8 * 1024 * 1024,
+      encoding: 'utf8'
+    }, (err, stdout, stderr) => {
+      resolve({
+        exitCode: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+        stdout: String(stdout || '').trim(),
+        stderr: String(stderr || err?.message || '').trim()
+      });
+    });
+  });
+}
 
 /**
  * Đồng bộ Root CA từ macOS Keychain ra `.n8n-data/corporate-ca.pem` để container n8n
@@ -1026,6 +1087,260 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
 }
 
 /**
+ * Thực thi 1 bước tương tác trình duyệt an toàn qua CLI `agent-browser` (persistent CDP daemon).
+ * Không cho phép shell tùy ý; chỉ chấp nhận action trong ALLOWED_AGENT_BROWSER_ACTIONS.
+ */
+export async function handleAgentBrowser(payload = {}, rootDir = projectRoot) {
+  const action = String(payload.action || '').trim();
+  if (!ALLOWED_AGENT_BROWSER_ACTIONS.has(action)) {
+    return { status: 400, body: { ok: false, error: `Action không hợp lệ: ${action}` } };
+  }
+
+  const session = String(payload.session || payload.issueKey || 'default').trim();
+  if (!SESSION_NAME_RE.test(session)) {
+    return { status: 400, body: { ok: false, error: `session không hợp lệ: ${session}` } };
+  }
+
+  const bin = resolveAgentBrowserBin(process.env);
+  if (!bin) {
+    return {
+      status: 200,
+      body: {
+        ok: false,
+        exitCode: 127,
+        errorCode: 'AGENT_BROWSER_NOT_INSTALLED',
+        action,
+        session,
+        stderr: 'Chưa cài agent-browser trên Host. Chạy: brew install agent-browser (hoặc npm i -g agent-browser) && agent-browser install',
+        executedVia: 'host-bridge:agent-browser'
+      }
+    };
+  }
+
+  const allowedWriteRoots = [
+    path.join(rootDir, 'workspace'),
+    path.join(rootDir, '.cache', 'browser-state')
+  ];
+  const resolveSafeOutput = (rawTarget, defaultRel) => {
+    const target = rawTarget
+      ? (path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(rootDir, rawTarget))
+      : path.resolve(rootDir, defaultRel);
+    if (!isPathInsideRoots(target, allowedWriteRoots)) return null;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    return target;
+  };
+
+  const cliArgs = ['--session', session];
+  const rawUrl = String(payload.url || '').trim();
+  if (action === 'open') {
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      return { status: 400, body: { ok: false, error: 'URL phải bắt đầu bằng http:// hoặc https://' } };
+    }
+    cliArgs.push('open', '--', rawUrl);
+  } else if (action === 'snapshot') {
+    cliArgs.push('snapshot');
+    if (payload.interactive !== false) cliArgs.push('-i');
+    if (payload.selector) cliArgs.push('--selector', String(payload.selector));
+  } else if (action === 'click' || action === 'hover') {
+    if (!payload.target) return { status: 400, body: { ok: false, error: `Thiếu target cho action ${action}` } };
+    cliArgs.push(action, '--', String(payload.target));
+  } else if (action === 'fill' || action === 'type' || action === 'select') {
+    if (!payload.target || payload.value === undefined) {
+      return { status: 400, body: { ok: false, error: `Thiếu target/value cho action ${action}` } };
+    }
+    cliArgs.push(action, '--', String(payload.target), String(payload.value));
+  } else if (action === 'press') {
+    if (!payload.key) return { status: 400, body: { ok: false, error: 'Thiếu key cho action press' } };
+    cliArgs.push('press', '--', String(payload.key));
+  } else if (action === 'screenshot') {
+    const outPath = resolveSafeOutput(payload.outputPath, path.join('.cache', 'browser-state', `${session}-shot.png`));
+    if (!outPath) return { status: 403, body: { ok: false, error: 'outputPath nằm ngoài workspace/ hoặc .cache/browser-state/' } };
+    cliArgs.push('screenshot', '--', outPath);
+  } else if (action === 'diff') {
+    cliArgs.push('diff', 'snapshot');
+    if (payload.baseline) {
+      const basePath = resolveSafeOutput(payload.baseline, '');
+      if (!basePath) return { status: 403, body: { ok: false, error: 'baseline nằm ngoài vùng cho phép' } };
+      cliArgs.push('--baseline', basePath);
+    }
+    if (payload.selector) cliArgs.push('--selector', String(payload.selector));
+  } else if (action === 'get') {
+    const prop = String(payload.property || 'url').trim();
+    if (!['url', 'title', 'text', 'html'].includes(prop)) {
+      return { status: 400, body: { ok: false, error: `get property không hợp lệ: ${prop}` } };
+    }
+    cliArgs.push('get', prop);
+    if (payload.target) cliArgs.push('--', String(payload.target));
+  } else if (action === 'state-save' || action === 'state-load') {
+    const statePath = resolveSafeOutput(payload.stateFile, path.join('.cache', 'browser-state', `${session}.state.json`));
+    if (!statePath) return { status: 403, body: { ok: false, error: 'stateFile nằm ngoài vùng cho phép' } };
+    cliArgs.push('state', action === 'state-save' ? 'save' : 'load', '--', statePath);
+  } else if (action === 'trace' || action === 'profiler') {
+    const sub = String(payload.subcommand || 'stop').trim();
+    if (!['start', 'stop'].includes(sub)) {
+      return { status: 400, body: { ok: false, error: `subcommand cho ${action} phải là start hoặc stop` } };
+    }
+    cliArgs.push(action, sub);
+  } else {
+    // console, errors, vitals, a11y, close
+    cliArgs.push(action);
+  }
+
+  const timeoutMs = Math.min(Math.max(Number(payload.timeoutMs) || 45000, 3000), 180000);
+  const res = await execAgentBrowser(bin, cliArgs, { cwd: rootDir, env: process.env, timeoutMs });
+  return {
+    status: 200,
+    body: {
+      ok: res.exitCode === 0,
+      exitCode: res.exitCode,
+      action,
+      session,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      executedVia: 'host-bridge:agent-browser'
+    }
+  };
+}
+
+/**
+ * Đo Core Web Vitals (LCP, CLS, FCP, TTFB, resource sizes, console/page errors) qua Host Bridge.
+ * Ưu tiên `agent-browser vitals` nếu đã cài trên Host; tự động fallback Playwright headless.
+ */
+export async function handleWebVitals(payload = {}, rootDir = projectRoot) {
+  const url = String(payload.url || '').trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return { status: 400, body: { ok: false, error: 'URL phải bắt đầu bằng http:// hoặc https://' } };
+  }
+  const issueKey = String(payload.issueKey || '').trim();
+  if (issueKey && !ISSUE_KEY_RE.test(issueKey)) {
+    return { status: 400, body: { ok: false, error: `issueKey không hợp lệ: ${issueKey}` } };
+  }
+  const enginePref = String(payload.engine || 'auto').trim().toLowerCase();
+  const traceDir = issueKey
+    ? path.join(rootDir, 'workspace', 'issues', issueKey, 'trace')
+    : path.join(rootDir, 'workspace', 'adhoc', 'webperf', 'trace');
+  fs.mkdirSync(traceDir, { recursive: true });
+  const outputFile = path.join(traceDir, 'webperf-metrics.json');
+
+  const abBin = enginePref !== 'playwright' ? resolveAgentBrowserBin(process.env) : null;
+  if (abBin) {
+    const sess = `webperf-${(issueKey || 'adhoc').toLowerCase()}-${Date.now().toString(36)}`;
+    try {
+      const opened = await execAgentBrowser(abBin, ['--session', sess, 'open', '--', url], { cwd: rootDir, env: process.env, timeoutMs: 45000 });
+      if (opened.exitCode === 0) {
+        const vitalsRes = await execAgentBrowser(abBin, ['--session', sess, 'vitals'], { cwd: rootDir, env: process.env, timeoutMs: 30000 });
+        const errorsRes = await execAgentBrowser(abBin, ['--session', sess, 'errors'], { cwd: rootDir, env: process.env, timeoutMs: 15000 });
+        await execAgentBrowser(abBin, ['--session', sess, 'close'], { cwd: rootDir, env: process.env, timeoutMs: 10000 });
+        if (vitalsRes.exitCode === 0 && vitalsRes.stdout) {
+          let parsedVitals = vitalsRes.stdout;
+          try { parsedVitals = JSON.parse(vitalsRes.stdout); } catch (_) {}
+          const report = {
+            ok: true,
+            url,
+            issueKey: issueKey || null,
+            engine: 'agent-browser',
+            vitals: parsedVitals,
+            errorsRaw: errorsRes.stdout || '',
+            capturedAt: new Date().toISOString(),
+            outputFile
+          };
+          fs.writeFileSync(outputFile, JSON.stringify(report, null, 2), 'utf8');
+          return { status: 200, body: { ...report, exitCode: 0, executedVia: 'host-bridge:agent-browser' } };
+        }
+      }
+      await execAgentBrowser(abBin, ['--session', sess, 'close'], { cwd: rootDir, env: process.env, timeoutMs: 10000 });
+    } catch (_) {
+      // Fallback sang Playwright bên dưới
+    }
+  }
+
+  let chromium;
+  try {
+    const pw = await import('playwright');
+    chromium = pw.chromium;
+  } catch (err) {
+    return {
+      status: 200,
+      body: { ok: false, exitCode: 1, url, stderr: `Không tìm thấy Playwright/agent-browser trên Host: ${err.message}`, executedVia: 'host-bridge' }
+    };
+  }
+
+  const consoleErrors = [];
+  const pageErrors = [];
+  let browser;
+  try {
+    browser = await launchHostChromium({ chromium, headless: true, slowMo: 0, env: process.env });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+    const page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => { pageErrors.push(String(e?.message || e).slice(0, 300)); });
+    await page.addInitScript(() => {
+      window.__cwv = { lcpMs: null, cls: 0 };
+      try {
+        new PerformanceObserver((list) => {
+          const entries = list.getEntries();
+          const last = entries[entries.length - 1];
+          if (last) window.__cwv.lcpMs = Math.round(last.startTime);
+        }).observe({ type: 'largest-contentful-paint', buffered: true });
+      } catch (_) {}
+      try {
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) {
+            if (!e.hadRecentInput) window.__cwv.cls += e.value || 0;
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      } catch (_) {}
+    });
+
+    await page.goto(url, { waitUntil: 'load', timeout: Number(payload.timeoutMs) || 30000 });
+    await page.waitForTimeout(500);
+    const metrics = await page.evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+      const resources = performance.getEntriesByType('resource') || [];
+      const totalTransferBytes = resources.reduce((sum, r) => sum + (r.transferSize || 0), 0);
+      const jsBytes = resources
+        .filter((r) => r.initiatorType === 'script' || /\.m?js(\?|$)/i.test(r.name))
+        .reduce((sum, r) => sum + (r.transferSize || 0), 0);
+      return {
+        title: document.title || '',
+        finalUrl: location.href,
+        ttfbMs: nav ? Math.round(nav.responseStart - nav.requestStart) : null,
+        fcpMs: fcp ? Math.round(fcp.startTime) : null,
+        lcpMs: window.__cwv ? window.__cwv.lcpMs : null,
+        cls: window.__cwv ? Number(window.__cwv.cls.toFixed(4)) : 0,
+        domContentLoadedMs: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+        loadMs: nav ? Math.round(nav.loadEventEnd) : null,
+        resourceCount: resources.length,
+        totalTransferKB: Math.round(totalTransferBytes / 1024),
+        jsTransferKB: Math.round(jsBytes / 1024)
+      };
+    });
+
+    const report = {
+      ok: true,
+      url,
+      issueKey: issueKey || null,
+      engine: 'playwright-fallback',
+      vitals: metrics,
+      consoleErrors,
+      pageErrors,
+      capturedAt: new Date().toISOString(),
+      outputFile
+    };
+    fs.writeFileSync(outputFile, JSON.stringify(report, null, 2), 'utf8');
+    return { status: 200, body: { ...report, exitCode: 0, executedVia: 'host-bridge:playwright' } };
+  } catch (err) {
+    return {
+      status: 200,
+      body: { ok: false, exitCode: 1, url, stderr: err.message || String(err), consoleErrors, pageErrors, executedVia: 'host-bridge:playwright' }
+    };
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+/**
  * Tạo HTTP Server cho Host Bridge (có thể test độc lập với port 0).
  */
 export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBridgeToken(rootDir) } = {}) {
@@ -1036,6 +1351,11 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
     };
 
     try {
+      if (!isAllowedHostHeader(req.headers.host, process.env)) {
+        send(403, { error: 'Forbidden: invalid Host header' });
+        return;
+      }
+
       if (req.method === 'GET' && req.url === '/health') {
         const pytestInfo = resolveHostPytest(rootDir, rootDir);
         const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -1046,7 +1366,8 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
           pytest: pytestInfo ? pytestInfo.bin : null,
           hasTimeoutPlugin: Boolean(pytestInfo?.hasTimeoutPlugin),
           chromeBin: process.env.CHROME_BIN || (fs.existsSync(macChrome) ? macChrome : null),
-          endpoints: ['/health', '/run-pytest', '/squash-push', '/discover-web-locators', '/repo-sync']
+          agentBrowserBin: resolveAgentBrowserBin(process.env),
+          endpoints: ['/health', '/run-pytest', '/squash-push', '/discover-web-locators', '/agent-browser', '/web-vitals', '/repo-sync']
         });
         return;
       }
@@ -1075,6 +1396,16 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
       }
       if (req.url === '/discover-web-locators') {
         const result = await handleDiscoverWebLocators(body, rootDir);
+        send(result.status, result.body);
+        return;
+      }
+      if (req.url === '/agent-browser') {
+        const result = await handleAgentBrowser(body, rootDir);
+        send(result.status, result.body);
+        return;
+      }
+      if (req.url === '/web-vitals') {
+        const result = await handleWebVitals(body, rootDir);
         send(result.status, result.body);
         return;
       }

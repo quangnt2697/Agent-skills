@@ -44,8 +44,12 @@ metadata:
 4. **Metrics bổ trợ:** FCP < 1.8s, TTI < 3.8s, TBT < 200ms.
 
 ### 4 Bước Thực Thi
-1. **Measurement:** Chạy Lighthouse CLI (`npx lighthouse <URL> --output=json`) hoặc DevTools audit dưới điều kiện mạng giả lập (Throttling).
-2. **Analysis:** Phân tích 4 trục: Performance, Accessibility, Best Practices, SEO.
+1. **Measurement (Host Bridge Fast-Path — Bắt buộc trong OS Sandbox):** Chạy lệnh đo Core Web Vitals qua Host Runner Bridge (ưu tiên `agent-browser vitals` + `errors`, tự động fallback Playwright headless nếu máy trạm chưa cài `agent-browser`; **CẤM** tự mở Chromium trực tiếp trong shell sandbox):
+   ```bash
+   node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js measureWebVitals "<URL>" '{"issueKey":"{issueKey}"}'
+   ```
+   *Kết quả đo thực lưu tại `workspace/issues/{issueKey}/trace/webperf-metrics.json` (hoặc `workspace/adhoc/webperf/trace/webperf-metrics.json`).*
+2. **Analysis:** Phân tích 4 trục: Performance (LCP/INP/CLS/TTFB/Resource size), Accessibility (`agent-browser a11y`), Best Practices (console/page errors), SEO.
 3. **Prioritization:** Phân cấp ưu tiên: 🔴 Critical (Fail CWV) → 🟠 High (<50) → 🟡 Medium (50-89) → 🟢 Low (90-100).
 4. **Report & Action Items:** Lập báo cáo kèm Performance Budget.
 

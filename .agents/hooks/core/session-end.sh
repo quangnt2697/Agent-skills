@@ -62,6 +62,16 @@ if [[ -n "$CHANGED_FILES" || "$FILE_COUNT" -gt 0 ]]; then
       workspace_files_snapshot: $snapshot
     }' > "$CHECKPOINT_DIR/auto-save.json"
   echo "[agent-skills hooks] Đã tự động lưu snapshot phiên vào $CHECKPOINT_DIR/auto-save.json ($FILE_COUNT files)" >&2
+
+  # Ghi observation gọn vào SQLite FTS5 memory store (non-blocking, không bao giờ làm lỗi hook)
+  if [[ -f "$PROJECT_ROOT/scripts/lib/memory-store.js" ]] && command -v node >/dev/null 2>&1; then
+    node "$PROJECT_ROOT/scripts/lib/memory-store.js" add \
+      --type checkpoint \
+      --branch "$CURRENT_BRANCH" \
+      --title "Auto-checkpoint nhánh $CURRENT_BRANCH ($FILE_COUNT workspace files)" \
+      --summary "Tự động lưu lúc $TIMESTAMP với $FILE_COUNT file workspace" \
+      >/dev/null 2>&1 || true
+  fi
 fi
 
 exit 0

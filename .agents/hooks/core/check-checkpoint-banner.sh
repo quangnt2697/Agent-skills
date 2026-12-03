@@ -25,4 +25,15 @@ elif [[ -f "$CHECKPOINT_FILE" ]] && command -v jq >/dev/null 2>&1; then
   echo "👉 Gõ lệnh '/load-checkpoint' để nạp lại ngữ cảnh và tiếp tục công việc."
   echo ""
 fi
+
+# Progressive Disclosure: chỉ inject mục lục 5 observation gần nhất (~100 tokens) nếu có memory.db
+MEMORY_DB="$PROJECT_ROOT/.checkpoints/memory.db"
+if [[ -f "$MEMORY_DB" && -f "$PROJECT_ROOT/scripts/lib/memory-store.js" ]] && command -v node >/dev/null 2>&1; then
+  CURRENT_BRANCH="$(git -C "$PROJECT_ROOT" symbolic-ref --short HEAD 2>/dev/null || echo "")"
+  MEM_INDEX="$(node "$PROJECT_ROOT/scripts/lib/memory-store.js" index --branch "$CURRENT_BRANCH" --limit 5 --db "$MEMORY_DB" 2>/dev/null || true)"
+  if [[ -n "$MEM_INDEX" ]]; then
+    echo "$MEM_INDEX"
+    echo ""
+  fi
+fi
 exit 0

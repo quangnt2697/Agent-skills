@@ -57,7 +57,7 @@ metadata:
 - **Bước 4: Report (Báo cáo)**
   - Node `qa-format-result` đã tự sinh `report.md` và `run-status.json`.
   - **Agent KHÔNG tự viết/sửa lại `report.md`**. Chỉ việc đọc `report.md` và tóm tắt ngắn gọn 1-2 câu ra màn hình chat.
-  - Đề xuất: `FAIL` → Bàn giao cho Developer phụ trách service / `cr-review-code-and-quality`, `ERROR/TIMEOUT` → `qa-auto-design` / User, `RUNNER_UNAVAILABLE` → User (`npm run n8n`).
+  - Đề xuất: `FAIL` → Áp dụng quy trình khoanh vùng 4 pha tại [systematic-triage.md](references/systematic-triage.md) để phân loại (`APP_BUG` / `ENV_OR_DATA` / `TEST_SCRIPT_BUG` / `SPEC_GAP`) trước khi bàn giao Developer / `cr-review-code-and-quality`; `ERROR/TIMEOUT` → `qa-auto-design` / User; `RUNNER_UNAVAILABLE` → User (`npm run n8n`).
 
 ## 4. Verdict & Error Contract
 Runner sẽ trả kết quả JSON với các mã lỗi như `COLLECT_IMPORT_ERROR`, `NO_TESTS_COLLECTED`, `TEST_FAILED`. 

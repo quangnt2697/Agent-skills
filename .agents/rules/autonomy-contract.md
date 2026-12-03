@@ -132,6 +132,15 @@ Mỗi lệnh và skill trong hệ thống được phân định rõ ràng theo 
 
 ---
 
+## 8. Nhật ký Phán quyết Tự chủ (Ruling Ledger — Trong Orchestrator)
+
+Khi đang chạy trong Orchestrator (`/qa-full-pipeline`, `/e2e-delivery`, hoặc `--auto`) và gặp điểm mơ hồ **không thuộc 5 trường hợp dừng bắt buộc ở mục 2**, Agent tự quyết phương án đơn giản nhất (theo mục 4) và **BẮT BUỘC ghi vết phán quyết** để người dùng dễ kiểm toán sau khi chạy xong:
+
+- **Định dạng 1 dòng:** `Ruling: <quyết định đã chọn> — <lý do ngắn> — <chi phí/ảnh hưởng nếu sai>`
+- **Nơi lưu:** Trường `rulings[]` (`{ phase, decision, reason, costIfWrong, timestamp }`) trong `workspace/issues/{issueKey}/.pipeline-state.json` và tóm tắt ở cuối báo cáo bàn giao.
+
+---
+
 ## Xem thêm
 
 - `.agents/rules/git-workflow.md` — cổng commit/merge

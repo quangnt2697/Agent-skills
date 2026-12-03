@@ -450,6 +450,59 @@ export async function syncRepos(params = {}, options = {}) {
   return await callN8nWebhook('repo-sync', params, timeoutMs);
 }
 
+/**
+ * Gọi trực tiếp Host Runner Bridge cục bộ (tự đọc token tại `.n8n-data/host-bridge-token`).
+ */
+export async function callHostBridge(endpoint, payload = {}, timeoutMs = 60000) {
+  const bridgePort = process.env.HOST_BRIDGE_PORT || '5680';
+  const bridgeUrl = (process.env.HOST_BRIDGE_URL || `http://127.0.0.1:${bridgePort}`).replace(/\/$/, '');
+  const tokenPath = path.join(projectRoot, '.n8n-data', 'host-bridge-token');
+  const token = process.env.HOST_BRIDGE_TOKEN || (fs.existsSync(tokenPath) ? fs.readFileSync(tokenPath, 'utf8').trim() : '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${bridgeUrl}${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        ...(token ? { 'x-bridge-token': token } : {})
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    if (!res.ok) {
+      throw new Error(`Host Bridge HTTP ${res.status}: ${data.error || text.slice(0, 200)}`);
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fast-Path: Chạy 1 bước tương tác trình duyệt qua Host Bridge (`agent-browser` CDP daemon).
+ * @param {object} params { action, session, url, target, value, outputPath, baseline, stateFile, ... }
+ * @param {object} [options] { timeoutMs: number }
+ */
+export async function runAgentBrowser(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 60000;
+  return await callHostBridge('/agent-browser', params, timeoutMs);
+}
+
+/**
+ * Fast-Path: Đo Core Web Vitals qua Host Bridge (ưu tiên `agent-browser vitals`, fallback Playwright).
+ * @param {string} url URL trang web cần đo
+ * @param {object} [options] { issueKey, engine, timeoutMs }
+ */
+export async function measureWebVitals(url, options = {}) {
+  const timeoutMs = options.timeoutMs || 90000;
+  return await callHostBridge('/web-vitals', { url, ...options }, timeoutMs);
+}
+
 // ── CLI ENTRYPOINT (Chống sai lệch kiến trúc) ──────────────────────────────
 // Cho phép gọi trực tiếp script này từ Bash thay vì chỉ làm JS Module
 // Dùng pathToFileURL để đảm bảo portable trên Windows (path separator khác nhau)
@@ -538,6 +591,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           break;
         case 'syncRepos':
           result = await syncRepos(JSON.parse(args[1] || '{}'));
+          break;
+        case 'runAgentBrowser':
+          // Usage: node n8n-client.js runAgentBrowser '{"action":"snapshot","session":"STK-201"}'
+          result = await runAgentBrowser(JSON.parse(args[1] || '{}'));
+          break;
+        case 'measureWebVitals':
+          // Usage: node n8n-client.js measureWebVitals https://example.com '{"issueKey":"STK-201"}'
+          result = await measureWebVitals(args[1], JSON.parse(args[2] || '{}'));
           break;
         default:
           console.error(`Unknown action: ${action}`);
