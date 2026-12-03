@@ -8,7 +8,8 @@
  *   -b, --branch, branch: <nhánh_cần_pull>
  *   -d, --des, des: <mô_tả_hoặc_ghi_chú>
  *   --stash: Tự động stash thay đổi chưa lưu trước khi pull và pop lại
- *   --dry-run: Chỉ kiểm tra độ lệch commit với remote mà không pull thật
+ *   --keep-local: Chế độ bảo toàn local (bỏ qua repo dirty, không reset nhánh diverged/ahead)
+ *   --dry-run: Chỉ kiểm tra độ lệch commit với remote mà không pull/reset thật
  *   --primary-only: Chỉ đồng bộ các nhánh chính (main/master/uat/dev/develop) thay vì toàn bộ nhánh local
  *   --all: Đồng bộ tất cả project được cấu hình
  *   --list: Liệt kê danh sách project đã cấu hình và phát hiện được
@@ -88,6 +89,7 @@ export function parseArgs(rawArgs) {
     branch: null,
     des: '',
     stash: false,
+    keepLocal: false,
     noReset: false,
     force: false,
     dryRun: false,
@@ -104,6 +106,7 @@ export function parseArgs(rawArgs) {
     const lower = tok.toLowerCase();
 
     if (lower === '--stash') { options.stash = true; continue; }
+    if (lower === '--keep-local') { options.keepLocal = true; continue; }
     if (lower === '--no-reset') { options.noReset = true; continue; }
     if (lower === '--force') { options.force = true; continue; }
     if (lower === '--dry-run') { options.dryRun = true; continue; }
@@ -351,6 +354,8 @@ export async function syncSingleRepo(repoPath, options = {}) {
   };
 
   const startTime = Date.now();
+  const isSelfRepo = canonicalRepoPath(repoPath) === canonicalRepoPath(ROOT_DIR);
+  const effectiveKeepLocal = Boolean(options.keepLocal || (isSelfRepo && !options.force));
 
   try {
     // 0. Kiểm tra repo có commit nào chưa (Unborn branch do mới git init)
@@ -385,12 +390,13 @@ export async function syncSingleRepo(repoPath, options = {}) {
     result.currentBranch = isDetached ? `detached@${initialSha.slice(0, 7)}` : result.initialBranch;
 
     // 2. Kiểm tra trạng thái Working Tree (Dirty check)
+    // Mặc định cho repo dự án: KHÔNG giữ thay đổi local, ưu tiên làm sạch theo remote (trừ khi có --keep-local/--stash hoặc là chính repo agent-skills)
     const statusOut = await git(['status', '--porcelain'], { cwd: repoPath });
 
     const isDirty = statusOut.length > 0;
 
     if (isDirty) {
-      if (options.stash) {
+      if (options.stash && !options.dryRun) {
         try {
           await git(['stash', 'push', '-u', '-m', 'auto-stash-before-repo-sync'], { cwd: repoPath });
           result.didStash = true;
@@ -401,18 +407,22 @@ export async function syncSingleRepo(repoPath, options = {}) {
           result.durationMs = Date.now() - startTime;
           return result;
         }
-      } else if (!options.force) {
+      } else if (options.dryRun) {
+        const dirtyFilesCount = statusOut.split('\n').filter(Boolean).length;
+        result.resetMessage = `[Dry-run] Có ${dirtyFilesCount} thay đổi local sẽ bị reset`;
+      } else if (effectiveKeepLocal) {
         result.status = 'DIRTY_SKIPPED';
-        result.message = 'Có thay đổi chưa commit. Đã bỏ qua để tránh mất code (dùng --stash hoặc --force để reset).';
+        result.message = isSelfRepo
+          ? 'Repo công cụ agent-skills có thay đổi chưa commit (dùng -p agent-skills --force nếu thực sự muốn reset).'
+          : 'Có thay đổi chưa commit. Đã bỏ qua do chế độ --keep-local.';
         result.durationMs = Date.now() - startTime;
         return result;
       } else {
-        // CHỈ KHI --force: reset working tree về trạng thái sạch (không hoàn tác được)
         const dirtyFilesCount = statusOut.split('\n').filter(Boolean).length;
         await git(['reset', '--hard', 'HEAD'], { cwd: repoPath });
         await git(['clean', '-fd'], { cwd: repoPath });
         result.wasReset = true;
-        result.resetMessage = `Đã reset ${dirtyFilesCount} file modified/untracked`;
+        result.resetMessage = `Đã bỏ ${dirtyFilesCount} thay đổi local chưa commit`;
       }
     }
 
@@ -456,6 +466,7 @@ export async function syncSingleRepo(repoPath, options = {}) {
     let totalBehind = 0;
     let totalAhead = 0;
     let hasPulled = false;
+    let hasResetToRemote = false;
     let hasDiverged = false;
     let hasError = false;
     let hasStashConflict = false;
@@ -526,13 +537,40 @@ export async function syncSingleRepo(repoPath, options = {}) {
         if (behindCount === 0 && aheadCount === 0) {
           bRes.status = 'UP_TO_DATE';
           bRes.message = 'Đã ở bản mới nhất';
-        } else if (aheadCount > 0 && behindCount > 0) {
-          bRes.status = 'DIVERGED';
-          bRes.message = `Phân kỳ (Ahead ${aheadCount}, Behind ${behindCount})`;
-          hasDiverged = true;
-        } else if (aheadCount > 0 && behindCount === 0) {
-          bRes.status = 'AHEAD';
-          bRes.message = `Đi trước remote ${aheadCount} commit`;
+        } else if (aheadCount > 0) {
+          if (options.dryRun) {
+            if (behindCount > 0) {
+              bRes.status = 'DIVERGED';
+              bRes.message = `[Dry-run] Phân kỳ (Ahead ${aheadCount}, Behind ${behindCount})`;
+              hasDiverged = true;
+            } else {
+              bRes.status = 'AHEAD';
+              bRes.message = `[Dry-run] Đi trước remote ${aheadCount} commit`;
+            }
+          } else if (effectiveKeepLocal || options.stash) {
+            if (behindCount > 0) {
+              bRes.status = 'DIVERGED';
+              bRes.message = `Phân kỳ (Ahead ${aheadCount}, Behind ${behindCount})`;
+              hasDiverged = true;
+            } else {
+              bRes.status = 'AHEAD';
+              bRes.message = `Đi trước remote ${aheadCount} commit`;
+            }
+          } else {
+            // Mặc định đồng bộ chuẩn remote (NGHIÊM CẤM commit/merge): reset cứng theo @{u} để lấy bản mới nhất
+            await git(['reset', '--hard', '@{u}'], { cwd: repoPath });
+            await git(['clean', '-fd'], { cwd: repoPath });
+            result.wasReset = true;
+            if (behindCount > 0) {
+              bRes.status = 'PULLED';
+              bRes.message = `Đã đồng bộ theo remote (+${behindCount}, bỏ ${aheadCount} commit local)`;
+              hasPulled = true;
+            } else {
+              bRes.status = 'RESET_TO_REMOTE';
+              bRes.message = `Đã reset theo remote (bỏ ${aheadCount} commit local)`;
+              hasResetToRemote = true;
+            }
+          }
         } else if (behindCount > 0) {
           if (options.dryRun) {
             bRes.status = 'BEHIND';
@@ -601,6 +639,8 @@ export async function syncSingleRepo(repoPath, options = {}) {
       result.status = 'DIVERGED';
     } else if (hasPulled) {
       result.status = 'PULLED';
+    } else if (hasResetToRemote) {
+      result.status = 'RESET_TO_REMOTE';
     } else if (options.dryRun && totalBehind > 0) {
       result.status = 'BEHIND';
     } else if (totalAhead > 0) {
@@ -612,6 +652,7 @@ export async function syncSingleRepo(repoPath, options = {}) {
     // Xây dựng message tổng hợp
     const branchSummaries = result.branches.map(b => {
       if (b.status === 'PULLED') return `${b.name} (+${b.behind})`;
+      if (b.status === 'RESET_TO_REMOTE') return `${b.name} (reset)`;
       if (b.status === 'UP_TO_DATE') return `${b.name} (OK)`;
       if (b.status === 'BEHIND') return `${b.name} (-${b.behind})`;
       if (b.status === 'DIVERGED') return `${b.name} (div)`;
@@ -619,13 +660,19 @@ export async function syncSingleRepo(repoPath, options = {}) {
     });
 
     const parts = [];
-    if (result.wasReset) parts.push(`🔄 ${result.resetMessage}`);
+    if (result.resetMessage) parts.push(`🔄 ${result.resetMessage}`);
     parts.push(`Nhánh: ${branchSummaries.join(', ')}`);
     if (result.stashMessage) parts.push(result.stashMessage);
 
     result.message = parts.join(' | ');
 
   } catch (err) {
+    if (result.didStash) {
+      try {
+        await git(['stash', 'pop'], { cwd: repoPath });
+        result.stashMessage = 'Đã khôi phục stash sau lỗi';
+      } catch {}
+    }
     result.status = 'ERROR';
     result.message = err.message.split('\n')[0];
   }
@@ -643,6 +690,7 @@ export function formatReport(results) {
 
   const statusIcons = {
     PULLED: '🟢 Pulled',
+    RESET_TO_REMOTE: '🔄 Synced (Reset)',
     UP_TO_DATE: '⚪ Up-to-date',
     BEHIND: '🟡 Behind',
     AHEAD: '⚪ Ahead',
