@@ -19,7 +19,7 @@
       "typeVersion": 1.2,
       "position": [
         200,
-        200
+        160
       ],
       "notes": "Chạy tự động vào 09:00 sáng từ Thứ 2 đến Thứ 6 hàng tuần"
     },
@@ -31,12 +31,29 @@
       "typeVersion": 1,
       "position": [
         200,
-        380
+        320
       ]
     },
     {
       "parameters": {
-        "jsCode": "const { exec } = require('child_process');\nconst util = require('util');\nconst path = require('path');\nconst fs = require('fs');\nconst execAsync = util.promisify(exec);\n\nlet procEnv = {};\nlet procCwd = '/workspace';\ntry {\n  const proc = typeof process !== 'undefined' ? process : require('process');\n  procEnv = proc.env || {};\n  if (typeof proc.cwd === 'function') procCwd = proc.cwd();\n} catch (e) {}\n\nconst workspaceDir = (typeof $env !== 'undefined' && $env.AGENT_WORKSPACE_DIR)\n  || procEnv.AGENT_WORKSPACE_DIR\n  || path.resolve(procCwd);\n\nconst input = $input.first();\nconst json = (input && input.json) || {};\nconst body = json.body || json;\nconst params = json.params || body.params || {};\n\n// Trích xuất target project / group nếu được truyền vào từ caller\nlet targetProject = (params.project || body.project || json.project || '').trim();\nlet targetBranch = (params.branch || body.branch || json.branch || '').trim();\n\n// Trích xuất _triggerSource để phân luồng response\nlet triggerSource = json._triggerSource || body._triggerSource || 'cron';\ntry {\n  const trigNode = $('Schedule Trigger (09:00 Mon-Fri)').first();\n  if (trigNode && trigNode.json && Object.keys(trigNode.json).length > 0) {\n    triggerSource = 'cron';\n  }\n} catch (_) {}\n\ntry {\n  const execTrig = $('Execute Workflow Trigger').first();\n  if (execTrig && execTrig.json && Object.keys(execTrig.json).length > 0) {\n    triggerSource = 'executeWorkflow';\n  }\n} catch (_) {}\n\n// Xây dựng lệnh gọi repo-sync.js engine\nconst repoSyncScript = path.resolve(workspaceDir, 'scripts/sync/repo-sync.js');\nlet syncCmd = `node \"${repoSyncScript}\"`;\n\nif (targetProject) {\n  syncCmd += ` -p \"${targetProject}\"`;\n  if (targetBranch) {\n    syncCmd += ` -b \"${targetBranch}\"`;\n  }\n  syncCmd += ` --stash`;\n} else {\n  // Mặc định cron đầu ngày: quét và pull toàn bộ các nhánh cho tất cả các repos\n  syncCmd += ` --all --stash`;\n}\n\nlet stdout = '';\ntry {\n  const envPath = procEnv.PATH || '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';\n  const result = await execAsync(syncCmd, {\n    cwd: workspaceDir,\n    encoding: 'utf-8',\n    env: Object.assign({}, procEnv, { PATH: envPath, AGENT_WORKSPACE_DIR: workspaceDir }),\n    timeout: 300000 // 5 phút cho multi-repo fetch & pull\n  });\n  stdout = result.stdout || '';\n} catch (err) {\n  const outStr = err.stdout ? err.stdout.toString('utf-8') : '';\n  const errStr = err.stderr ? err.stderr.toString('utf-8') : (err.message || '');\n  stdout = outStr + '\\n' + errStr;\n}\n\n// Bóc tách bảng Markdown Báo Cáo từ stdout\nlet reportText = '';\nconst reportIndex = stdout.indexOf('### 📊 Báo Cáo');\nif (reportIndex !== -1) {\n  reportText = stdout.substring(reportIndex).trim();\n} else {\n  reportText = stdout.trim() || 'Không có kết quả từ repo-sync engine.';\n}\n\n// Trích xuất thống kê tổng kết\nlet totalCount = 0;\nlet pulledCount = 0;\nlet upToDateCount = 0;\nlet resetCount = 0;\nlet errCount = 0;\n\nconst summaryMatch = reportText.match(/\\*\\*Tổng kết:\\*\\*\\s*(\\d+)\\s*repos.*🟢\\s*Cập nhật:\\s*(\\d+).*⚪\\s*Mới nhất:\\s*(\\d+).*🔄\\s*Đã reset:\\s*(\\d+).*❌\\s*Cảnh báo\\/Lỗi:\\s*(\\d+)/i);\nif (summaryMatch) {\n  totalCount = parseInt(summaryMatch[1], 10) || 0;\n  pulledCount = parseInt(summaryMatch[2], 10) || 0;\n  upToDateCount = parseInt(summaryMatch[3], 10) || 0;\n  resetCount = parseInt(summaryMatch[4], 10) || 0;\n  errCount = parseInt(summaryMatch[5], 10) || 0;\n}\n\nconst runTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });\nconst targetLabel = targetProject ? `Target: \\`${targetProject}\\`` : 'Toàn Bộ Repos';\nlet headerEmoji = '✅';\nif (errCount > 0) headerEmoji = '⚠️';\nif (pulledCount > 0) headerEmoji = '🚀';\n\nlet finalMessage = `${headerEmoji} **[Repo Sync - ${runTime}]** (${targetLabel})\\n\\n` + reportText;\n\nreturn [{\n  json: {\n    msg: finalMessage,\n    reportText: finalMessage,\n    targetProject,\n    targetBranch,\n    total: totalCount,\n    pulledCount,\n    upToDateCount,\n    resetCount,\n    errCount,\n    _triggerSource: triggerSource\n  }\n}];\n"
+        "httpMethod": "POST",
+        "path": "repo-sync",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-repo-sync",
+      "name": "Webhook Trigger (repo-sync)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        480
+      ],
+      "webhookId": "repo-sync"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { execFile } = require('child_process');\nconst util = require('util');\nconst path = require('path');\nconst fs = require('fs');\nconst http = require('http');\nconst https = require('https');\nconst { URL } = require('url');\nconst execFileAsync = util.promisify(execFile);\n\nlet procEnv = {};\nlet procCwd = '/workspace';\ntry {\n  const proc = typeof process !== 'undefined' ? process : require('process');\n  procEnv = proc.env || {};\n  if (typeof proc.cwd === 'function') procCwd = proc.cwd();\n} catch (_) {}\n\nconst workspaceDir = (typeof $env !== 'undefined' && $env.AGENT_WORKSPACE_DIR)\n  || procEnv.AGENT_WORKSPACE_DIR\n  || path.resolve(procCwd);\n\nconst input = $input.first();\nconst json = (input && input.json) || {};\nconst body = json.body || json;\nconst params = json.params || body.params || {};\n\nconst targetProject = String(params.project || body.project || json.project || '').trim();\nconst targetBranch = String(params.branch || body.branch || json.branch || '').trim();\nconst rawStash = params.stash ?? body.stash ?? json.stash;\nconst useStash = rawStash !== undefined ? Boolean(rawStash) : true;\nconst dryRun = Boolean(params.dryRun ?? body.dryRun ?? json.dryRun);\nconst primaryOnly = Boolean(params.primaryOnly ?? body.primaryOnly ?? json.primaryOnly);\n\nlet triggerSource = '';\nif (json.headers || (json.body && typeof json.body === 'object')) {\n  triggerSource = 'webhook';\n} else if (json._triggerSource || body._triggerSource) {\n  triggerSource = json._triggerSource || body._triggerSource;\n}\nif (!triggerSource) {\n  try {\n    const whTrig = $('Webhook Trigger (repo-sync)').first();\n    if (whTrig && whTrig.json && Object.keys(whTrig.json).length > 0) {\n      triggerSource = 'webhook';\n    }\n  } catch (_) {}\n}\nif (!triggerSource) {\n  try {\n    const execTrig = $('Execute Workflow Trigger').first();\n    if (execTrig && execTrig.json && Object.keys(execTrig.json).length > 0) {\n      triggerSource = 'executeWorkflow';\n    }\n  } catch (_) {}\n}\nif (!triggerSource) triggerSource = 'cron';\n\nfunction readBridgeToken() {\n  const candidates = [\n    '/home/node/.n8n/host-bridge-token',\n    path.join(workspaceDir, '.n8n-data', 'host-bridge-token'),\n    '/workspace/.n8n-data/host-bridge-token'\n  ];\n  for (const p of candidates) {\n    if (fs.existsSync(p)) {\n      try {\n        const t = fs.readFileSync(p, 'utf8').trim();\n        if (t) return t;\n      } catch (_) {}\n    }\n  }\n  return (typeof $env !== 'undefined' && $env.HOST_BRIDGE_TOKEN) || procEnv.HOST_BRIDGE_TOKEN || '';\n}\n\nfunction callHostBridge(endpoint, bodyObj, timeoutMs = 310000) {\n  const bridgePort = (typeof $env !== 'undefined' && $env.HOST_BRIDGE_PORT) || procEnv.HOST_BRIDGE_PORT || '5680';\n  const bridgeUrl = ((typeof $env !== 'undefined' && $env.HOST_BRIDGE_URL) || procEnv.HOST_BRIDGE_URL || `http://host.docker.internal:${bridgePort}`).replace(/\\/$/, '');\n  const token = readBridgeToken();\n  return new Promise((resolve, reject) => {\n    const parsed = new URL(`${bridgeUrl}${endpoint}`);\n    const lib = parsed.protocol === 'https:' ? https : http;\n    const payloadStr = JSON.stringify(bodyObj);\n    const req = lib.request({\n      hostname: parsed.hostname,\n      port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),\n      path: parsed.pathname,\n      method: 'POST',\n      timeout: timeoutMs,\n      headers: {\n        'Content-Type': 'application/json',\n        'Content-Length': Buffer.byteLength(payloadStr),\n        'x-bridge-token': token\n      }\n    }, (res) => {\n      const chunks = [];\n      res.on('data', (c) => chunks.push(c));\n      res.on('end', () => {\n        const raw = Buffer.concat(chunks).toString('utf8');\n        try {\n          resolve({ status: res.statusCode, data: JSON.parse(raw) });\n        } catch (_) {\n          reject(new Error(`Host Bridge invalid JSON (HTTP ${res.statusCode}): ${raw.slice(0, 200)}`));\n        }\n      });\n    });\n    req.on('error', reject);\n    req.on('timeout', () => { req.destroy(new Error('Host Bridge request timeout')); });\n    req.write(payloadStr);\n    req.end();\n  });\n}\n\nlet syncData = null;\nlet bridgeErrMsg = '';\nlet executedVia = 'host-bridge';\n\ntry {\n  const bridgeRes = await callHostBridge('/repo-sync', {\n    project: targetProject,\n    branch: targetBranch,\n    all: !targetProject,\n    stash: useStash,\n    dryRun,\n    primaryOnly\n  });\n  if (bridgeRes.status >= 400) {\n    bridgeErrMsg = bridgeRes.data?.error || `Host Bridge HTTP ${bridgeRes.status}`;\n  } else {\n    syncData = bridgeRes.data || {};\n  }\n} catch (err) {\n  bridgeErrMsg = err.message || String(err);\n}\n\n// Fallback chạy trực tiếp CHỈ khi đang chạy trên macOS host (không phải Docker /workspace)\nif (!syncData && workspaceDir !== '/workspace' && !fs.existsSync('/.dockerenv')) {\n  executedVia = 'host-local';\n  const repoSyncScript = path.resolve(workspaceDir, 'scripts/sync/repo-sync.js');\n  const cliArgs = [repoSyncScript];\n  if (targetProject) cliArgs.push('-p', targetProject);\n  else cliArgs.push('--all');\n  if (targetBranch) cliArgs.push('-b', targetBranch);\n  if (useStash) cliArgs.push('--stash');\n  if (dryRun) cliArgs.push('--dry-run');\n  if (primaryOnly) cliArgs.push('--primary-only');\n  cliArgs.push('--json');\n\n  try {\n    const envPath = procEnv.PATH || '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';\n    const res = await execFileAsync('node', cliArgs, {\n      cwd: workspaceDir,\n      encoding: 'utf8',\n      maxBuffer: 16 * 1024 * 1024,\n      env: Object.assign({}, procEnv, { PATH: envPath, AGENT_WORKSPACE_DIR: workspaceDir }),\n      timeout: 300000\n    });\n    const raw = String(res.stdout || '').trim();\n    const idx = raw.indexOf('{');\n    if (idx !== -1) {\n      const parsed = JSON.parse(raw.slice(idx));\n      const results = Array.isArray(parsed.results) ? parsed.results : [];\n      syncData = {\n        ok: Boolean(parsed.ok) && results.length > 0,\n        isError: !parsed.ok || results.length === 0,\n        targetsCount: parsed.targetsCount || results.length,\n        pulledCount: results.filter((r) => r.status === 'PULLED').length,\n        upToDateCount: results.filter((r) => r.status === 'UP_TO_DATE').length,\n        skippedCount: results.filter((r) => ['DIRTY_SKIPPED', 'UNBORN', 'LOCAL_ONLY'].includes(r.status)).length,\n        resetCount: results.filter((r) => r.wasReset).length,\n        errCount: results.filter((r) => ['ERROR', 'DIVERGED', 'BRANCH_CHECKOUT_FAILED', 'STASH_CONFLICT'].includes(r.status)).length,\n        results,\n        reportText: parsed.report || parsed.error || ''\n      };\n      bridgeErrMsg = '';\n    }\n  } catch (localErr) {\n    bridgeErrMsg = `${bridgeErrMsg}; local fallback failed: ${localErr.message}`;\n  }\n}\n\nconst runTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });\nconst targetLabel = targetProject ? `Target: \\`${targetProject}\\`` : 'Toàn Bộ Repos (Tất cả nhánh)';\n\nlet totalCount = 0;\nlet pulledCount = 0;\nlet upToDateCount = 0;\nlet skippedCount = 0;\nlet resetCount = 0;\nlet errCount = 0;\nlet isError = false;\nlet reportText = '';\n\nif (!syncData) {\n  isError = true;\n  errCount = 1;\n  executedVia = 'failed';\n  reportText = `Không thể kết nối Host Runner Bridge để đồng bộ repo trên máy Host (${bridgeErrMsg || 'unknown error'}).\\n> Chạy \\`npm run bridge:start\\` trên máy Host rồi thử lại.`;\n} else {\n  totalCount = Number(syncData.targetsCount ?? syncData.results?.length ?? 0);\n  pulledCount = Number(syncData.pulledCount ?? 0);\n  upToDateCount = Number(syncData.upToDateCount ?? 0);\n  skippedCount = Number(syncData.skippedCount ?? 0);\n  resetCount = Number(syncData.resetCount ?? 0);\n  errCount = Number(syncData.errCount ?? 0);\n  reportText = String(syncData.reportText || syncData.error || 'Không có kết quả từ repo-sync engine.').trim();\n  isError = Boolean(syncData.isError || !syncData.ok || totalCount === 0);\n  if (totalCount === 0 && errCount === 0) errCount = 1;\n}\n\nlet headerEmoji = '✅';\nif (isError) headerEmoji = '🚨';\nelse if (errCount > 0) headerEmoji = '⚠️';\nelse if (pulledCount > 0) headerEmoji = '🚀';\n\nconst finalMessage = `${headerEmoji} **[Repo Sync - ${runTime}]** (${targetLabel})\\n\\n${reportText}`;\nconst shouldNotifySlack = Boolean(isError || errCount > 0 || pulledCount > 0);\n\n// Ghi audit log lịch sử chạy sync để dễ kiểm tra\ntry {\n  const logDir = path.resolve(workspaceDir, 'workspace');\n  if (fs.existsSync(logDir)) {\n    const logLine = JSON.stringify({\n      timestamp: new Date().toISOString(),\n      triggerSource,\n      executedVia,\n      targetProject: targetProject || 'ALL',\n      targetBranch: targetBranch || 'ALL_LOCAL',\n      total: totalCount,\n      pulledCount,\n      upToDateCount,\n      skippedCount,\n      errCount,\n      isError\n    }) + '\\n';\n    fs.appendFileSync(path.join(logDir, '.n8n-repo-sync.log'), logLine, 'utf8');\n  }\n} catch (_) {}\n\nreturn [{\n  json: {\n    msg: finalMessage,\n    reportText: finalMessage,\n    targetProject,\n    targetBranch,\n    total: totalCount,\n    pulledCount,\n    upToDateCount,\n    skippedCount,\n    resetCount,\n    errCount,\n    isError,\n    shouldNotifySlack,\n    executedVia,\n    _triggerSource: triggerSource\n  }\n}];\n"
       },
       "id": "3",
       "name": "Execute & Parse Daily Sync",
@@ -44,7 +61,7 @@
       "typeVersion": 2,
       "position": [
         500,
-        300
+        320
       ]
     },
     {
@@ -59,7 +76,7 @@
       "typeVersion": 3,
       "position": [
         740,
-        300
+        320
       ]
     },
     {
@@ -72,8 +89,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        960,
-        180
+        980,
+        160
       ]
     },
     {
@@ -85,9 +102,50 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        960,
-        300
+        980,
+        320
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const slackUrl = ($env && $env.SLACK_WEBHOOK_URL) ? String($env.SLACK_WEBHOOK_URL).trim() : '';\nif (!slackUrl || !slackUrl.startsWith('https://hooks.slack.com/') || slackUrl.includes('T00000000') || slackUrl.includes('your_')) {\n  return [];\n}\nconst item = $input.first()?.json || {};\nif (!item.shouldNotifySlack) return [];\nreturn $input.all();"
+      },
+      "id": "filter-slack-sync",
+      "name": "Filter Slack Notify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.reportText }) }}",
+        "options": {}
+      },
+      "id": "send-slack-sync",
+      "name": "Send Sync Report to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        480
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -103,6 +161,17 @@
       ]
     },
     "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Execute & Parse Daily Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger (repo-sync)": {
       "main": [
         [
           {
@@ -140,7 +209,24 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Filter Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Send Sync Report to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
@@ -149,5 +235,5 @@
     "timezone": "Asia/Ho_Chi_Minh",
     "errorWorkflow": "GlobalErrorHandler001"
   },
-  "active": false
+  "active": true
 }

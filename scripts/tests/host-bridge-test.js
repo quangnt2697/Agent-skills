@@ -154,3 +154,62 @@ test('host-bridge: /discover-web-locators mở trang web bằng Playwright headl
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('host-bridge: /repo-sync đồng bộ toàn bộ nhánh qua HTTP Bridge và chặn --force', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-sync-'));
+  const remoteDir = path.join(tmp, 'remote.git');
+  const workDir = path.join(tmp, 'work');
+  const localRepo = path.join(tmp, 'my-repo');
+
+  const g = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  g(tmp, ['init', '--bare', remoteDir]);
+  g(tmp, ['clone', remoteDir, workDir]);
+  g(workDir, ['config', 'user.email', 'hb@example.com']);
+  g(workDir, ['config', 'user.name', 'HB']);
+  g(workDir, ['checkout', '-b', 'main']);
+  fs.writeFileSync(path.join(workDir, 'a.txt'), '1\n');
+  g(workDir, ['add', '.']);
+  g(workDir, ['commit', '-m', 'c1']);
+  g(workDir, ['push', '-u', 'origin', 'main']);
+
+  g(tmp, ['clone', remoteDir, localRepo]);
+  g(localRepo, ['checkout', 'main']);
+
+  fs.writeFileSync(path.join(workDir, 'a.txt'), '2\n');
+  g(workDir, ['commit', '-am', 'c2']);
+  g(workDir, ['push', 'origin', 'main']);
+
+  fs.mkdirSync(path.join(tmp, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'config', 'projects.json'), JSON.stringify({ 'my-repo': localRepo }), 'utf8');
+
+  const token = ensureBridgeToken(tmp);
+  const server = createHostBridgeServer({ rootDir: tmp, token });
+  const port = await listenEphemeral(server);
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const forceRes = await fetch(`${baseUrl}/repo-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ project: 'my-repo', force: true })
+    });
+    assert.equal(forceRes.status, 400);
+
+    const syncRes = await fetch(`${baseUrl}/repo-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ all: true, stash: true })
+    });
+    assert.equal(syncRes.status, 200);
+    const data = await syncRes.json();
+    assert.equal(data.ok, true, data.error || data.stderr);
+    assert.equal(data.executedVia, 'host-bridge');
+    assert.equal(data.targetsCount, 1);
+    assert.equal(data.pulledCount, 1);
+    assert.equal(fs.readFileSync(path.join(localRepo, 'a.txt'), 'utf8').trim(), '2');
+  } finally {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

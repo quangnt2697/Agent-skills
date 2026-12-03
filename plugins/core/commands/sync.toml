@@ -6,12 +6,14 @@ Lệnh đồng bộ nhanh mã nguồn: TẬP TRUNG DUY NHẤT VÀO CHỨC NĂNG 
 ## 1. Phân Tích Cờ Tham Số
 Trích xuất các cờ từ câu lệnh:
 - `-p <tên>`, `--project <tên>`, `project: <tên>`: Tên alias dự án trong `config/projects.json` hoặc đường dẫn thư mục.
-- `-b <nhánh>`, `--branch <nhánh>`, `branch: <nhánh>`: Nhánh cần pull bổ sung.
+- `-b <nhánh>`, `--branch <nhánh>`, `branch: <nhánh>`: Chỉ pull riêng nhánh chỉ định (mặc định: pull **toàn bộ các nhánh local** của repo).
 - `--force`: Cho phép `git reset --hard` + `git clean -fd` khi có thay đổi chưa commit (mặc định: bỏ qua repo dirty để tránh mất code).
-- `--stash`: Tự động stash thay đổi dở dang trước khi pull và pop lại .
+- `--stash`: Tự động stash thay đổi dở dang trước khi pull và pop lại (nếu conflict vẫn giữ nguyên stash trong `git stash list`).
 - `--dry-run`: Chỉ kiểm tra độ lệch commit mà không pull thật.
+- `--primary-only`: Chỉ đồng bộ các nhánh chính (`main`, `master`, `uat`, `dev`, `develop`).
 - `--all`: Đồng bộ toàn bộ các dự án trong cấu hình.
 - `--list`: Liệt kê danh sách các dự án có trong cấu hình.
+- `--json`: Xuất kết quả dạng JSON có cấu trúc.
 
 ## 2. Thực Thi Kéo Code Trực Tiếp
 Agent BẮT BUỘC chỉ thực thi lệnh kéo code qua script:
