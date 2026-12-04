@@ -9,8 +9,8 @@ Thư mục này chứa toàn bộ tài liệu hướng dẫn cài đặt, vận 
 ### [guides/installation-guide.md](guides/installation-guide.md)
 Hướng dẫn cài đặt từ A–Z trên máy mới và tích hợp vào đa nền tảng AI Agent:
 - Cài đặt và đồng bộ 6 plugins (31 skills, 30 commands, 6 subagents) riêng biệt cho từng nền tảng: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`), **OpenAI Codex** (`npm run setup:codex`) và **ChatGPT** (`npm run chatgpt:export`).
-- Kích hoạt Git Protection Hooks (`npm run setup:hooks`).
-- Khởi chạy và quản lý n8n Fast-Path Container qua Colima + Docker Compose (`npm run colima:start && npm run n8n:up`).
+- Cài đặt `agent-browser` CLI, chứng chỉ CA doanh nghiệp (`NODE_EXTRA_CA_CERTS`) và kích hoạt Git Protection Hooks (`npm run setup:hooks`).
+- Khởi chạy và quản lý **Host Runner Bridge** (`127.0.0.1:5680`) + n8n Fast-Path Container qua Colima + Docker Compose (`npm run colima:start && npm run n8n:up`).
 - Đóng gói và xuất (export) plugin độc lập sang các repo microservice (`npm run plugin:export`).
 
 ### [guides/codex-and-chatgpt-guide.md](guides/codex-and-chatgpt-guide.md)
@@ -74,8 +74,12 @@ Tiêu chuẩn Hoàn thành (Definition of Done) cố định toàn dự án đ�
 - 5 mẫu điều phối chuẩn được khuyến nghị (Gọi trực tiếp, Slash command đơn vai trò, Phân nhánh song song & Hợp nhất, Pipeline tuần tự, Cách ly nghiên cứu), so sánh Subagents vs Agent Teams và 4 phản mẫu cần tránh.
 
 ### [architecture/n8n-integration-strategy.md](architecture/n8n-integration-strategy.md)
-**Chiến lược Tích hợp n8n Fast-Path & CLI Helpers**
-- Danh mục đầy đủ các n8n Webhooks (`/webhook/jira-prep`, `/webhook/confluence-doc`, `/webhook/securities-fixture`, `/webhook/securities-rule-matrix`, `/webhook/qa-domain-lint`, `/webhook/sm-standup`...) và nguyên tắc đồng bộ node scripts (`npm run n8n:sync-nodes`).
+**Chiến lược Tích hợp n8n Fast-Path, Host Runner Bridge & CLI Helpers**
+- Danh mục đầy đủ các n8n Webhooks, **Host Runner Bridge** (`127.0.0.1:5680` cho `pytest`, Playwright headless, `agent-browser`, `web-vitals`, `repo-sync`), truyền `NODE_EXTRA_CA_CERTS` và nguyên tắc đồng bộ 36 node scripts (`npm run n8n:sync-nodes`).
+
+### [architecture/security-assurance-case.md](architecture/security-assurance-case.md)
+**Phân tích Mô hình Mối đe dọa & Ranh giới Tin cậy (`Security Assurance Case`)**
+- Phân tích 6 mối đe dọa (T1–T6) và biện pháp kỹ thuật cho Host Runner Bridge (`x-bridge-token`, DNS rebinding guard, `execFile` allowlist), n8n container, SQLite FTS5 Memory Store và lọc secrets/PII (`redact-secrets.js`).
 
 ---
 

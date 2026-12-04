@@ -15,7 +15,7 @@
 | **Skills** | 31 | `plugins/*/skills/` | Kỹ năng chuyên môn thực thi theo chuẩn Progressive Disclosure 3 tầng |
 | **Slash Commands** | 30 | `plugins/*/commands/` | Lệnh tắt kích hoạt nhanh quy trình nghiệp vụ |
 | **Core Rules** | 7 | `.agents/rules/` + `AGENTS.md` | Luật định hình hành vi, an toàn git, và chuẩn mực output |
-| **n8n Nodes / Workflows** | 19 workflows / 32 nodes | `n8n-workflows/`, `scripts/n8n-nodes/` | Tự động hóa Fast-Path, Cron & Webhooks |
+| **n8n Nodes / Workflows** | 19 workflows / 36 nodes | `n8n-workflows/`, `scripts/n8n-nodes/` | Tự động hóa Fast-Path, Host Bridge, Cron & Webhooks |
 | **Domain Guides** | 40+ docs | `references/`, `docs/` | Tri thức chứng khoán KRX, Trading API, TimescaleDB, QA SDK |
 
 ---
@@ -55,7 +55,7 @@ Tất cả lệnh được định nghĩa đồng bộ qua TOML (`plugins/*/comm
 |---|---|---|---|
 | `/cr-review` | `[mrUrl/branch]` | Review assessment | Đánh giá code đa chiều (Kiến trúc, logic, hiệu năng, clean code, testability). |
 | `/cr-code-simplify` | `[path]` | Simplified code | Tối ưu hóa, làm gọn mã nguồn và test mock mà không đổi hành vi logic. |
-| `/security-audit` | `[path]` | Security audit report | Quét lỗ hổng bảo mật mã nguồn theo chuẩn OWASP Top 10. |
+| `/security-audit` | `[path]` | Security audit report + JSON | Kiểm toán bảo mật 6 pha chuẩn OWASP Top 10, kiểm định Schema & lọc PII. |
 | `/webperf-audit` | `[url]` | CWV report | Đo lường và tối ưu Core Web Vitals (LCP, FID/INP, CLS). |
 
 ### 2.4. Điều phối Agile & Quản lý Dự án — Scrum Master (`plugins/scrum-master` — 4 lệnh)
@@ -79,7 +79,7 @@ Tất cả lệnh được định nghĩa đồng bộ qua TOML (`plugins/*/comm
 |---|---|---|---|
 | `/flowchart` | `{path}` | `.svg` / `.png` | Xuất sơ đồ Editorial HTML/SVG sang định dạng đồ họa sắc nét qua Playwright. |
 | `/e2e-delivery` | `{issueKey}` | Full Delivery Pipeline | Điều phối vòng đời: BA phân tích → QA thiết kế & test → CR review. |
-| `/sync` | `[group/repo]` | Git pull sync | Đồng bộ, fetch và pull mã nguồn các microservices về máy cục bộ. |
+| `/sync` | `[group/repo]` | Git remote-mirror sync | Đồng bộ remote-mirror toàn bộ nhánh local (hỗ trợ `--keep-local`, `--primary-only`). |
 | `/learn` | `—` | Rule mới | Đúc kết kinh nghiệm từ session vào `.agents/rules/lessons-learned.md` (tự động sinh). |
 | `/save-checkpoint` | `—` | Checkpoint file | Nén ngữ cảnh phiên làm việc thành snapshot nhỏ gọn. |
 | `/load-checkpoint` | `[id]` | Restored session | Khôi phục trạng thái làm việc từ Checkpoint. |
@@ -214,7 +214,8 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **SDK Index Tra cứu Code Test** | [`plugins/qa/skills/qa-auto-design/references/sdk-map.json`](plugins/qa/skills/qa-auto-design/references/sdk-map.json) | Bản đồ tái sử dụng class Auth, Trading API, MarketData API, WS Client |
 | **Quy chuẩn Subagents Handoff** | [`docs/architecture/subagent-handoff-protocol.md`](docs/architecture/subagent-handoff-protocol.md) | Phân quyền Tool Scoping, Context Window cách ly và quy trình bàn giao |
 | **Quy tắc Vận hành QA** | [`plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md`](plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md) | Chuẩn mực ghi log 100%, tham số hóa đa sàn, cấm hardcode giá |
-| **Chiến lược n8n Fast-Path** | [`docs/architecture/n8n-integration-strategy.md`](docs/architecture/n8n-integration-strategy.md) | Kiến trúc n8n Fast-Path Fabric cục bộ |
+| **Chiến lược n8n & Host Bridge** | [`docs/architecture/n8n-integration-strategy.md`](docs/architecture/n8n-integration-strategy.md) | Kiến trúc n8n Fast-Path Fabric, Host Runner Bridge & CA doanh nghiệp |
+| **Security Assurance Case** | [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md) | Mô hình mối đe dọa (T1–T6) & ranh giới tin cậy cho runtime cục bộ |
 | **Editorial Diagram Style Guide** | [`plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md`](plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md) | Chuẩn thiết kế sơ đồ phẳng, tinh tế, typography hiện đại |
 | **UI Component Map & Design System** | [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json) | Từ điển linh kiện giao diện Web/Mobile Trading phục vụ dựng mockup |
 
@@ -224,7 +225,7 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 
 | Lệnh / Tiện ích | Cú pháp | Mục đích |
 |---|---|---|
-| **Pipeline Kiểm định Toàn diện** | `npm test` hoặc `npm run lint` | Chạy toàn bộ 10 cổng validators + 34 unit test suites + evals |
+| **Pipeline Kiểm định Toàn diện** | `npm test` hoặc `npm run lint` | Chạy toàn bộ 10 cổng validators + 39 unit test suites (278 tests) + 159 evals |
 | **Kiểm định 10 Cổng Validators** | `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
 | ↳ *Gate 1: Skills Structure* | `npm run validate:skills` | Kiểm định cấu trúc SKILL.md, frontmatter YAML và từ khóa kích hoạt |
 | ↳ *Gate 2: Command Parity* | `npm run validate:commands` | Kiểm định đồng bộ giữa commands TOML và Markdown |
@@ -245,10 +246,11 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Export Plugin Độc lập** | `npm run plugin:export -- -p <name> [--tar]` | Đóng gói 1 plugin thành thư mục độc lập hoặc file `.tar.gz` |
 | **Quét UI Design System** | `npm run scan:ui-components` | Quét UI components từ web/mobile trading sang dictionary |
 | **Quản Lý Máy Ảo Colima** | `npm run colima:start` / `:status` / `:stop` | Khởi động/kiểm tra/dừng máy ảo Colima (2 CPU, 2GB RAM) |
-| **Quản Lý Container n8n** | `npm run n8n:up` / `:down` / `:logs` | Bật container `agent-skills-n8n` kèm kích hoạt 19 workflows, dừng hoặc xem log |
+| **Quản Lý Host Runner Bridge** | `npm run bridge:start` / `:status` / `:stop` | Khởi động, kiểm tra hoặc dừng Host Runner Bridge (`127.0.0.1:5680`) |
+| **Quản Lý Container n8n** | `npm run n8n:up` / `:down` / `:logs` | Bật Host Bridge + container `agent-skills-n8n` kèm 19 workflows, dừng hoặc xem log |
 | **Xuất Workflows n8n Phân Loại**| `npm run n8n:export` | Xuất và tự động phân loại workflows về đúng 4 thư mục con |
 | **Làm Sạch & Nạp Lại Workflows**| `npm run n8n:clean` | Xóa sạch workflow cũ trong SQLite và nạp lại 19 workflows chuẩn |
-| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 32 node scripts từ `scripts/n8n-nodes/` vào JSON |
+| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 36 node scripts từ `scripts/n8n-nodes/` vào JSON |
 | **Git Worktree Isolation** | `bash scripts/lib/qa-worktree.sh create {key}` | Cách ly môi trường chạy test E2E Playwright để không làm bẩn working tree |
 
 

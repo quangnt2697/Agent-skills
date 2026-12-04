@@ -58,20 +58,21 @@ npm run setup:codex    # Cho OpenAI Codex CLI / App (~/.codex/)
 npm run chatgpt:export # Xuất 7 file tri thức vào dist/chatgpt/ để nạp vào ChatGPT Projects / Custom GPTs
 ```
 
-### Cách 2: Cài đặt tự động toàn diện trên macOS (Gồm cả n8n Fast-Path + 3 Agents)
-Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), Colima, Docker CLI, Docker Compose**, tạo `.env`, khởi chạy container `n8n` (nạp sẵn 19 workflows) và cài đặt kỹ năng cho **cả Antigravity, Claude Code và Codex**:
+### Cách 2: Cài đặt tự động toàn diện trên macOS (Gồm cả n8n Fast-Path + Host Bridge + 3 Agents)
+Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), Colima, Docker CLI, Docker Compose, `agent-browser` CLI**, tạo `.env`, đồng bộ chứng chỉ CA doanh nghiệp, khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`) + container `n8n` (nạp sẵn 19 workflows) và cài đặt kỹ năng cho **cả Antigravity, Claude Code và Codex**:
 ```bash
 git clone https://github.com/quangnt2697/Agent-skills.git
 cd Agent-skills
-npm run setup:mac     # Tự động cài Colima + Docker + n8n + Antigravity + Claude + Codex
-npm test              # Kiểm tra toàn bộ hệ thống (10 gates + 243 unit tests + evals)
+npm run setup:mac     # Tự động cài Colima + Docker + agent-browser + n8n + Host Bridge + 3 Agents
+npm test              # Kiểm tra toàn bộ hệ thống (10 gates + 278 unit tests + 159 evals)
 ```
 
 ### Cách 3: Cài đặt từng bước tường minh (Step-by-Step kèm n8n)
 Nếu bạn muốn tự cài đặt và kiểm soát từng thành phần:
 ```bash
-# 1. Cài đặt Node.js và bộ 3 Colima + Docker CLI + Docker Compose qua Homebrew (không cần quyền sudo)
+# 1. Cài đặt Node.js, agent-browser và bộ 3 Colima + Docker CLI + Docker Compose qua Homebrew (không cần sudo)
 brew install node colima docker docker-compose
+brew install agent-browser || npm install -g agent-browser
 
 # 2. Tải dự án & cài đặt thư viện
 git clone https://github.com/quangnt2697/Agent-skills.git
@@ -83,8 +84,9 @@ cp .env.example .env
 cp config/projects.json.example config/projects.json
 cp config/sm-config.example.yaml config/sm-config.yaml
 
-# 4. Bật máy ảo Colima, nạp chứng chỉ mạng công ty & khởi chạy n8n Container (19 workflows)
+# 4. Bật Colima, nạp CA doanh nghiệp, khởi chạy Host Runner Bridge & n8n Container (19 workflows)
 npm run n8n:setup
+npm run bridge:status   # Kiểm tra Host Runner Bridge đang chạy trên cổng 5680
 
 # 5. Cài đặt agent-skills vào công cụ AI bạn đang sử dụng (và bật Git Hook bảo vệ nhánh main)
 npm run setup:agy      # Cho Google Antigravity IDE / Gemini CLI (~/.gemini/config/)
@@ -195,10 +197,10 @@ plugins/qa/
 
 | Command                  | Chức năng                                                 |
 |--------------------------|-----------------------------------------------------------|
-| `/cr-review`             | Code review đa chiều (correctness, security, performance) |
-| `/cr-code-simplify`      | Phân tích và đơn giản hóa code phức tạp                   |
-| `/security-audit [path]` | Audit bảo mật, phát hiện lỗ hổng OWASP Top 10             |
-| `/webperf-audit [url]`   | Audit hiệu năng web, đánh giá Core Web Vitals             |
+| `/cr-review`             | Code review đa chiều (correctness, security, performance, diff-line check) |
+| `/cr-code-simplify`      | Phân tích và đơn giản hóa code phức tạp                                    |
+| `/security-audit [path]` | Audit bảo mật 6 pha chuẩn OWASP Top 10, kiểm định JSON Schema & lọc PII   |
+| `/webperf-audit [url]`   | Audit hiệu năng web, đo Core Web Vitals qua Host Bridge & `agent-browser`  |
 
 ### Scrum Master Commands (`plugins/scrum-master`)
 
@@ -219,8 +221,8 @@ plugins/qa/
 
 | Command            | Chức năng                                                       |
 |--------------------|-----------------------------------------------------------------|
-| `/sync`            | Đồng bộ, fetch và pull mã nguồn mới nhất của dự án về máy       |
-| `/learn`           | Tự động đúc kết bài học từ phiên làm việc và lưu thành Rule mới |
+| `/sync`            | Đồng bộ remote-mirror toàn bộ nhánh local (hỗ trợ `--keep-local`, `--primary-only`) |
+| `/learn`           | Tự động đúc kết bài học từ phiên làm việc vào Rules & SQLite FTS5 Memory Store       |
 | `/save-checkpoint` | Nén toàn bộ ngữ cảnh hiện tại thành file trạng thái nhỏ gọn     |
 | `/load-checkpoint` | Khôi phục trạng thái từ file nén và tự động tiếp tục công việc  |
 | `/flowchart`       | Render sơ đồ Editorial HTML sang ảnh                            |
@@ -316,10 +318,12 @@ Sửa file `plugins/<plugin-name>/agents/{persona}.md` để thay đổi:
 
 ### Architecture & Workflows
 
-| Doc                                                           | Nội dung                       |
-|---------------------------------------------------------------|--------------------------------|
-| [BA Workflow Detail](docs/architecture/ba-workflow-detail.md) | Chi tiết luồng làm việc của BA |
-| [Test Ownership](docs/architecture/test-ownership.md)         | Ranh giới trách nhiệm kiểm thử |
+| Doc                                                                     | Nội dung                                                       |
+|-------------------------------------------------------------------------|----------------------------------------------------------------|
+| [BA Workflow Detail](docs/architecture/ba-workflow-detail.md)           | Chi tiết luồng làm việc của BA                                 |
+| [Test Ownership](docs/architecture/test-ownership.md)                   | Ranh giới trách nhiệm kiểm thử                                 |
+| [n8n & Host Bridge](docs/architecture/n8n-integration-strategy.md)      | Kiến trúc n8n Fast-Path, Host Runner Bridge & CA doanh nghiệp  |
+| [Security Assurance Case](docs/architecture/security-assurance-case.md) | Mô hình mối đe dọa (T1–T6) & ranh giới tin cậy runtime cục bộ  |
 
 ---
 

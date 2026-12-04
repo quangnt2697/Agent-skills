@@ -116,7 +116,8 @@ if (hasDocker && hasDockerCompose) {
   console.log('  • npm run autostart:off    --> Tắt chế độ tự khởi động cùng macOS');
   console.log('  • npm run autostart:on     --> Bật lại chế độ tự khởi động cùng macOS');
   console.log('  • npm run colima:start     --> Khởi động máy ảo Colima thủ công');
-  console.log('  • npm run n8n:up           --> Khởi động n8n Container & kích hoạt 19 workflows');
+  console.log('  • npm run n8n:up           --> Khởi động Host Bridge + n8n Container & kích hoạt 19 workflows');
+  console.log('  • npm run bridge:status    --> Kiểm tra trạng thái Host Runner Bridge (127.0.0.1:5680)');
   console.log('  • npm run n8n:logs         --> Xem log hoạt động của n8n Container');
   console.log('  • npm run n8n:down         --> Dừng n8n Container');
   const n8nBaseUrl = process.env.N8N_BASE_URL || `http://${process.env.N8N_HOST || 'localhost'}:${process.env.N8N_PORT || '5678'}`;

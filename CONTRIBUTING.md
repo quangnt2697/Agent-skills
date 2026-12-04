@@ -101,10 +101,12 @@ Trước khi tạo Merge Request hoặc merge vào `main`, lệnh `npm test` (ba
   ```bash
   npm run scan:ui-components
   ```
-- **Khi kiểm định chất lượng đặc tả `ba-refine` hoặc độ trung thực UI Mockup:**
+- **Khi kiểm định chất lượng đặc tả `ba-refine`, UI Mockup, Security Audit hoặc Review Diff:**
   ```bash
   node scripts/validators/validate-ba-refine.js "workspace/issues/{issueKey}/spec/refined.md"
   node plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js "workspace/issues/{issueKey}/spec/diagrams/mockup.html" "workspace/issues/{issueKey}/spec/asis-inventory.json"
+  node scripts/validators/validate-security-audit.js "workspace/issues/{issueKey}/trace/security-audit-findings.json"
+  node scripts/validators/validate-review-diff-lines.js --diff <diff-file> --review <review-md>
   ```
 
 ---

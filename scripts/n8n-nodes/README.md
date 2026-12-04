@@ -57,11 +57,15 @@ scripts/n8n-nodes/
 │   ├── securities-domain-engine.js    # Ma trận quy tắc nghiệp vụ & lint Gherkin
 │   ├── securities-fixture-engine.js   # Tạo bộ test fixtures chứng khoán 4 sàn
 │   ├── squash-format-report.js        # Định dạng báo cáo Markdown đẩy Squash TM
-│   └── squash-push-engine.js          # Batch push test cases lên Squash TM API
+│   ├── squash-push-engine.js          # Batch push test cases lên Squash TM API
+│   ├── web-ui-format-response.js      # Định dạng kết quả khám phá locator Web UI
+│   ├── web-ui-locator-runner.js       # Ủy quyền Playwright headless khám phá locator qua Host Bridge
+│   └── web-ui-validate-input.js       # Kiểm tra & chuẩn hóa URL/params cho Web UI Locator Discovery
 ├── ops/                               # Domain Vận hành (Global Error Handler)
 │   └── error-log-writer.js            # Ghi lỗi workflow ra workspace/.n8n-errors.log
 ├── security/                          # Domain Bảo Mật
-│   └── security-digest-engine.js      # Trích xuất CVE High/Critical & quét secret rò rỉ
+│   ├── run-security-scanner.js        # Thực thi quét lỗ hổng bảo mật & secrets trên repo
+│   └── security-digest-engine.js      # Trích xuất CVE High/Critical & tổng hợp báo cáo bảo mật
 ├── sm/                                # Domain Scrum Master
 │   ├── sm-analyze-standup.js          # Phân tích tiến độ Sprint và blockers
 │   ├── sm-prepare-issues.js           # Chuẩn bị danh sách issue trong Sprint
@@ -72,7 +76,7 @@ scripts/n8n-nodes/
 
 ---
 
-## 🗺️ Bảng Ánh Xạ Node Script -> Workflow JSON (32 Nodes)
+## 🗺️ Bảng Ánh Xạ Node Script -> Workflow JSON (36 Nodes)
 
 | Domain | Node Script File | Workflow File | Node Name |
 | :--- | :--- | :--- | :--- |
@@ -95,6 +99,9 @@ scripts/n8n-nodes/
 | **QA** | `qa/jira-ready-to-test-filter.js` | `n8n-workflows/atlassian/jira-ready-to-test-notifier.json` | `Filter Board G31 & Ready to Test` |
 | **QA** | `qa/securities-fixture-engine.js` | `n8n-workflows/data-recon/securities-fixture-generator.json` | `Securities Fixture Engine` |
 | **QA** | `qa/securities-domain-engine.js` | `n8n-workflows/data-recon/securities-domain-engine.json` | `Securities Domain Engine` |
+| **QA** | `qa/web-ui-validate-input.js` | `n8n-workflows/qa-squash/web-ui-locator-discovery.json` | `1. Validate & Prepare URLs` |
+| **QA** | `qa/web-ui-locator-runner.js` | `n8n-workflows/qa-squash/web-ui-locator-discovery.json` | `3. Probe URL -> Playwright Login & DOM Discovery` |
+| **QA** | `qa/web-ui-format-response.js` | `n8n-workflows/qa-squash/web-ui-locator-discovery.json` | `4. Format Response` |
 | **DB** | `db/metabase-prepare-query.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Prepare & Sanitize Query` |
 | **DB** | `db/metabase-normalize-response.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Normalize & Format Response` |
 | **DB** | `db/watchdog-prepare-query.js` | `n8n-workflows/data-recon/db-mdds-recon-watchdog.json` | `Prepare Watchdog Query` |
@@ -105,6 +112,7 @@ scripts/n8n-nodes/
 | **SM** | `sm/sm-prepare-issues.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Prepare Sprint Issues Request` |
 | **SM** | `sm/sm-analyze-standup.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Analyze Velocity & Blockers` |
 | **CR** | `cr/cr-filter-diff.js` | `n8n-workflows/ops/cr-diff-cleaner.json` | `CR Filter Diff` |
+| **Security** | `security/run-security-scanner.js` | `n8n-workflows/ops/security-vulnerability-digest.json` | `Run Security Scanner` |
 | **Security** | `security/security-digest-engine.js` | `n8n-workflows/ops/security-vulnerability-digest.json` | `Security Digest Engine` |
 | **Sync** | `sync/daily-repo-sync-node.js` | `n8n-workflows/ops/daily-repo-sync-cron.json` | `Execute & Parse Daily Sync` |
 | **Ops** | `ops/error-log-writer.js` | `n8n-workflows/ops/global-error-handler.json` | `Write Error Log` |

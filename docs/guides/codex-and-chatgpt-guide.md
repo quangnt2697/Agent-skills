@@ -14,8 +14,8 @@ npm run setup:codex
 Lệnh này (idempotent, tự động tạo `.agent-skills.bak` trước khi sửa file sẵn có) thực hiện đầy đủ 4 việc:
 1. Tạo **31 symlinks** từ `plugins/*/skills/*` sang `~/.codex/skills/` (giữ nguyên đường dẫn thật 4 cấp để mọi liên kết `../../../../references/...` hoạt động chuẩn).
 2. Symlink `AGENTS.md` gốc sang `~/.codex/AGENTS.md` để Codex ở mọi project khác đều tự động nhận đầy đủ rules hệ thống.
-3. Cấu hình `~/.codex/config.toml`: ghi `AGENT_SKILLS_HOME` dưới `[shell_environment_policy.set]`, bật `[features] hooks` & `multi_agent`, và đăng ký **6 Persona Subagents (`[agents.*]`)** trỏ tuyệt đối tới `config/codex/agents/*.toml` (các vai trò Tier 1 `code_reviewer`, `security_auditor`, `webperf_auditor` được ép cứng `sandbox_mode = "read-only"` ở tầng OS Sandbox).
-4. Merge **4 Lifecycle Hooks** (`.agents/hooks/codex/*.sh`) vào `~/.codex/hooks.json` kèm `AGENT_SKILLS_HOME` inline: chặn rò rỉ secret (`glpat-`, `AIzaSy...`, JWT), chặn ghi ngoài `workspace/`, chặn `pytest` thiếu log và tự lưu `.checkpoints/auto-save.json` khi kết thúc phiên.
+3. Cấu hình `~/.codex/config.toml`: ghi `AGENT_SKILLS_HOME` dưới `[shell_environment_policy.set]`, tự động bật `[sandbox_workspace_write] network_access = true` (giúp Codex gọi n8n `localhost:5678` và **Host Runner Bridge** `127.0.0.1:5680` để chạy Playwright headless / `agent-browser` mà **không cần quyền Full Access**), bật `[features] hooks` & `multi_agent`, và đăng ký **6 Persona Subagents (`[agents.*]`)** trỏ tuyệt đối tới `config/codex/agents/*.toml` (các vai trò Tier 1 `code_reviewer`, `security_auditor`, `webperf_auditor` được ép cứng `sandbox_mode = "read-only"` ở tầng OS Sandbox).
+4. Merge **4 Lifecycle Hooks** (`.agents/hooks/codex/*.sh`) vào `~/.codex/hooks.json` kèm `AGENT_SKILLS_HOME` inline: chặn rò rỉ secret (`glpat-`, `AIzaSy...`, JWT), chặn ghi ngoài `workspace/`, chặn `pytest` thiếu log và tự lưu `.checkpoints/auto-save.json` + SQLite FTS5 Memory Store (`.checkpoints/memory.db`) khi kết thúc phiên.
 
 > 💡 **Tùy chọn cài tối giản / Gỡ bỏ:**
 > - Chỉ cài skills + `AGENTS.md` + `AGENT_SKILLS_HOME` (bỏ qua `hooks.json` & `[agents.*]`): `npm run setup:codex -- --no-hooks`
@@ -24,7 +24,7 @@ Lệnh này (idempotent, tự động tạo `.agent-skills.bak` trước khi s�
 
 ### Bước 2: Tùy biến Sandbox & Network nâng cao (Tùy chọn)
 Tham khảo mẫu cấu hình đầy đủ tại [`config/codex/config.toml.example`](../../config/codex/config.toml.example) và [`config/codex/hooks.json.example`](../../config/codex/hooks.json.example) để bổ sung khi cần:
-- **Network Access:** Thêm `[sandbox_workspace_write]` với `network_access = true` nếu cần các skill gọi Jira, n8n `localhost:5678` hoặc Metabase UAT.
+- **Network Access:** Đã được `npm run setup:codex` tự động bật (`[sandbox_workspace_write] network_access = true`) để gọi Jira, n8n `localhost:5678` và Host Runner Bridge `127.0.0.1:5680` mà không cần chuyển sang chế độ `danger-full-access`.
 - **Writable Roots:** Thêm `writable_roots = ["/abs/path"]` (dùng **đường dẫn tuyệt đối** khi đặt trong `~/.codex/config.toml`) nếu cần ghi ngoài thư mục project hiện tại.
 
 ### Bước 3: Cú pháp gọi Skill trên Codex
