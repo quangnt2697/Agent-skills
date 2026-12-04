@@ -1,6 +1,6 @@
 interface:
   display_name: "Security Code Audit"
-  short_description: "Quét mã nguồn để phát hiện lỗ hổng bảo mật theo chuẩn OWASP T..."
+  short_description: "Quét lỗ hổng bảo mật 6 pha (Coverage Ledger + Verifier độc lập)"
   brand_color: "#8B5CF6"
   default_prompt: "Sử dụng $security-code-audit để thực hiện tác vụ này theo đúng quy trình chuẩn."
 

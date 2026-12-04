@@ -67,11 +67,11 @@ cd Agent-skills
 npm run setup:mac
 ```
 **Lệnh `npm run setup:mac` sẽ tự động làm thay bạn toàn bộ các việc sau:**
-1. Kiểm tra và tự cài `Homebrew`, `Node.js`, `colima`, `docker`, `docker-compose` nếu bước 0 bạn chưa cài.
+1. Kiểm tra và tự cài `Homebrew`, `Node.js`, `colima`, `docker`, `docker-compose` và **`agent-browser` CLI** (ưu tiên Homebrew, fallback `npm install -g`) nếu bước 0 bạn chưa cài.
 2. Tạo sẵn các file cấu hình cá nhân (`.env`, `config/projects.json`, `config/sm-config.yaml`) từ file mẫu.
 3. Cài đặt thư viện của dự án (`npm install`).
-4. Bật máy ảo `Colima`, tự động nạp chứng chỉ bảo mật mạng công ty (như `DNSE Santa CA`) từ macOS Keychain vào máy ảo để không bị chặn mạng khi tải Docker image.
-5. Khởi chạy container `agent-skills-n8n` và **tự động nạp + bật (`Active = ON`) toàn bộ 19 workflows**.
+4. Bật máy ảo `Colima`, tự động nạp chứng chỉ bảo mật mạng công ty từ macOS Keychain vào Colima VM và `.n8n-data/corporate-ca.pem` (`NODE_EXTRA_CA_CERTS`) để tránh lỗi TLS `x509`.
+5. Khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`), container `agent-skills-n8n` và **tự động nạp + bật (`Active = ON`) toàn bộ 19 workflows**, kèm cấu hình LaunchAgent tự khởi động trên macOS.
 6. Tự động cài đặt toàn bộ 31 kỹ năng vào cả 3 nền tảng AI trên máy: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`) và **OpenAI Codex** (`npm run setup:codex`).
 
 👉 *Sau khi chạy xong Tùy chọn A, bạn chỉ cần xem tiếp **Mục 1.3 (Điền thông tin vào file `.env`)** bên dưới.*
@@ -123,12 +123,12 @@ npm run n8n:setup
 > ```
 
 **Bước 1.5 — Kiểm tra xem cài đặt đã thành công 100% chưa:**
-1. **Kiểm tra giao diện Web của n8n:** Mở trình duyệt truy cập `http://localhost:5678` — bạn sẽ thấy n8n đang chạy với **19 workflows** đã được gạt công tắc sang trạng thái **Active (Published)**.
+1. **Kiểm tra giao diện Web của n8n & Host Runner Bridge:** Mở trình duyệt truy cập `http://localhost:5678` (thấy **19 workflows** ở trạng thái **Active**) và chạy `npm run bridge:status` (xác nhận Host Runner Bridge đang chạy trên cổng `5680`).
 2. **Chạy bộ kiểm định tự động của dự án:**
    ```bash
    npm test
    ```
-   Nếu màn hình hiện `PASSED` cho toàn bộ 10 cổng kiểm định, 243 unit tests và 159 skill evals là môi trường của bạn đã hoàn hảo!
+   Nếu màn hình hiện `PASSED` cho toàn bộ 10 cổng kiểm định, 278 unit tests và 159 skill evals là môi trường của bạn đã hoàn hảo!
 
 ---
 
@@ -167,7 +167,7 @@ Vì là symlink nên **sửa nội dung skill hoặc `git pull` trong repo là c
 npm run setup:codex
 ```
 1. Tạo 31 symlink trực tiếp từ `plugins/*/skills/*` vào `~/.codex/skills/` (giữ nguyên độ sâu 4 cấp thực tế để mọi liên kết `../../../../references/...` hoạt động chính xác).
-2. Symlink `AGENTS.md` sang `~/.codex/AGENTS.md` và ghi `AGENT_SKILLS_HOME` + 6 Agent Roles (`ba_po`, `qa`, `code_reviewer`, `security_auditor`, `webperf_auditor`, `scrum_master` — Tier 1 ép `sandbox_mode = "read-only"`) vào `~/.codex/config.toml`.
+2. Symlink `AGENTS.md` sang `~/.codex/AGENTS.md` và ghi `AGENT_SKILLS_HOME`, tự động bật `[sandbox_workspace_write] network_access = true` (cho phép gọi n8n `localhost:5678` & Host Runner Bridge `127.0.0.1:5680` mà không cần Full Access) + 6 Agent Roles (`ba_po`, `qa`, `code_reviewer`, `security_auditor`, `webperf_auditor`, `scrum_master` — Tier 1 ép `sandbox_mode = "read-only"`) vào `~/.codex/config.toml`.
 3. Tự động cài đặt/merge 4 Lifecycle Hooks bảo vệ (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) vào `~/.codex/hooks.json` kèm đường dẫn tuyệt đối (dùng `npm run setup:codex -- --no-hooks` nếu chỉ muốn cài skills + `AGENTS.md`).
 4. Gõ `$skill-name` (ví dụ `$ba-spec`, `$qa-test-design`) trong Codex để kích hoạt. Gỡ bỏ: `npm run unlink:codex`. Xem chi tiết cấu hình nâng cao & ChatGPT tại [codex-and-chatgpt-guide.md](codex-and-chatgpt-guide.md).
 
@@ -212,7 +212,7 @@ Từ giờ trở đi, mỗi khi bạn khởi động lại máy Mac hoặc đăn
 
 | Tình huống thực tế của bạn | Lệnh cần gõ trong Terminal |
 |---|---|
-| **Kiểm tra xem n8n và autostart có đang chạy không** | `npm run autostart:status` |
+| **Kiểm tra xem n8n, Host Bridge và autostart có đang chạy không** | `npm run autostart:status` hoặc `npm run bridge:status` |
 | **Sáng bật máy lên làm việc** *(nếu đã bật `npm run autostart:on`)* | *Không cần gõ gì, máy tự chạy ngầm và tự bù standup nếu mở trễ!* |
 | **Sáng bật máy lên làm việc** *(nếu chưa bật autostart)* | `npm run colima:start && npm run n8n:up` |
 | **Vừa sửa thông tin trong file `.env`** *(ví dụ đổi token Jira/Slack)* | `npm run n8n:up` *(container sẽ tự nạp lại `.env` mới)* |
@@ -301,7 +301,9 @@ ln -s /path/to/agent-skills/plugins/qa /path/to/my-microservice/.agents/plugins/
 | Triệu chứng | Nguyên nhân | Cách khắc phục |
 |---|---|---|
 | `Cannot connect to the Docker daemon` | Máy ảo Colima chưa được bật | Chạy `npm run colima:start` trước khi chạy `npm run n8n:up` |
-| `x509: certificate signed by unknown authority` khi pull image n8n | Mạng công ty dùng tường lửa/CA riêng (vd: DNSE Santa CA) | Chạy `npm run n8n:setup` (script tự động trích xuất CA từ macOS Keychain nạp vào Colima VM và khởi động lại Docker daemon) |
+| `x509: certificate signed by unknown authority` khi pull image n8n hoặc gọi Jira/HTTPS | Mạng công ty dùng tường lửa/CA riêng (vd: DNSE Santa CA) | Chạy `npm run n8n:setup` (tự động trích xuất CA từ macOS Keychain nạp vào Colima VM và `.n8n-data/corporate-ca.pem` qua `NODE_EXTRA_CA_CERTS`) |
+| `HOST_BRIDGE_UNAVAILABLE` khi chạy Playwright / `pytest` / `repo-sync` | Host Runner Bridge (`127.0.0.1:5680`) chưa bật | Chạy `npm run bridge:start` (hoặc `npm run n8n:up`); kiểm tra bằng `npm run bridge:status` |
+| `agent-browser: command not found` | Chưa cài CLI `agent-browser` trên máy Host | Chạy `brew install agent-browser` (hoặc `npm install -g agent-browser`) |
 | `EADDRINUSE :5678` | Cổng 5678 đang bị chiếm bởi tiến trình khác | Kiểm tra `lsof -i :5678`; dừng container bằng `npm run n8n:down` |
 | Workflow n8n lỗi âm thầm | Lỗi chỉ ghi vào execution của n8n | Xem `workspace/.n8n-errors.log` (do Global Error Handler ghi) hoặc `npm run n8n:logs` |
 | Sửa `.env` nhưng không có tác dụng | Container n8n chưa nạp lại cấu hình | Chạy `npm run n8n:up` (hoặc `docker-compose up -d`) để cập nhật container |
@@ -328,11 +330,12 @@ Tất cả các lệnh đều được tích hợp sẵn qua hệ thống `npm r
 | `npm run colima:start` | Khởi động máy ảo Colima (`--cpu 2 --memory 2 --disk 20`) |
 | `npm run colima:status` | Kiểm tra trạng thái máy ảo Colima |
 | `npm run colima:stop` | Dừng máy ảo Colima (giải phóng hoàn toàn RAM) |
-| `npm run n8n:setup` | Thiết lập tự động Colima + CA doanh nghiệp + Container n8n + Nạp 19 workflows |
-| `npm run n8n:up` | Khởi động container `agent-skills-n8n` & nạp + kích hoạt (`active = 1`) 19 workflows |
+| `npm run n8n:setup` | Thiết lập tự động Colima + CA doanh nghiệp + Host Runner Bridge + Container n8n + Nạp 19 workflows |
+| `npm run n8n:up` | Khởi động Host Runner Bridge + container `agent-skills-n8n` & nạp + kích hoạt (`active = 1`) 19 workflows |
+| `npm run bridge:start` / `:status` / `:stop` | Khởi động / kiểm tra / dừng **Host Runner Bridge** (`127.0.0.1:5680`) |
 | `npm run n8n:logs` | Xem Logs thời gian thực của container `agent-skills-n8n` |
 | `npm run n8n:down` | Dừng và gỡ container `agent-skills-n8n` (dữ liệu vẫn giữ nguyên trong `.n8n-data/`) |
-| `npm run n8n:sync-nodes` | Đồng bộ code từ `scripts/n8n-nodes/` vào các file JSON trong `n8n-workflows/` |
+| `npm run n8n:sync-nodes` | Đồng bộ 36 code nodes từ `scripts/n8n-nodes/` vào các file JSON trong `n8n-workflows/` |
 | `npm run n8n:export` | Xuất workflows từ container n8n ra lại thư mục `n8n-workflows/` theo phân loại |
 | `npm run plugin:export -- --plugin <id>` | Xuất plugin độc lập cho các microservice bên ngoài |
 
@@ -341,5 +344,6 @@ Tất cả các lệnh đều được tích hợp sẵn qua hệ thống `npm r
 ## Kiến Trúc và Các Bước Tiếp Theo
 Sau khi thiết lập xong, bạn có thể tìm hiểu thêm về kiến trúc sâu hơn của dự án:
 - Tham khảo cách tổ chức nội bộ của một skill: [Cấu phẫu Skill (Skill Anatomy)](skill-anatomy.md)
-- Hiểu về chiến lược kết nối n8n: [Kiến trúc n8n Integration](../architecture/n8n-integration-strategy.md)
+- Hiểu về chiến lược kết nối n8n & Host Runner Bridge: [Kiến trúc n8n Integration](../architecture/n8n-integration-strategy.md)
+- Mô hình bảo mật & ranh giới tin cậy runtime cục bộ: [Security Assurance Case](../architecture/security-assurance-case.md)
 - Nguyên tắc thiết kế kiểm thử: [Test Ownership](../architecture/test-ownership.md)

@@ -157,22 +157,40 @@ Hệ thống vận hành theo cơ chế **Fast-Path cục bộ kết hợp Lịc
 
 ---
 
-## 4. Quản Lý & Vận Hành Container Chi Phí 0 Đồng (Colima + Docker Compose)
+## 4. Host Runner Bridge (`127.0.0.1:5680`) & Chứng Chỉ CA Doanh Nghiệp
+
+Do container `agent-skills-n8n` và OS Sandbox của AI Agent không có sẵn Chromium/Playwright hoặc quyền truy cập repo Host ngoài `/workspace`, hệ thống triển khai **Host Runner Bridge** (`scripts/lib/host-bridge.js`) chạy cục bộ trên máy macOS Host:
+
+- **Xác thực & Bảo mật:** Bắt buộc header `x-bridge-token` (token 32-byte lưu `mode 0600` tại `.n8n-data/host-bridge-token`), kiểm tra `Host` header chống DNS rebinding (`HOST_BRIDGE_ALLOWED_HOSTS`), dùng `execFile` (không mở shell) và khóa đường dẫn ghi trong `workspace/`. Chi tiết tại [`security-assurance-case.md`](security-assurance-case.md).
+- **Các Endpoint Chuẩn:**
+  - `GET /health` — Kiểm tra trạng thái sống của Host Bridge.
+  - `POST /run-pytest` — Chạy Pytest/Playwright trên Host và trả log 100%.
+  - `POST /squash-push` — Ủy quyền thực thi `squash-push.sh`.
+  - `POST /discover-web-locators` — Mở Playwright `HEADLESS=true` trên Host để login và dump DOM/locators mà không cần quyền Full Access.
+  - `POST /agent-browser` — Ủy quyền chạy `agent-browser` CLI theo allowlist action.
+  - `POST /web-vitals` — Đo Core Web Vitals trên máy Host.
+  - `POST /repo-sync` — Chạy `scripts/sync/repo-sync.js` (mặc định remote-mirror toàn bộ nhánh local, chặn `force: true`) cho cron hàng ngày và webhook đồng bộ.
+- **Chứng chỉ CA Doanh Nghiệp (`NODE_EXTRA_CA_CERTS`):** `npm run n8n:setup` trích xuất Root CA từ macOS Keychain vào `.n8n-data/corporate-ca.pem` (mount vào `/home/node/.n8n/corporate-ca.pem` trong `docker-compose.yml`). Helper `scripts/lib/n8n-node-env.cjs` tự động truyền `NODE_EXTRA_CA_CERTS` sang các tiến trình Node con của n8n task-runner (ví dụ upload attachment & giải Media UUID lên Jira ADF).
+
+---
+
+## 5. Quản Lý & Vận Hành Container Chi Phí 0 Đồng (Colima + Docker Compose)
 
 Dự án đóng gói sẵn môi trường n8n trong [`docker-compose.yml`](../../docker-compose.yml) (`agent-skills-n8n`), giúp cô lập hoàn toàn dependencies (không làm phình `node_modules`) và không cần quyền `sudo`/root khi cài đặt trên máy mới:
 
 1. **Tự động khởi động & giám sát ngầm qua macOS LaunchAgent (Khuyên dùng):**
    ```bash
-   npm run autostart:on       # Bật tự khởi động khi login + Watchdog 5 phút/lần
-   npm run autostart:status   # Kiểm tra trạng thái LaunchAgent, Colima & Container
+   npm run autostart:on       # Bật tự khởi động Colima + n8n + Host Bridge khi login + Watchdog 5 phút/lần
+   npm run autostart:status   # Kiểm tra trạng thái LaunchAgent, Colima, Container & Host Bridge
    ```
 2. **Khởi động máy ảo Colima thủ công (nếu không dùng autostart):**
    ```bash
    npm run colima:start
    ```
-3. **Khởi động container n8n & tự động nạp + kích hoạt (`active = 1`) toàn bộ 19 workflows:**
+3. **Khởi động Host Runner Bridge + container n8n & tự động nạp + kích hoạt (`active = 1`) toàn bộ 19 workflows:**
    ```bash
    npm run n8n:up
+   npm run bridge:status      # Hoặc quản lý riêng: npm run bridge:start / npm run bridge:stop
    ```
    *(Dữ liệu SQLite của n8n được lưu bền vững tại `./.n8n-data/database.sqlite` và thư mục dự án được mount vào `/workspace` bên trong container).*
 4. **Xem log hoạt động hoặc dừng container:**
@@ -180,14 +198,14 @@ Dự án đóng gói sẵn môi trường n8n trong [`docker-compose.yml`](../..
    npm run n8n:logs
    npm run n8n:down
    ```
-5. **Đồng bộ code từ `scripts/n8n-nodes/` vào `n8n-workflows/` sau khi chỉnh sửa logic node:**
+5. **Đồng bộ 36 code nodes từ `scripts/n8n-nodes/` vào `n8n-workflows/` sau khi chỉnh sửa logic node:**
    ```bash
    npm run n8n:sync-nodes && npm run n8n:up
    ```
 
 ---
 
-## 5. Quy Tắc Bất Biến Về An Toàn GitLab (GitLab Read-Only Boundary)
+## 6. Quy Tắc Bất Biến Về An Toàn GitLab (GitLab Read-Only Boundary)
 
 > ⚠️ **QUY TẮC BẢO MẬT TUYỆT ĐỐI (NON-NEGOTIABLE):**
 > Các quy trình n8n **TUYỆT ĐỐI KHÔNG** được thực hiện bất kỳ hành động ghi nào (`POST`, `PUT`, `DELETE`, `PATCH`) lên GitLab, ngoại trừ chính repository `agent-skills` (khi được user phê duyệt).
@@ -204,7 +222,7 @@ Dự án đóng gói sẵn môi trường n8n trong [`docker-compose.yml`](../..
 
 ---
 
-## 6. AI Model trên n8n
+## 7. AI Model trên n8n
 
 Hiện không workflow nào gọi AI Model (luồng phân loại intent của router đã được gỡ cùng với tích hợp Mattermost). `GEMINI_API_KEY` và `GEMINI_FLASH_MODEL` trong `.env.example` chỉ còn là tùy chọn cho các tác vụ tóm tắt khi cần.
 
