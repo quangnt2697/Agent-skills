@@ -19,6 +19,7 @@ config/projects.json
 !config/projects.json.example
 config/discord-support.json
 !config/discord-support.json.example
+config/kb/
 
 # n8n Local & Dumps
 export.json

@@ -182,7 +182,7 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
     assert.equal(payloadNoKb.attachments, undefined);
     assert.deepEqual(payloadNoKb.blocks.map((b) => b.type), ['header', 'section', 'section']);
     // Header = tiêu đề bài viết; nội dung chỉ chứa body (không lặp lại tiêu đề)
-    assert.equal(payloadNoKb.blocks[0].text.text, '🆕 Nhu cầu mua dữ liệu lịch sử 3 bước giá');
+    assert.equal(payloadNoKb.blocks[0].text.text, '🆕 DISCORD: Nhu cầu mua dữ liệu lịch sử 3 bước giá');
     assert.ok(payloadNoKb.blocks[1].text.text.includes('Bên mình cần gói dữ liệu'));
     assert.equal(payloadNoKb.blocks[1].text.text.includes('Nhu cầu mua dữ liệu lịch sử'), false);
     // Chưa phân công → tag toàn kênh, cả ở thông tin thêm lẫn thông báo đẩy
@@ -203,7 +203,7 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       discordUrl: 'https://discord.com/channels/1/2/3',
       assignedSlackUserId: 'U222'
     });
-    assert.equal(payloadHelp.blocks[0].text.text, '🆕 Câu hỏi mới trên #help');
+    assert.equal(payloadHelp.blocks[0].text.text, '🆕 DISCORD: Câu hỏi mới trên #help');
     assert.ok(payloadHelp.blocks[1].text.text.includes('Làm sao lấy token OpenAPI?'));
     assert.equal(payloadHelp.blocks[2].text.text, '📍 *#help*   ·   👉 <@U222>');
     assert.ok(payloadHelp.text.startsWith('<@U222>'));
@@ -216,17 +216,23 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       questionBody: 'Bên mình cần gói dữ liệu 3 bước giá lịch sử theo ngày.',
       discordUrl: 'https://discord.com/channels/1/2/3',
       assignedSlackUserId: route.slackUserId,
-      suggestedAnswer: 'Chào bạn, DNSE hiện cung cấp gói dữ liệu lịch sử 3 bước giá qua kênh đối tác...',
-      kbSources: ['bang-gia-mdds.pdf (trang 2)']
+      suggestedAnswer: '* **Giới hạn:** 10 lần/giờ\n```json\n{"ok":true}\n```',
+      kbSources: [
+        { title: 'Rule rate limit', url: 'https://entrade.atlassian.net/wiki/pages/viewpage.action?pageId=5220565022', sourceType: 'confluence-page' },
+        { title: 'DNSE_LIGHTSPEED_API_V1_2.docx', url: 'https://entrade.atlassian.net/wiki/pages/viewpage.action?pageId=3935436803', sourceType: 'confluence-attachment' }
+      ]
     });
-    assert.equal(payloadWithKb.blocks.length, 4);
+    assert.equal(payloadWithKb.blocks.length, 6);
     // Ping nằm ở `text` dự phòng để Slack gửi thông báo đẩy, không bị miss
     assert.ok(payloadWithKb.text.startsWith('<@U111>'));
     const jsonStr = JSON.stringify(payloadWithKb);
     assert.equal(jsonStr.includes('SUP-002'), false);
+    assert.equal(jsonStr.includes('**Giới hạn:**'), false);
+    assert.ok(jsonStr.includes('• *Giới hạn:*'));
     assert.ok(jsonStr.includes('<@U111>'));
-    assert.ok(jsonStr.includes('💡 *Đề xuất:*'));
-    assert.ok(jsonStr.includes('bang-gia-mdds.pdf'));
+    assert.ok(jsonStr.includes('💡 *Đề xuất trả lời:*'));
+    assert.ok(jsonStr.includes('<https://entrade.atlassian.net/wiki/pages/viewpage.action?pageId=5220565022|Rule rate limit ↗>'));
+    assert.ok(jsonStr.includes('<https://entrade.atlassian.net/wiki/pages/viewpage.action?pageId=3935436803|📎 DNSE_LIGHTSPEED_API_V1_2.docx ↗>'));
   });
 
   it('ack message luôn an toàn cho khách hàng', () => {
@@ -457,5 +463,119 @@ describe('slack delivery — không để miss tin khi gửi lỗi tạm thời'
     });
     assert.equal(slackAttempts, 2);
     assert.equal(res.slackSent, true);
+  });
+});
+
+import { classifyKbScope, sanitizeKbText } from '../discord-support/kb-scope.js';
+import { getKbStats, searchKb, upsertKbDocument, upsertKbQa } from '../discord-support/kb-store.js';
+import { chunkText } from '../discord-support/kb-ingest-docs.js';
+import { confluenceStorageToMarkdown } from '../discord-support/kb-scan-confluence.js';
+import { suggestAnswerForQuestion } from '../discord-support/knowledge-engine.js';
+
+describe('Phase 2 KB — Scope Filter, SQLite FTS5 & Knowledge Engine', () => {
+  it('lọc đúng scope Giá / OpenAPI / Performance và chặn trang tài khoản test nội bộ', () => {
+    assert.equal(classifyKbScope('OpenAPI Business Rules').allowed, true);
+    assert.equal(classifyKbScope('API Thông tin 10 bước giá bên mua - bán').scopeTag, 'pricing_market_data');
+    assert.equal(classifyKbScope('Test performance mvp1').scopeTag, 'performance');
+
+    assert.equal(classifyKbScope('Danh sách tài khoản test Colocation').allowed, false);
+    assert.equal(classifyKbScope('Quy trình review performance google ad').allowed, false);
+
+    const sanitized = sanitizeKbText('Xem https://openapi-uat.dnse.com.vn/v3 hoặc liên hệ dev@dnse.com.vn, SĐT 0901000001');
+    assert.equal(sanitized.includes('openapi-uat'), false);
+    assert.equal(sanitized.includes('dev@dnse.com.vn'), false);
+    assert.equal(sanitized.includes('0901000001'), false);
+  });
+
+  it('lưu FTS5 BM25 hỗ trợ tìm tiếng Việt không dấu & skip khi unchanged', () => {
+    const dbPath = makeTempDb();
+    const chunks = chunkText('Gói dữ liệu thị trường cung cấp 3 bước giá và 10 bước giá qua WebSocket MDDS.', 60, 10);
+    assert.ok(chunks.length >= 1);
+
+    const r1 = upsertKbDocument(dbPath, {
+      sourceType: 'agent-skills-repo',
+      sourceId: 'mdds.md',
+      title: 'Dữ liệu thị trường MDDS',
+      scopeTag: 'pricing_market_data',
+      chunks
+    });
+    assert.equal(r1.skipped, false);
+
+    const r2 = upsertKbDocument(dbPath, {
+      sourceType: 'agent-skills-repo',
+      sourceId: 'mdds.md',
+      title: 'Dữ liệu thị trường MDDS',
+      scopeTag: 'pricing_market_data',
+      chunks
+    });
+    assert.equal(r2.skipped, true);
+    assert.equal(r2.reason, 'unchanged');
+
+    upsertKbQa(dbPath, {
+      sourceId: 'forum-99',
+      channelType: 'forum',
+      question: 'OpenAPI rate limit tối đa bao nhiêu request mỗi giây?',
+      answer: 'Giới hạn rate limit mặc định là 10 requests/giây cho Trading API.',
+      scopeTag: 'performance'
+    });
+
+    const hitsPrice = searchKb(dbPath, '3 buoc gia mdds');
+    assert.ok(hitsPrice.length >= 1);
+    assert.equal(hitsPrice[0].scopeTag, 'pricing_market_data');
+
+    const hitsRate = searchKb(dbPath, 'rate limit bao nhieu');
+    assert.ok(hitsRate.length >= 1);
+    assert.equal(hitsRate[0].kind, 'qa');
+
+    const stats = getKbStats(dbPath);
+    assert.equal(stats.documents, 1);
+    assert.equal(stats.qa, 1);
+  });
+
+  it('chuyển Confluence Storage HTML sang Markdown sạch & sinh đề xuất Gemini an toàn', async () => {
+    const md = confluenceStorageToMarkdown(
+      '<h2>Rate Limit</h2><table><tr><th>API</th><th>Limit</th></tr><tr><td>Order</td><td>10 req/s</td></tr></table>' +
+      '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[GET /orders]]></ac:plain-text-body></ac:structured-macro>'
+    );
+    assert.ok(md.includes('## Rate Limit'));
+    assert.ok(md.includes('| Order | 10 req/s |'));
+    assert.ok(md.includes('GET /orders'));
+
+    const dbPath = makeTempDb();
+    upsertKbDocument(dbPath, {
+      sourceType: 'confluence-page',
+      sourceId: '5220565022',
+      title: 'Rule rate limit',
+      sourceUrl: 'https://example.atlassian.net/wiki/pages/viewpage.action?pageId=5220565022',
+      scopeTag: 'openapi',
+      chunks: ['OpenAPI V2 áp dụng giới hạn 10 requests/giây cho mỗi API Key.']
+    });
+
+    const suggestion = await suggestAnswerForQuestion({
+      questionText: 'Cho hỏi rate limit của OpenAPI V2 là bao nhiêu?',
+      dbPath,
+      apiKey: 'AIzaTestMockKey12345',
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: 'Chào bạn, OpenAPI V2 áp dụng giới hạn 10 requests/giây cho mỗi API Key.' }] } }]
+        })
+      })
+    });
+    assert.ok(suggestion.suggestedAnswer.includes('10 requests/giây'));
+    assert.deepEqual(suggestion.kbSources, [{
+      title: 'Rule rate limit',
+      url: 'https://example.atlassian.net/wiki/pages/viewpage.action?pageId=5220565022',
+      sourceType: 'confluence-page'
+    }]);
+
+    // Khi Gemini lỗi / timeout -> trả rỗng, KHÔNG làm gián đoạn luồng Slack
+    const failed = await suggestAnswerForQuestion({
+      questionText: 'Cho hỏi rate limit của OpenAPI V2 là bao nhiêu?',
+      dbPath,
+      apiKey: 'AIzaTestMockKey12345',
+      fetchImpl: async () => { throw new Error('Network timeout'); }
+    });
+    assert.equal(failed.suggestedAnswer, '');
   });
 });

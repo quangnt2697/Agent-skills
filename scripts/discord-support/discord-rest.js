@@ -53,6 +53,20 @@ export async function getGuildMember(botToken, guildId, userId) {
   return await discordRequest(botToken, 'GET', `/guilds/${guildId}/members/${userId}`);
 }
 
+export async function getChannelMessages(botToken, channelId, limit = 50) {
+  const n = Math.min(100, Math.max(1, Number(limit) || 50));
+  return await discordRequest(botToken, 'GET', `/channels/${channelId}/messages?limit=${n}`);
+}
+
+export async function getGuildActiveThreads(botToken, guildId) {
+  return await discordRequest(botToken, 'GET', `/guilds/${guildId}/threads/active`);
+}
+
+export async function getForumArchivedThreads(botToken, channelId, limit = 50) {
+  const n = Math.min(100, Math.max(1, Number(limit) || 50));
+  return await discordRequest(botToken, 'GET', `/channels/${channelId}/threads/archived/public?limit=${n}`);
+}
+
 /**
  * Gửi tin nhắn vào channel hoặc thread trên Discord (bắt buộc qua safety-guard).
  */

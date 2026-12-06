@@ -64,7 +64,11 @@
     "discord:bot": "node scripts/discord-support/index.js",
     "discord:up": "docker-compose --profile discord up -d discord-support-bot",
     "discord:down": "docker-compose --profile discord stop discord-support-bot",
-    "discord:logs": "docker-compose --profile discord logs -f discord-support-bot"
+    "discord:logs": "docker-compose --profile discord logs -f discord-support-bot",
+    "discord:kb:ingest": "node scripts/discord-support/kb-ingest-docs.js",
+    "discord:kb:confluence": "node scripts/discord-support/kb-scan-confluence.js",
+    "discord:kb:scan": "node scripts/discord-support/kb-scan-discord.js",
+    "discord:kb:ask": "node scripts/discord-support/knowledge-engine.js"
   },
   "engines": {
     "node": ">=20"

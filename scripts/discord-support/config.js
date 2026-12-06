@@ -58,6 +58,15 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       botToken: String(env.SLACK_BOT_TOKEN || '').trim(),
       channelId: String(env.SLACK_SUPPORT_CHANNEL_ID || env.SLACK_REPORT_CHANNEL_ID || '').trim()
     },
+    gemini: {
+      apiKey: String(env.GEMINI_API_KEY || '').trim(),
+      flashModel: String(env.GEMINI_FLASH_MODEL || 'gemini-flash-lite-latest').trim()
+    },
+    kb: {
+      docsDir: path.join(rootDir, 'config', 'kb', 'docs'),
+      timeoutMs: Number(fileCfg.kb?.timeoutMs ?? 7000),
+      enabled: fileCfg.kb?.enabled !== false
+    },
     acknowledgement: {
       forum: fileCfg.acknowledgement?.forum ||
         'Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và sẽ phản hồi bạn trong thời gian sớm nhất.',

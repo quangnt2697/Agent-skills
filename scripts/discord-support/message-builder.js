@@ -74,6 +74,28 @@ function truncateText(text, maxLen = 600) {
   return `${clean.slice(0, maxLen).trimEnd()}…`;
 }
 
+function formatSlackSuggestionMrkdwn(raw) {
+  let out = escapeSlackMrkdwn(truncateText(raw, 2200));
+  // Chuyển Markdown **bold** -> Slack *bold*
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
+  // Bỏ language hint (```json -> ```) và đảm bảo ``` nằm trên dòng riêng để Slack render code block chuẩn
+  out = out.replace(/```[a-z0-9_-]*\n?/gi, '\n```\n');
+  // Chuyển bullet đầu dòng "* " hoặc "- " sang "• " cho thoáng mắt
+  out = out.replace(/^[*-]\s+/gm, '• ');
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function formatKbSourceLink(src) {
+  if (!src) return '';
+  if (typeof src === 'string') return `\`${escapeSlackMrkdwn(src)}\``;
+  const title = escapeSlackMrkdwn(src.title || 'Tài liệu');
+  const prefix = src.sourceType === 'confluence-attachment' ? '📎 ' : '';
+  if (src.url && /^https?:\/\//i.test(src.url)) {
+    return `<${src.url}|${prefix}${title} ↗>`;
+  }
+  return `\`${prefix}${title}\``;
+}
+
 /**
  * Slack Card tối giản, KHÔNG duplicate: chỉ dùng `blocks` cấp cao nhất
  * (`text` chỉ là bản dự phòng cho thông báo đẩy, Slack không hiển thị lại khi đã có blocks).
@@ -142,17 +164,27 @@ export function buildSlackSupportPayload({
   ];
 
   if (hasSuggestion) {
-    const cleanSuggested = escapeSlackMrkdwn(truncateText(suggestedAnswer, 1800));
-    const sourceLine = Array.isArray(kbSources) && kbSources.length > 0
-      ? `\n_Nguồn: ${kbSources.slice(0, 2).map(escapeSlackMrkdwn).join(' • ')}_`
-      : '';
-    blocks.push({
-      type: 'section',
-      text: {
-        type: 'mrkdwn',
-        text: `💡 *Đề xuất:*\n\`\`\`\n${cleanSuggested}\n\`\`\`${sourceLine}`
+    const cleanSuggested = formatSlackSuggestionMrkdwn(suggestedAnswer);
+    blocks.push(
+      { type: 'divider' },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `💡 *Đề xuất trả lời:*\n${cleanSuggested}`
+        }
       }
-    });
+    );
+
+    const sourceLinks = Array.isArray(kbSources)
+      ? kbSources.slice(0, 3).map(formatKbSourceLink).filter(Boolean)
+      : [];
+    if (sourceLinks.length > 0) {
+      blocks.push({
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: `📚 *Tham chiếu:*  ${sourceLinks.join('  ·  ')}` }]
+      });
+    }
   }
 
   // `text` = bản dự phòng cho thông báo đẩy/ping (không hiển thị lại khi có blocks)
