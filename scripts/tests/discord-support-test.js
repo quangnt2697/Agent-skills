@@ -466,28 +466,45 @@ describe('slack delivery — không để miss tin khi gửi lỗi tạm thời'
   });
 });
 
-import { classifyKbScope, sanitizeKbText } from '../discord-support/kb-scope.js';
+import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from '../discord-support/kb-scope.js';
 import { getKbStats, searchKb, upsertKbDocument, upsertKbQa } from '../discord-support/kb-store.js';
 import { chunkText } from '../discord-support/kb-ingest-docs.js';
 import { confluenceStorageToMarkdown } from '../discord-support/kb-scan-confluence.js';
+import { scanDiscordHistoryToKb } from '../discord-support/kb-scan-discord.js';
 import { suggestAnswerForQuestion } from '../discord-support/knowledge-engine.js';
+import { matchRoutingRules } from '../discord-support/message-builder.js';
 
-describe('Phase 2 KB — Scope Filter, SQLite FTS5 & Knowledge Engine', () => {
-  it('lọc đúng scope Giá / OpenAPI / Performance và chặn trang tài khoản test nội bộ', () => {
-    assert.equal(classifyKbScope('OpenAPI Business Rules').allowed, true);
-    assert.equal(classifyKbScope('API Thông tin 10 bước giá bên mua - bán').scopeTag, 'pricing_market_data');
-    assert.equal(classifyKbScope('Test performance mvp1').scopeTag, 'performance');
+describe('Phase 2 KB — Unified Taxonomy, HTML Entity Decode, Multi-Layer Search & Multi-Member Ping', () => {
+  it('phân loại đa nhãn (multi-label), decode HTML entities tiếng Việt & chặn trang nhạy cảm', () => {
+    const mds = classifyKbScope('VN_MDS_DS_System_Interface_Specification_v0.9.xlsx', 'Thông tin 10 bước giá MDDS và market data');
+    assert.equal(mds.allowed, true);
+    assert.equal(mds.scopeTag, 'market-data');
 
+    const multi = classifyKbScope(
+      'OpenAPI V2 Market Data & Rate Limit',
+      'Hướng dẫn kết nối WebSocket 10 bước giá qua OpenAPI với giới hạn rate limit 10 req/s'
+    );
+    assert.ok(multi.scopeTags.includes('openapi-trading'));
+    assert.ok(multi.scopeTags.includes('market-data'));
+    assert.ok(multi.scopeTags.includes('performance-sla'));
+
+    const folderScope = classifyKbScope('Hướng dẫn chung', 'Nội dung chi tiết', { folderPath: 'performance-sla/notes' });
+    assert.equal(folderScope.scopeTag, 'performance-sla');
+
+    assert.equal(classifyKbScope('Test performance mvp1').scopeTag, 'performance-sla');
     assert.equal(classifyKbScope('Danh sách tài khoản test Colocation').allowed, false);
     assert.equal(classifyKbScope('Quy trình review performance google ad').allowed, false);
 
-    const sanitized = sanitizeKbText('Xem https://openapi-uat.dnse.com.vn/v3 hoặc liên hệ dev@dnse.com.vn, SĐT 0901000001');
+    assert.equal(decodeHtmlEntities('Kho&aacute; t&agrave;i khoản 15 ph&uacute;t &rarr; 1h'), 'Khoá tài khoản 15 phút → 1h');
+
+    const sanitized = sanitizeKbText('Kho&aacute; https://openapi-uat.dnse.com.vn/v3 hoặc liên hệ dev@dnse.com.vn, SĐT 0901000001');
+    assert.ok(sanitized.includes('Khoá'));
     assert.equal(sanitized.includes('openapi-uat'), false);
     assert.equal(sanitized.includes('dev@dnse.com.vn'), false);
     assert.equal(sanitized.includes('0901000001'), false);
   });
 
-  it('lưu FTS5 BM25 hỗ trợ tìm tiếng Việt không dấu & skip khi unchanged', () => {
+  it('truy xuất đa tầng FTS5 (diversity cap 2 chunks/doc) & ưu tiên official_spec', () => {
     const dbPath = makeTempDb();
     const chunks = chunkText('Gói dữ liệu thị trường cung cấp 3 bước giá và 10 bước giá qua WebSocket MDDS.', 60, 10);
     assert.ok(chunks.length >= 1);
@@ -496,7 +513,8 @@ describe('Phase 2 KB — Scope Filter, SQLite FTS5 & Knowledge Engine', () => {
       sourceType: 'agent-skills-repo',
       sourceId: 'mdds.md',
       title: 'Dữ liệu thị trường MDDS',
-      scopeTag: 'pricing_market_data',
+      scopeTags: ['market-data'],
+      docLayer: 'official_spec',
       chunks
     });
     assert.equal(r1.skipped, false);
@@ -505,31 +523,92 @@ describe('Phase 2 KB — Scope Filter, SQLite FTS5 & Knowledge Engine', () => {
       sourceType: 'agent-skills-repo',
       sourceId: 'mdds.md',
       title: 'Dữ liệu thị trường MDDS',
-      scopeTag: 'pricing_market_data',
+      scopeTags: ['market-data'],
+      docLayer: 'official_spec',
       chunks
     });
     assert.equal(r2.skipped, true);
     assert.equal(r2.reason, 'unchanged');
+
+    // Thêm tài liệu dài có 5 chunks về openapi-trading để kiểm chứng diversity cap không đẩy văng tầng khác
+    upsertKbDocument(dbPath, {
+      sourceType: 'confluence-page',
+      sourceId: 'long-openapi',
+      title: 'Tài liệu OpenAPI dài',
+      scopeTags: ['openapi-trading'],
+      docLayer: 'official_spec',
+      chunks: [
+        'OpenAPI V2 đặt lệnh cơ sở và phái sinh qua REST API.',
+        'OpenAPI V2 hỗ trợ webhook và signature HMAC.',
+        'OpenAPI V2 kiểm tra trạng thái lệnh qua endpoint /orders.',
+        'OpenAPI V2 dùng MsgPack cho WebSocket.',
+        'OpenAPI V2 xác thực qua API Key.'
+      ]
+    });
 
     upsertKbQa(dbPath, {
       sourceId: 'forum-99',
       channelType: 'forum',
       question: 'OpenAPI rate limit tối đa bao nhiêu request mỗi giây?',
       answer: 'Giới hạn rate limit mặc định là 10 requests/giây cho Trading API.',
-      scopeTag: 'performance'
+      scopeTags: ['performance-sla', 'openapi-trading']
     });
 
-    const hitsPrice = searchKb(dbPath, '3 buoc gia mdds');
-    assert.ok(hitsPrice.length >= 1);
-    assert.equal(hitsPrice[0].scopeTag, 'pricing_market_data');
-
-    const hitsRate = searchKb(dbPath, 'rate limit bao nhieu');
-    assert.ok(hitsRate.length >= 1);
-    assert.equal(hitsRate[0].kind, 'qa');
+    const multiHits = searchKb(dbPath, '3 bước giá MDDS và OpenAPI rate limit', {
+      limit: 6,
+      scopeTags: ['market-data', 'openapi-trading', 'performance-sla'],
+      maxChunksPerDoc: 2
+    });
+    const longDocChunks = multiHits.filter((h) => h.title === 'Tài liệu OpenAPI dài');
+    assert.ok(longDocChunks.length <= 2);
+    assert.ok(multiHits.some((h) => h.scopeTags.includes('market-data')));
+    assert.ok(multiHits.some((h) => h.kind === 'qa'));
 
     const stats = getKbStats(dbPath);
-    assert.equal(stats.documents, 1);
+    assert.equal(stats.documents, 2);
     assert.equal(stats.qa, 1);
+  });
+
+  it('ping đa member theo từng loại tri thức & scan lịch sử Discord hỗ trợ Staff Role ID', async () => {
+    const rules = [
+      { category: 'market-data', label: 'Dữ liệu thị trường', keywords: ['3 bước giá'], slackUserIds: ['U_DATA1'] },
+      { category: 'performance-sla', label: 'Hiệu năng & Rate Limit', keywords: ['rate limit'], slackUserIds: ['U_PERF1', 'U_PERF2'] }
+    ];
+    const multiRoute = matchRoutingRules('3 bước giá bị rate limit', rules, { extraCategories: ['market-data', 'performance-sla'] });
+    assert.deepEqual(multiRoute.slackUserIds, ['U_DATA1', 'U_PERF1', 'U_PERF2']);
+
+    const payload = buildSlackSupportPayload({
+      channelType: 'help',
+      authorName: 'khach',
+      questionBody: 'Hỏi 3 bước giá và rate limit',
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserIds: multiRoute.slackUserIds
+    });
+    assert.ok(payload.text.startsWith('<@U_DATA1> <@U_PERF1> <@U_PERF2>'));
+    assert.ok(JSON.stringify(payload).includes('<@U_DATA1>, <@U_PERF1>, <@U_PERF2>'));
+
+    // Scan Discord history: REST /messages không có `member`, fallback sang getGuildMember
+    const dbPath = makeTempDb();
+    const scanRes = await scanDiscordHistoryToKb({
+      dbPath,
+      discord: {
+        botToken: 'tok',
+        guildId: 'g1',
+        forumChannelId: 'forum-1',
+        helpChannelId: '',
+        staffRoleIds: new Set(['role-staff']),
+        staffUserIds: new Set()
+      }
+    }, {
+      getGuildActiveThreads: async () => ({ threads: [{ id: 'th-1', parent_id: 'forum-1', name: 'Hỏi về OpenAPI rate limit' }] }),
+      getForumArchivedThreads: async () => ({ threads: [], has_more: false }),
+      getChannelMessages: async () => ([
+        { id: 'm2', author: { id: 'staff-9', bot: false }, content: 'Rate limit hiện tại là 10 req/s.' },
+        { id: 'm1', author: { id: 'cust-1', bot: false }, content: 'Rate limit OpenAPI bao nhiêu ạ?' }
+      ]),
+      getGuildMember: async (_t, _g, uid) => ({ roles: uid === 'staff-9' ? ['role-staff'] : [] })
+    });
+    assert.equal(scanRes.savedQa, 1);
   });
 
   it('chuyển Confluence Storage HTML sang Markdown sạch & sinh đề xuất Gemini an toàn', async () => {

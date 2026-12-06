@@ -220,17 +220,14 @@ function listFilesRecursive(dir) {
 export async function ingestAllKbSources(cfg) {
   const summary = { ingested: 0, skippedUnchanged: 0, skippedOutOfScope: 0, failed: 0, details: [] };
 
-  async function processFile({ absPath, sourceType, sourceId, title, sourceUrl = '', forceScopeTag = '' }) {
+  async function processFile({ absPath, sourceType, sourceId, title, sourceUrl = '', folderPath = '' }) {
     if (!fs.existsSync(absPath)) return;
     if (absPath.endsWith('.extracted.txt')) return;
-    const preScope = classifyKbScope(title);
-    if (!preScope.allowed && forceScopeTag === '') {
-      // Nếu file bị blacklist theo tên/tiêu đề thì bỏ qua ngay trước khi parse PDF/Office nặng
-      if (/(?:initCash|totalCash|bonus\.csv|Config_mo_ta|TestCase_a_o_ha_n|TCB_Acclink|\.cer\.txt|APPENDIX_A\.9|eUAT_Test_plan|tài khoản test)/i.test(title)) {
-        summary.skippedOutOfScope += 1;
-        return;
-      }
+    if (/(?:initCash|totalCash|bonus\.csv|Config_mo_ta|TestCase_a_o_ha_n|TCB_Acclink|\.cer\.txt|APPENDIX_A\.9|eUAT_Test_plan|tài khoản test)/i.test(title)) {
+      summary.skippedOutOfScope += 1;
+      return;
     }
+
     const raw = await extractDocumentText(absPath, { geminiCfg: cfg.gemini, rootDir: cfg.rootDir });
     const cleaned = sanitizeKbText(raw);
     if (!cleaned.trim()) {
@@ -238,9 +235,7 @@ export async function ingestAllKbSources(cfg) {
       return;
     }
 
-    const scope = forceScopeTag
-      ? { allowed: true, scopeTag: forceScopeTag }
-      : classifyKbScope(title, cleaned);
+    const scope = classifyKbScope(title, cleaned, { folderPath, sourceType });
 
     if (!scope.allowed) {
       summary.skippedOutOfScope += 1;
@@ -254,6 +249,8 @@ export async function ingestAllKbSources(cfg) {
       title,
       sourceUrl,
       scopeTag: scope.scopeTag,
+      scopeTags: scope.scopeTags,
+      docLayer: scope.docLayer,
       chunks
     });
 
@@ -261,7 +258,14 @@ export async function ingestAllKbSources(cfg) {
       summary.skippedUnchanged += 1;
     } else {
       summary.ingested += 1;
-      summary.details.push({ sourceType, sourceId, title, scopeTag: scope.scopeTag, chunks: res.chunkCount });
+      summary.details.push({
+        sourceType,
+        sourceId,
+        title,
+        scopeTags: scope.scopeTags,
+        docLayer: scope.docLayer,
+        chunks: res.chunkCount
+      });
     }
   }
 
@@ -277,7 +281,7 @@ export async function ingestAllKbSources(cfg) {
     });
   }
 
-  // 2. Scan config/kb/docs/ (bao gồm tài liệu Confluence & attachments đã tải về)
+  // 2. Scan config/kb/docs/ (bao gồm tài liệu Confluence, attachments & thư mục local theo loại tri thức)
   const atlassianBase = (process.env.ATLASSIAN_BASE_URL || '').replace(/\/+$/, '');
   const hasConfluenceBase = Boolean(atlassianBase && !atlassianBase.includes('example.atlassian.net'));
   const kbFiles = listFilesRecursive(cfg.kb.docsDir);
@@ -313,7 +317,7 @@ export async function ingestAllKbSources(cfg) {
       sourceId: rel,
       title,
       sourceUrl,
-      forceScopeTag: (isConfluencePage || isConfluenceAtt) ? classifyKbScope(title).scopeTag || 'openapi' : ''
+      folderPath: path.dirname(rel)
     });
   }
 

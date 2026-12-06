@@ -28,22 +28,53 @@ export function isCustomerQuestion({
   return true;
 }
 
-export function matchRoutingRule(fullText, routingRules = [], defaultSlackUserId = '') {
+/**
+ * Định tuyến đa tầng: khớp toàn bộ chủ đề theo từ khóa trong câu hỏi HOẶC từ `extraCategories` của KB.
+ * Hỗ trợ mỗi chủ đề khai báo 1 (`slackUserId`) hoặc nhiều member (`slackUserIds: []`).
+ */
+export function matchRoutingRules(fullText, routingRules = [], { extraCategories = [], defaultSlackUserId = '' } = {}) {
   const lower = String(fullText || '').toLowerCase();
+  const extraSet = new Set(Array.isArray(extraCategories) ? extraCategories.map(String) : []);
+  const categories = [];
+  const categoryLabels = [];
+  const slackUserIds = [];
+
   for (const rule of routingRules) {
     const kws = Array.isArray(rule.keywords) ? rule.keywords : [];
-    if (kws.some((kw) => kw && lower.includes(String(kw).toLowerCase()))) {
-      return {
-        category: rule.category || 'general',
-        categoryLabel: rule.label || rule.category || 'Chung',
-        slackUserId: rule.slackUserId || defaultSlackUserId || ''
-      };
+    const matchedByKeyword = kws.some((kw) => kw && lower.includes(String(kw).toLowerCase()));
+    const matchedByKb = rule.category && extraSet.has(String(rule.category));
+    if (matchedByKeyword || matchedByKb) {
+      if (rule.category) categories.push(String(rule.category));
+      if (rule.label || rule.category) categoryLabels.push(String(rule.label || rule.category));
+      const ids = [
+        ...(Array.isArray(rule.slackUserIds) ? rule.slackUserIds : []),
+        ...(rule.slackUserId ? [rule.slackUserId] : [])
+      ].map((id) => String(id || '').trim()).filter(Boolean);
+      for (const id of ids) {
+        if (!slackUserIds.includes(id)) slackUserIds.push(id);
+      }
     }
   }
+
+  if (categories.length === 0) {
+    return {
+      categories: ['general'],
+      categoryLabels: ['Hỗ trợ chung'],
+      slackUserIds: defaultSlackUserId ? [String(defaultSlackUserId)] : []
+    };
+  }
+  if (slackUserIds.length === 0 && defaultSlackUserId) {
+    slackUserIds.push(String(defaultSlackUserId));
+  }
+  return { categories, categoryLabels, slackUserIds };
+}
+
+export function matchRoutingRule(fullText, routingRules = [], defaultSlackUserId = '') {
+  const multi = matchRoutingRules(fullText, routingRules, { defaultSlackUserId });
   return {
-    category: 'general',
-    categoryLabel: 'Hỗ trợ chung',
-    slackUserId: defaultSlackUserId || ''
+    category: multi.categories[0],
+    categoryLabel: multi.categoryLabels[0],
+    slackUserId: multi.slackUserIds[0] || ''
   };
 }
 
@@ -113,11 +144,16 @@ export function buildSlackSupportPayload({
   questionBody,
   discordUrl,
   assignedSlackUserId,
+  assignedSlackUserIds = [],
   suggestedAnswer = '',
   kbSources = []
 } = {}) {
   const hasSuggestion = Boolean(suggestedAnswer && String(suggestedAnswer).trim());
-  const hasAssignee = Boolean(assignedSlackUserId);
+  const rawAssignees = Array.isArray(assignedSlackUserIds) && assignedSlackUserIds.length > 0
+    ? assignedSlackUserIds
+    : (assignedSlackUserId ? [assignedSlackUserId] : []);
+  const cleanAssignees = [...new Set(rawAssignees.map((id) => String(id || '').trim()).filter(Boolean))];
+  const hasAssignee = cleanAssignees.length > 0;
   const channelText = channelType === 'forum' ? 'Forum' : `#${channelName || 'help'}`;
 
   // Header: plain_text (tối đa 150 ký tự, không cần escape)
@@ -125,8 +161,9 @@ export function buildSlackSupportPayload({
     ? truncateText(questionTitle, 130)
     : `Câu hỏi mới trên ${channelText}`;
 
-  // Phân công: có người → @người đó; chưa có → tag toàn kênh để không ai bỏ sót
-  const assigneeMention = hasAssignee ? `<@${assignedSlackUserId}>` : '<!channel>';
+  // Phân công: có người → @tất cả người phụ trách từng mảng tri thức; chưa có → tag toàn kênh
+  const assigneeMention = hasAssignee ? cleanAssignees.map((id) => `<@${id}>`).join(', ') : '<!channel>';
+  const pingMention = hasAssignee ? cleanAssignees.map((id) => `<@${id}>`).join(' ') : '<!channel>';
 
   // Nội dung: forum đã có tiêu đề ở header nên chỉ hiện phần nội dung; #help hiện toàn bộ câu hỏi
   const bodyText = channelType === 'forum' ? questionBody : (questionBody || questionTitle);
@@ -190,7 +227,7 @@ export function buildSlackSupportPayload({
   // `text` = bản dự phòng cho thông báo đẩy/ping (không hiển thị lại khi có blocks)
   const customerName = authorName || 'Khách hàng';
   return {
-    text: `${assigneeMention} 🆕 ${escapeSlackMrkdwn(headerTitle)} — ${escapeSlackMrkdwn(channelText)} · ${escapeSlackMrkdwn(customerName)}`,
+    text: `${pingMention} 🆕 ${escapeSlackMrkdwn(headerTitle)} — ${escapeSlackMrkdwn(channelText)} · ${escapeSlackMrkdwn(customerName)}`,
     blocks
   };
 }

@@ -13,7 +13,7 @@ import { loadSupportConfig, validateConfig } from './config.js';
 import { DiscordGatewayClient } from './discord-gateway.js';
 import { getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
 import { suggestAnswerForQuestion } from './knowledge-engine.js';
-import { buildCustomerAckMessage, buildSlackSupportPayload, isCustomerQuestion, matchRoutingRule } from './message-builder.js';
+import { buildCustomerAckMessage, buildSlackSupportPayload, isCustomerQuestion, matchRoutingRules } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
 
@@ -117,9 +117,41 @@ export function createSupportEventHandler(cfg, deps = {}) {
       return { skipped: 'not_a_question' };
     }
 
-    const route = matchRoutingRule(combinedText, cfg.routing, cfg.defaultSlackUserId);
-    const assignedSlackUserId = route.slackUserId ||
-      store.nextRoundRobinAssignee(cfg.dbPath, cfg.fallbackRoundRobinSlackUserIds);
+    // 1. Tra cứu Kho Tri Thức (Phase 2) trước để nhận diện đầy đủ tầng tri thức & đề xuất trả lời
+    let suggestedAnswer = '';
+    let kbSources = [];
+    let kbScopeTags = [];
+    if (cfg.kb?.enabled !== false) {
+      try {
+        const suggestion = await getSuggestion({
+          questionText: combinedText,
+          dbPath: cfg.dbPath,
+          apiKey: cfg.gemini?.apiKey || '',
+          model: cfg.gemini?.flashModel || 'gemini-flash-lite-latest',
+          timeoutMs: cfg.kb?.timeoutMs ?? 7000,
+          rootDir: cfg.rootDir || ''
+        });
+        suggestedAnswer = suggestion?.suggestedAnswer || '';
+        kbSources = suggestion?.kbSources || [];
+        kbScopeTags = Array.isArray(suggestion?.matchedScopeTags) ? suggestion.matchedScopeTags : [];
+      } catch (err) {
+        console.warn(`[discord-support] Bỏ qua đề xuất KB (${messageId}):`, err.message);
+      }
+    }
+
+    // 2. Định tuyến đa tầng theo từ khóa câu hỏi + phân loại tri thức tìm thấy từ KB
+    const route = matchRoutingRules(combinedText, cfg.routing, {
+      extraCategories: kbScopeTags,
+      defaultSlackUserId: cfg.defaultSlackUserId
+    });
+    const assignedSlackUserIds = route.slackUserIds.length > 0
+      ? route.slackUserIds
+      : (() => {
+          const rr = store.nextRoundRobinAssignee(cfg.dbPath, cfg.fallbackRoundRobinSlackUserIds);
+          return rr ? [rr] : [];
+        })();
+    const primaryCategory = route.categories.join(',');
+    const primaryAssignee = assignedSlackUserIds.join(',');
 
     const safeTitle = redactSensitiveText(questionTitle);
     const safeBody = redactSensitiveText(questionBody);
@@ -135,11 +167,11 @@ export function createSupportEventHandler(cfg, deps = {}) {
       questionTitle: safeTitle,
       questionBody: safeBody,
       discordUrl,
-      category: route.category,
-      assignedSlackUserId
+      category: primaryCategory,
+      assignedSlackUserId: primaryAssignee
     });
 
-    // 1. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help
+    // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help
     const ackText = buildCustomerAckMessage({
       authorId: author.id,
       channelType,
@@ -155,27 +187,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
     }
 
-    // 2. Tra cứu Kho Tri Thức (Phase 2) để đề xuất câu trả lời (không làm trễ/miss Slack khi lỗi)
-    let suggestedAnswer = '';
-    let kbSources = [];
-    if (cfg.kb?.enabled !== false) {
-      try {
-        const suggestion = await getSuggestion({
-          questionText: combinedText,
-          dbPath: cfg.dbPath,
-          apiKey: cfg.gemini?.apiKey || '',
-          model: cfg.gemini?.flashModel || 'gemini-2.5-flash',
-          timeoutMs: cfg.kb?.timeoutMs ?? 7000,
-          rootDir: cfg.rootDir || ''
-        });
-        suggestedAnswer = suggestion?.suggestedAnswer || '';
-        kbSources = suggestion?.kbSources || [];
-      } catch (err) {
-        console.warn(`[discord-support] Bỏ qua đề xuất KB (${ticketCode}):`, err.message);
-      }
-    }
-
-    // 3. Bắn thông tin câu hỏi gọn gàng về Slack + ping người phụ trách (+ đề xuất nếu có)
+    // 4. Bắn thông tin câu hỏi gọn gàng về Slack + ping toàn bộ người phụ trách từng loại tri thức (+ đề xuất nếu có)
     const slackPayload = buildSlackSupportPayload({
       channelType,
       channelName: channelType === 'forum' ? 'forum-discussion' : 'help',
@@ -183,7 +195,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       questionTitle: safeTitle,
       questionBody: safeBody,
       discordUrl,
-      assignedSlackUserId,
+      assignedSlackUserIds,
       suggestedAnswer,
       kbSources
     });
@@ -204,7 +216,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     }
 
     store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent, slackSent });
-    return { ticketCode, ackSent, slackSent, category: route.category };
+    return { ticketCode, ackSent, slackSent, category: primaryCategory, categories: route.categories, assignedSlackUserIds };
   }
 
   async function handleDispatch(eventType, data) {

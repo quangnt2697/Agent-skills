@@ -12,6 +12,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
+import { classifyKbScope } from './kb-scope.js';
 import { searchKb } from './kb-store.js';
 import { sanitizeCustomerMessage } from './safety-guard.js';
 
@@ -113,19 +114,25 @@ export async function suggestAnswerForQuestion({
   questionText,
   dbPath,
   apiKey = '',
-  model = 'gemini-2.5-flash',
+  model = 'gemini-flash-lite-latest',
   timeoutMs = 7000,
   rootDir = '',
   fetchImpl = null,
-  limit = 6
+  limit = 8
 } = {}) {
   const cleanQuestion = String(questionText || '').trim();
-  if (!cleanQuestion) return { suggestedAnswer: '', kbSources: [], hits: 0 };
+  if (!cleanQuestion) return { suggestedAnswer: '', kbSources: [], matchedScopeTags: [], hits: 0 };
 
-  const hits = searchKb(dbPath, cleanQuestion, { limit });
+  const questionScope = classifyKbScope(cleanQuestion, cleanQuestion);
+  const hits = searchKb(dbPath, cleanQuestion, { limit, scopeTags: questionScope.scopeTags });
   if (!hits || hits.length === 0) {
-    return { suggestedAnswer: '', kbSources: [], hits: 0 };
+    return { suggestedAnswer: '', kbSources: [], matchedScopeTags: questionScope.scopeTags, hits: 0 };
   }
+
+  const matchedScopeTags = [...new Set([
+    ...questionScope.scopeTags,
+    ...hits.flatMap((h) => h.scopeTags || (h.scopeTag ? [h.scopeTag] : []))
+  ])];
 
   const seenSources = new Set();
   const kbSources = [];
@@ -141,11 +148,11 @@ export async function suggestAnswerForQuestion({
   }
   const validApiKey = apiKey && !/^your_.*_here$/i.test(apiKey);
   if (!validApiKey) {
-    return { suggestedAnswer: '', kbSources: [], hits: hits.length };
+    return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
   }
 
   const contextBlock = hits
-    .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | scope=${h.scopeTag}]\n${h.content.slice(0, 1200)}`)
+    .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | layer=${h.docLayer || 'official_spec'} | scope=${h.scopeTag}]\n${h.content.slice(0, 1200)}`)
     .join('\n\n---\n\n');
 
   const prompt = [
@@ -165,23 +172,24 @@ export async function suggestAnswerForQuestion({
   try {
     const rawDraft = await callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl });
     if (!rawDraft || /^NO_MATCH\b/i.test(rawDraft.trim())) {
-      return { suggestedAnswer: '', kbSources: [], hits: hits.length };
+      return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
 
     const sanitized = sanitizeCustomerMessage(rawDraft, { fallbackOnTechnicalError: true });
     // Nếu dính stack trace hoặc lỗi kỹ thuật bị fallback toàn văn -> hủy đề xuất thay vì gửi câu chung chung
     if (sanitized.safeText.includes('Đội ngũ kỹ thuật DNSE sẽ kiểm tra')) {
-      return { suggestedAnswer: '', kbSources: [], hits: hits.length };
+      return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
 
     return {
       suggestedAnswer: sanitized.safeText,
       kbSources,
+      matchedScopeTags,
       hits: hits.length
     };
   } catch (err) {
     console.warn('[knowledge-engine] Không thể tổng hợp đề xuất Gemini Flash:', err.message);
-    return { suggestedAnswer: '', kbSources: [], hits: hits.length };
+    return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
   }
 }
 

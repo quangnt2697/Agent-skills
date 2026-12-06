@@ -1,34 +1,79 @@
 #!/usr/bin/env node
 /**
  * kb-scan-discord.js — Quét lịch sử Q&A từ Discord (`forum-discussion` & `#help`),
- * ghép cặp câu hỏi KH với câu trả lời của Staff DNSE, làm sạch và nạp vào `kb_qa_fts`.
+ * tự động tra cứu Role Staff qua Guild Member API + phân trang, làm sạch và nạp vào `kb_qa_fts`.
  *
  * Chạy: node scripts/discord-support/kb-scan-discord.js
  */
 
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
-import { getChannelMessages, getForumArchivedThreads, getGuildActiveThreads } from './discord-rest.js';
+import { getChannelMessages, getForumArchivedThreads, getGuildActiveThreads, getGuildMember } from './discord-rest.js';
 import { classifyKbScope, sanitizeKbText } from './kb-scope.js';
 import { getKbStats, upsertKbQa } from './kb-store.js';
 
-function isStaffAuthor(cfg, author, member) {
-  if (!author) return false;
-  if (cfg.discord.staffUserIds.has(String(author.id))) return true;
-  const roles = Array.isArray(member?.roles) ? member.roles.map(String) : [];
-  return roles.some((r) => cfg.discord.staffRoleIds.has(r));
+function createStaffChecker(cfg, fetchGuildMember) {
+  const memberRolesCache = new Map();
+
+  return async function checkIsStaff(author, member) {
+    if (!author) return false;
+    if (cfg.discord.staffUserIds.has(String(author.id))) return true;
+    let roles = Array.isArray(member?.roles) ? member.roles.map(String) : null;
+
+    if (!roles && cfg.discord.staffRoleIds.size > 0 && cfg.discord.guildId && author.id) {
+      const uid = String(author.id);
+      if (memberRolesCache.has(uid)) {
+        roles = memberRolesCache.get(uid);
+      } else {
+        const fetched = await fetchGuildMember(cfg.discord.botToken, cfg.discord.guildId, uid).catch(() => null);
+        roles = Array.isArray(fetched?.roles) ? fetched.roles.map(String) : [];
+        memberRolesCache.set(uid, roles);
+      }
+    }
+    return Array.isArray(roles) && roles.some((r) => cfg.discord.staffRoleIds.has(r));
+  };
+}
+
+async function fetchChannelMessagesPaginated(fetchMessages, botToken, channelId, maxMessages = 300) {
+  const all = [];
+  let beforeId = '';
+  while (all.length < maxMessages) {
+    const batchSize = Math.min(100, maxMessages - all.length);
+    const batch = await fetchMessages(botToken, channelId, batchSize, beforeId).catch(() => []);
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all.push(...batch);
+    if (batch.length < batchSize) break;
+    beforeId = String(batch[batch.length - 1].id);
+  }
+  return all;
+}
+
+async function fetchArchivedThreadsPaginated(fetchArchivedThreads, botToken, channelId, maxThreads = 200) {
+  const all = [];
+  let beforeIso = '';
+  while (all.length < maxThreads) {
+    const batchSize = Math.min(50, maxThreads - all.length);
+    const res = await fetchArchivedThreads(botToken, channelId, batchSize, beforeIso).catch(() => ({ threads: [], has_more: false }));
+    const list = Array.isArray(res?.threads) ? res.threads : [];
+    all.push(...list);
+    if (!res?.has_more || list.length === 0) break;
+    beforeIso = list[list.length - 1]?.thread_metadata?.archive_timestamp || '';
+    if (!beforeIso) break;
+  }
+  return all;
 }
 
 export async function scanDiscordHistoryToKb(cfg, deps = {}) {
   const fetchMessages = deps.getChannelMessages || getChannelMessages;
   const fetchActiveThreads = deps.getGuildActiveThreads || getGuildActiveThreads;
   const fetchArchivedThreads = deps.getForumArchivedThreads || getForumArchivedThreads;
+  const fetchGuildMember = deps.getGuildMember || getGuildMember;
+  const checkIsStaff = createStaffChecker(cfg, fetchGuildMember);
 
   let savedQa = 0;
   let scannedThreads = 0;
 
-  // 1. Quét Forum Threads (active + archived public)
+  // 1. Quét Forum Threads (active + archived public có phân trang)
   if (cfg.discord.forumChannelId) {
     const threadMap = new Map();
     if (cfg.discord.guildId) {
@@ -37,21 +82,27 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         if (String(t.parent_id) === cfg.discord.forumChannelId) threadMap.set(String(t.id), t);
       }
     }
-    const archived = await fetchArchivedThreads(cfg.discord.botToken, cfg.discord.forumChannelId).catch(() => ({ threads: [] }));
-    for (const t of (archived.threads || [])) threadMap.set(String(t.id), t);
+    const archivedList = await fetchArchivedThreadsPaginated(fetchArchivedThreads, cfg.discord.botToken, cfg.discord.forumChannelId);
+    for (const t of archivedList) threadMap.set(String(t.id), t);
 
     for (const [threadId, thread] of threadMap.entries()) {
       scannedThreads += 1;
-      const msgs = await fetchMessages(cfg.discord.botToken, threadId, 50).catch(() => []);
+      const msgs = await fetchMessages(cfg.discord.botToken, threadId, 100).catch(() => []);
       if (!Array.isArray(msgs) || msgs.length === 0) continue;
       const chronological = [...msgs].reverse();
       const firstMsg = chronological[0];
-      const staffReplies = chronological.slice(1).filter((m) => !m.author?.bot && isStaffAuthor(cfg, m.author, m.member));
+
+      const staffReplies = [];
+      for (const m of chronological.slice(1)) {
+        if (!m.author?.bot && await checkIsStaff(m.author, m.member)) {
+          staffReplies.push(m);
+        }
+      }
       if (staffReplies.length === 0) continue;
 
       const qText = sanitizeKbText([thread.name, firstMsg?.content].filter(Boolean).join('\n'));
       const aText = sanitizeKbText(staffReplies.map((m) => m.content).filter(Boolean).join('\n\n'));
-      const scope = classifyKbScope(thread.name || qText, `${qText}\n${aText}`);
+      const scope = classifyKbScope(thread.name || qText, `${qText}\n${aText}`, { sourceType: 'discord-qa' });
       if (!qText || !aText || !scope.allowed) continue;
 
       upsertKbQa(cfg.dbPath, {
@@ -60,25 +111,27 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         question: qText,
         answer: aText,
         sourceUrl: cfg.discord.guildId ? `https://discord.com/channels/${cfg.discord.guildId}/${threadId}` : '',
-        scopeTag: scope.scopeTag
+        scopeTag: scope.scopeTag,
+        scopeTags: scope.scopeTags,
+        docLayer: 'discord_qa'
       });
       savedQa += 1;
     }
   }
 
-  // 2. Quét #help (lấy 100 tin nhắn gần nhất có reply của Staff)
+  // 2. Quét #help (phân trang tối đa 300 tin nhắn gần nhất có reply của Staff)
   if (cfg.discord.helpChannelId) {
-    const msgs = await fetchMessages(cfg.discord.botToken, cfg.discord.helpChannelId, 100).catch(() => []);
+    const msgs = await fetchChannelMessagesPaginated(fetchMessages, cfg.discord.botToken, cfg.discord.helpChannelId, 300);
     const byId = new Map(msgs.map((m) => [String(m.id), m]));
     for (const m of msgs) {
-      if (m.author?.bot || !isStaffAuthor(cfg, m.author, m.member)) continue;
+      if (m.author?.bot || !(await checkIsStaff(m.author, m.member))) continue;
       const refId = m.message_reference?.message_id ? String(m.message_reference.message_id) : '';
       const parent = refId ? byId.get(refId) : null;
-      if (!parent || parent.author?.bot || isStaffAuthor(cfg, parent.author, parent.member)) continue;
+      if (!parent || parent.author?.bot || await checkIsStaff(parent.author, parent.member)) continue;
 
       const qText = sanitizeKbText(parent.content || '');
       const aText = sanitizeKbText(m.content || '');
-      const scope = classifyKbScope(qText.slice(0, 100), `${qText}\n${aText}`);
+      const scope = classifyKbScope(qText.slice(0, 100), `${qText}\n${aText}`, { sourceType: 'discord-qa' });
       if (!qText || !aText || !scope.allowed) continue;
 
       upsertKbQa(cfg.dbPath, {
@@ -87,7 +140,9 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         question: qText,
         answer: aText,
         sourceUrl: cfg.discord.guildId ? `https://discord.com/channels/${cfg.discord.guildId}/${cfg.discord.helpChannelId}/${parent.id}` : '',
-        scopeTag: scope.scopeTag
+        scopeTag: scope.scopeTag,
+        scopeTags: scope.scopeTags,
+        docLayer: 'discord_qa'
       });
       savedQa += 1;
     }
