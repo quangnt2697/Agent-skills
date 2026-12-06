@@ -59,7 +59,12 @@
     "n8n:activate": "node scripts/n8n/import-and-activate.js",
     "n8n:clean": "node scripts/n8n/import-and-activate.js --clean",
     "n8n:export": "node scripts/n8n/export-workflows.js",
-    "n8n:sync-nodes": "node scripts/n8n/sync-n8n-nodes.js"
+    "n8n:sync-nodes": "node scripts/n8n/sync-n8n-nodes.js",
+    "discord:check": "node scripts/discord-support/index.js --check",
+    "discord:bot": "node scripts/discord-support/index.js",
+    "discord:up": "docker-compose --profile discord up -d discord-support-bot",
+    "discord:down": "docker-compose --profile discord stop discord-support-bot",
+    "discord:logs": "docker-compose --profile discord logs -f discord-support-bot"
   },
   "engines": {
     "node": ">=20"

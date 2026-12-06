@@ -343,7 +343,7 @@ export function markdownToSlackBlocks(text) {
  * @param {string} [options.webhookUrl] Override webhook URL
  * @returns {Promise<object>}
  */
-export async function sendSlackMessage({ text, blocks, channel, webhookUrl, threadTs } = {}) {
+export async function sendSlackMessage({ text, blocks, attachments, channel, webhookUrl, threadTs } = {}) {
   const targetWebhook = webhookUrl || process.env.SLACK_WEBHOOK_URL;
   const token = process.env.SLACK_BOT_TOKEN;
   const targetChannel = channel || process.env.SLACK_REPORT_CHANNEL_NAME || process.env.SLACK_REPORT_CHANNEL_ID;
@@ -352,7 +352,7 @@ export async function sendSlackMessage({ text, blocks, channel, webhookUrl, thre
   const resolvedBlocks =
     blocks && blocks.length > 0
       ? blocks
-      : text && /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/.test(text) && text.includes('|')
+      : !attachments && text && /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/.test(text) && text.includes('|')
         ? markdownToSlackBlocks(text)
         : undefined;
 
@@ -361,6 +361,7 @@ export async function sendSlackMessage({ text, blocks, channel, webhookUrl, thre
     const payload = {
       text: formattedText,
       ...(resolvedBlocks && resolvedBlocks.length > 0 ? { blocks: resolvedBlocks } : {}),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
       ...(threadTs ? { thread_ts: threadTs } : {})
     };
 
@@ -384,6 +385,7 @@ export async function sendSlackMessage({ text, blocks, channel, webhookUrl, thre
       channel: targetChannel,
       text: formattedText,
       ...(blocks && blocks.length > 0 ? { blocks } : {}),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
       ...(threadTs ? { thread_ts: threadTs } : {})
     };
 

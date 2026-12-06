@@ -1,0 +1,40 @@
+{
+  "guildName": "DNSE Developers",
+  "channels": {
+    "forumDiscussionId": "",
+    "helpChannelId": ""
+  },
+  "staffRoleIds": [],
+  "staffUserIds": [],
+  "acknowledgement": {
+    "forum": "Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và chuyển tới đội ngũ kỹ thuật. Chúng tôi sẽ kiểm tra và phản hồi bạn trong thời gian sớm nhất.",
+    "help": "Chào {mention}, cảm ơn bạn đã liên hệ! Câu hỏi của bạn đã được ghi nhận và chuyển tới đội ngũ hỗ trợ DNSE để phản hồi sớm nhất."
+  },
+  "filters": {
+    "minQuestionLength": 12,
+    "ignorePrefixes": ["!", "/"],
+    "greetingOnlyRegex": "^(hi|hello|chào|xin chào|thanks|thank you|cảm ơn|cam on|ok|oke|okay|noted|tks|ty)[!.,\\s]*$"
+  },
+  "routing": [
+    {
+      "category": "market-data",
+      "label": "Dữ liệu thị trường & 3 bước giá",
+      "keywords": ["3 bước giá", "dữ liệu lịch sử", "market data", "mdds", "tick", "ohlc", "nến", "bảng giá", "websocket", "stream"],
+      "slackUserId": ""
+    },
+    {
+      "category": "openapi-trading",
+      "label": "OpenAPI & Đặt lệnh",
+      "keywords": ["openapi", "đặt lệnh", "order", "api", "endpoint", "signature", "webhook", "sdk", "rate limit", "429", "401"],
+      "slackUserId": ""
+    },
+    {
+      "category": "account-auth",
+      "label": "Tài khoản, Token & Phân quyền",
+      "keywords": ["token", "api key", "secret", "đăng nhập", "auth", "otp", "quyền", "gói", "mua dữ liệu", "báo giá", "hợp đồng"],
+      "slackUserId": ""
+    }
+  ],
+  "defaultSlackUserId": "",
+  "fallbackRoundRobinSlackUserIds": []
+}

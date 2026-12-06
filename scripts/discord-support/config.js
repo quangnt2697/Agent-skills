@@ -1,0 +1,100 @@
+/**
+ * config.js — Nạp cấu hình tập trung cho Discord Support Bot (Single Source of Truth).
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const ROOT_DIR = path.resolve(__dirname, '..', '..');
+
+dotenv.config({ path: path.join(ROOT_DIR, '.env') });
+
+function splitCsv(raw) {
+  return String(raw || '')
+    .split(/[,;]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
+  const customCfgPath = path.join(rootDir, 'config', 'discord-support.json');
+  const exampleCfgPath = path.join(rootDir, 'config', 'discord-support.json.example');
+  const cfgPath = fs.existsSync(customCfgPath) ? customCfgPath : exampleCfgPath;
+
+  let fileCfg = {};
+  if (fs.existsSync(cfgPath)) {
+    fileCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  }
+
+  const forumChannelId = String(env.DISCORD_FORUM_CHANNEL_ID || fileCfg.channels?.forumDiscussionId || '').trim();
+  const helpChannelId = String(env.DISCORD_HELP_CHANNEL_ID || fileCfg.channels?.helpChannelId || '').trim();
+  const staffRoleIds = new Set([
+    ...(Array.isArray(fileCfg.staffRoleIds) ? fileCfg.staffRoleIds : []),
+    ...splitCsv(env.DISCORD_STAFF_ROLE_IDS)
+  ].map(String));
+  const staffUserIds = new Set([
+    ...(Array.isArray(fileCfg.staffUserIds) ? fileCfg.staffUserIds : []),
+    ...splitCsv(env.DISCORD_STAFF_USER_IDS)
+  ].map(String));
+
+  return {
+    rootDir,
+    configSource: path.relative(rootDir, cfgPath),
+    dbPath: path.join(rootDir, '.n8n-data', 'discord-support.db'),
+    discord: {
+      botToken: String(env.DISCORD_BOT_TOKEN || '').trim(),
+      guildId: String(env.DISCORD_GUILD_ID || '').trim(),
+      forumChannelId,
+      helpChannelId,
+      staffRoleIds,
+      staffUserIds
+    },
+    slack: {
+      webhookUrl: String(env.SLACK_SUPPORT_WEBHOOK_URL || env.SLACK_WEBHOOK_URL || '').trim(),
+      botToken: String(env.SLACK_BOT_TOKEN || '').trim(),
+      channelId: String(env.SLACK_SUPPORT_CHANNEL_ID || env.SLACK_REPORT_CHANNEL_ID || '').trim()
+    },
+    acknowledgement: {
+      forum: fileCfg.acknowledgement?.forum ||
+        'Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và sẽ phản hồi bạn trong thời gian sớm nhất.',
+      help: fileCfg.acknowledgement?.help ||
+        'Chào {mention}, cảm ơn bạn đã liên hệ! Câu hỏi của bạn đã được ghi nhận và đội ngũ DNSE sẽ phản hồi sớm nhất.'
+    },
+    filters: {
+      minQuestionLength: Number(fileCfg.filters?.minQuestionLength ?? 12),
+      ignorePrefixes: Array.isArray(fileCfg.filters?.ignorePrefixes) ? fileCfg.filters.ignorePrefixes : ['!', '/'],
+      greetingOnlyRegex: fileCfg.filters?.greetingOnlyRegex ||
+        '^(hi|hello|chào|xin chào|thanks|thank you|cảm ơn|cam on|ok|oke|okay|noted|tks|ty)[!.,\\s]*$'
+    },
+    routing: Array.isArray(fileCfg.routing) ? fileCfg.routing : [],
+    defaultSlackUserId: String(fileCfg.defaultSlackUserId || '').trim(),
+    fallbackRoundRobinSlackUserIds: Array.isArray(fileCfg.fallbackRoundRobinSlackUserIds)
+      ? fileCfg.fallbackRoundRobinSlackUserIds.map(String).filter(Boolean)
+      : []
+  };
+}
+
+function isPlaceholderValue(val) {
+  const s = String(val || '').trim();
+  return !s || /^your_.*_here$/i.test(s) || /thay_bang_token_that/i.test(s);
+}
+
+export function validateConfig(cfg) {
+  const errors = [];
+  if (isPlaceholderValue(cfg.discord.botToken)) errors.push('Thiếu DISCORD_BOT_TOKEN hợp lệ trong .env');
+  const hasForum = !isPlaceholderValue(cfg.discord.forumChannelId);
+  const hasHelp = !isPlaceholderValue(cfg.discord.helpChannelId);
+  if (!hasForum && !hasHelp) {
+    errors.push('Cần cấu hình ít nhất một kênh hợp lệ: DISCORD_FORUM_CHANNEL_ID hoặc DISCORD_HELP_CHANNEL_ID');
+  }
+  const hasSlackWebhook = !isPlaceholderValue(cfg.slack.webhookUrl);
+  const hasSlackBot = !isPlaceholderValue(cfg.slack.botToken) && !isPlaceholderValue(cfg.slack.channelId);
+  if (!hasSlackWebhook && !hasSlackBot) {
+    errors.push('Cần cấu hình SLACK_SUPPORT_WEBHOOK_URL (hoặc SLACK_WEBHOOK_URL) hoặc SLACK_BOT_TOKEN + SLACK_SUPPORT_CHANNEL_ID');
+  }
+  return { valid: errors.length === 0, errors };
+}
