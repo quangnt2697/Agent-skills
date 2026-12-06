@@ -138,10 +138,27 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
     assert.equal(raw.includes('<!channel>'), false);
     assert.equal(raw.includes('<!here>'), false);
     assert.equal(raw.includes('<!everyone>'), false);
-    assert.equal(raw.includes('<https://evil.test|Click>'), false);
+    assert.equal(raw.includes('<https://phishing.test|đây>'), false);
     assert.ok(raw.includes('&lt;!channel&gt;'));
-    assert.ok(raw.includes('&lt;https://evil.test|Click&gt;'));
+    assert.ok(raw.includes('&lt;https://phishing.test|đây&gt;'));
     assert.ok(raw.includes('<@U111>'));
+
+    // Ch\u01b0a ph\u00e2n c\u00f4ng: ch\u1ec9 <!channel> do h\u1ec7 th\u1ed1ng sinh ra, n\u1ed9i dung \u0111\u1ed9c h\u1ea1i v\u1eabn b\u1ecb escape
+    const unassigned = buildSlackSupportPayload({
+      channelType: 'forum',
+      authorName: 'attacker <!everyone>',
+      questionTitle: 'Hi <!here> & <https://evil.test|Click>',
+      questionBody: 'Ping <!everyone>',
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserId: ''
+    });
+    // Header l\u00e0 plain_text (Slack kh\u00f4ng parse mention) n\u00ean an to\u00e0n; ch\u1ec9 c\u1ea7n ki\u1ec3m c\u00e1c ph\u1ea7n mrkdwn + text d\u1ef1 ph\u00f2ng
+    assert.equal(unassigned.blocks[0].text.type, 'plain_text');
+    const unassignedRaw = JSON.stringify({ text: unassigned.text, blocks: unassigned.blocks.slice(1) });
+    assert.equal(unassignedRaw.split('<!channel>').length - 1, 2); // 1 trong info + 1 trong text d\u1ef1 ph\u00f2ng
+    assert.equal(unassignedRaw.includes('<!everyone>'), false);
+    assert.equal(unassignedRaw.includes('<!here>'), false);
+    assert.equal(unassignedRaw.includes('<https://evil.test|Click>'), false);
   });
 
   it('định tuyến đúng chủ đề và build Slack Card viền màu nổi bật đúng 5 trường (không hiển thị ID)', () => {
@@ -161,12 +178,35 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       discordUrl: 'https://discord.com/channels/1/2/3',
       assignedSlackUserId: ''
     });
-    assert.equal(payloadNoKb.attachments[0].color, '#5865F2');
+    // Không duplicate: chỉ dùng blocks cấp cao nhất, không có attachments
+    assert.equal(payloadNoKb.attachments, undefined);
+    assert.deepEqual(payloadNoKb.blocks.map((b) => b.type), ['header', 'section', 'section']);
+    // Header = tiêu đề bài viết; nội dung chỉ chứa body (không lặp lại tiêu đề)
+    assert.equal(payloadNoKb.blocks[0].text.text, '🆕 Nhu cầu mua dữ liệu lịch sử 3 bước giá');
+    assert.ok(payloadNoKb.blocks[1].text.text.includes('Bên mình cần gói dữ liệu'));
+    assert.equal(payloadNoKb.blocks[1].text.text.includes('Nhu cầu mua dữ liệu lịch sử'), false);
+    // Chưa phân công → tag toàn kênh, cả ở thông tin thêm lẫn thông báo đẩy
+    assert.equal(payloadNoKb.blocks[2].text.text, '📍 *Forum*   ·   👉 <!channel>');
+    assert.ok(payloadNoKb.text.startsWith('<!channel>'));
     const noKbStr = JSON.stringify(payloadNoKb);
     assert.equal(noKbStr.includes('SUP-001'), false);
-    assert.equal(noKbStr.includes('Đề xuất trả lời'), false);
-    assert.ok(noKbStr.includes('Người trả lời:* '));
+    assert.equal(noKbStr.includes('khachhang01') && noKbStr.includes('Khách hàng'), false);
+    assert.equal(noKbStr.includes('Đề xuất:'), false);
     assert.ok(noKbStr.includes('Mở Discord ↗'));
+
+    // #help: header cố định theo kênh, nội dung là toàn bộ câu hỏi
+    const payloadHelp = buildSlackSupportPayload({
+      channelType: 'help',
+      channelName: 'help',
+      authorName: 'khach02',
+      questionBody: 'Làm sao lấy token OpenAPI?',
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserId: 'U222'
+    });
+    assert.equal(payloadHelp.blocks[0].text.text, '🆕 Câu hỏi mới trên #help');
+    assert.ok(payloadHelp.blocks[1].text.text.includes('Làm sao lấy token OpenAPI?'));
+    assert.equal(payloadHelp.blocks[2].text.text, '📍 *#help*   ·   👉 <@U222>');
+    assert.ok(payloadHelp.text.startsWith('<@U222>'));
 
     const payloadWithKb = buildSlackSupportPayload({
       ticketCode: 'SUP-002',
@@ -179,11 +219,13 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       suggestedAnswer: 'Chào bạn, DNSE hiện cung cấp gói dữ liệu lịch sử 3 bước giá qua kênh đối tác...',
       kbSources: ['bang-gia-mdds.pdf (trang 2)']
     });
-    assert.equal(payloadWithKb.attachments[0].color, '#16A34A');
+    assert.equal(payloadWithKb.blocks.length, 4);
+    // Ping nằm ở `text` dự phòng để Slack gửi thông báo đẩy, không bị miss
+    assert.ok(payloadWithKb.text.startsWith('<@U111>'));
     const jsonStr = JSON.stringify(payloadWithKb);
     assert.equal(jsonStr.includes('SUP-002'), false);
     assert.ok(jsonStr.includes('<@U111>'));
-    assert.ok(jsonStr.includes('Đề xuất trả lời (Copy-Paste)'));
+    assert.ok(jsonStr.includes('💡 *Đề xuất:*'));
     assert.ok(jsonStr.includes('bang-gia-mdds.pdf'));
   });
 
@@ -377,5 +419,43 @@ describe('ticket-store & event-handler — Forum + #help + từ chối câu hỏ
 
     const gw = new DiscordGatewayClient({ botToken: 'tok' });
     assert.equal(gw.heartbeatAcked, true);
+  });
+});
+
+describe('slack delivery — không để miss tin khi gửi lỗi tạm thời', () => {
+  it('retry 1 lần khi Slack lỗi lần đầu và đánh dấu slackSent=true', async () => {
+    const dbPath = makeTempDb();
+    let slackAttempts = 0;
+    const cfg = {
+      dbPath,
+      discord: { botToken: 'mock-val', guildId: 'g1', forumChannelId: '', helpChannelId: 'help-ch', staffRoleIds: new Set(), staffUserIds: new Set() },
+      slack: { webhookUrl: 'https://example.invalid/webhook', botToken: '', channelId: '' },
+      acknowledgement: {},
+      filters: { minQuestionLength: 12, ignorePrefixes: ['!', '/'] },
+      routing: [],
+      defaultSlackUserId: 'U_DEFAULT',
+      fallbackRoundRobinSlackUserIds: []
+    };
+    const handler = createSupportEventHandler(cfg, {
+      botUserId: 'bot-1',
+      slackRetryDelayMs: 0,
+      sendSafeDiscordMessage: async () => ({ id: 'ack' }),
+      sendSlackMessage: async () => {
+        slackAttempts += 1;
+        if (slackAttempts === 1) throw new Error('Slack Webhook HTTP 503');
+        return { ok: true };
+      }
+    });
+
+    const res = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-retry',
+      guild_id: 'g1',
+      channel_id: 'help-ch',
+      content: 'Cho mình hỏi cách đặt lệnh qua OpenAPI với ạ?',
+      author: { id: 'cust-9', username: 'khach9', bot: false },
+      member: { roles: [] }
+    });
+    assert.equal(slackAttempts, 2);
+    assert.equal(res.slackSent, true);
   });
 });

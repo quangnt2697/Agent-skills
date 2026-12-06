@@ -75,13 +75,13 @@ function truncateText(text, maxLen = 600) {
 }
 
 /**
- * Tạo Slack Card bắt mắt với viền màu Discord Blurple (#5865F2) / Xanh lá (#16A34A khi có đề xuất),
- * đảm bảo đúng 5 thông tin (không hiển thị ID, ẩn đề xuất nếu chưa có tri thức):
- *  1. Tên khách hàng + Link Discord (nút bấm nổi bật)
- *  2. Kênh Forum / #help
- *  3. Nội dung câu hỏi
- *  4. Người trả lời (tag member, để trống nếu chưa cấu hình)
- *  5. Đề xuất trả lời (chỉ hiện khi có tri thức)
+ * Slack Card tối giản, KHÔNG duplicate: chỉ dùng `blocks` cấp cao nhất
+ * (`text` chỉ là bản dự phòng cho thông báo đẩy, Slack không hiển thị lại khi đã có blocks).
+ *
+ *  1. Header (plain_text, nổi bật): tiêu đề bài viết Forum, hoặc "Câu hỏi mới trên #help"
+ *  2. Nội dung câu hỏi trích từ Discord (+ nút Mở Discord ↗) — không lặp lại tiêu đề
+ *  3. Thông tin thêm: 📍 Kênh · 👉 Người phụ trách (chưa phân công → tag toàn kênh <!channel>)
+ *  4. (Tùy chọn) 💡 Đề xuất trả lời — chỉ khi có tri thức
  */
 export function buildSlackSupportPayload({
   channelType,
@@ -95,51 +95,32 @@ export function buildSlackSupportPayload({
   kbSources = []
 } = {}) {
   const hasSuggestion = Boolean(suggestedAnswer && String(suggestedAnswer).trim());
-  const accentColor = hasSuggestion ? '#16A34A' : '#5865F2';
-  const channelPill = channelType === 'forum' ? '💬 `Forum`' : `#️⃣ \`#${escapeSlackMrkdwn(channelName || 'help')}\``;
-  const customerName = escapeSlackMrkdwn(authorName || 'Khách hàng');
-  const customerText = `*👤 Khách hàng*\n*${customerName}*`;
+  const hasAssignee = Boolean(assignedSlackUserId);
+  const channelText = channelType === 'forum' ? 'Forum' : `#${channelName || 'help'}`;
 
-  const trimmedBody = escapeSlackMrkdwn(truncateText(questionBody, 600));
-  const titlePrefix = questionTitle ? `*${escapeSlackMrkdwn(truncateText(questionTitle, 140))}*\n` : '';
+  // Header: plain_text (tối đa 150 ký tự, không cần escape)
+  const headerTitle = channelType === 'forum' && questionTitle
+    ? truncateText(questionTitle, 130)
+    : `Câu hỏi mới trên ${channelText}`;
+
+  // Phân công: có người → @người đó; chưa có → tag toàn kênh để không ai bỏ sót
+  const assigneeMention = hasAssignee ? `<@${assignedSlackUserId}>` : '<!channel>';
+
+  // Nội dung: forum đã có tiêu đề ở header nên chỉ hiện phần nội dung; #help hiện toàn bộ câu hỏi
+  const bodyText = channelType === 'forum' ? questionBody : (questionBody || questionTitle);
+  const trimmedBody = escapeSlackMrkdwn(truncateText(bodyText, 500));
   const quotedBody = trimmedBody
     ? `> ${trimmedBody.replace(/\n+/g, '\n> ')}`
     : '> _(Không có nội dung văn bản)_';
 
-  const assigneeText = assignedSlackUserId
-    ? `👉 *Người trả lời:* <@${assignedSlackUserId}>`
-    : '👉 *Người trả lời:* ';
-
-  const cardBlocks = [
+  const blocks = [
     {
       type: 'header',
-      text: {
-        type: 'plain_text',
-        text: '📩 Câu hỏi mới từ Khách hàng Discord',
-        emoji: true
-      }
+      text: { type: 'plain_text', text: `🆕 DISCORD: ${headerTitle}`, emoji: true }
     },
     {
       type: 'section',
-      fields: [
-        { type: 'mrkdwn', text: customerText },
-        { type: 'mrkdwn', text: `*📍 Kênh*\n${channelPill}` }
-      ]
-    },
-    { type: 'divider' },
-    {
-      type: 'section',
-      text: {
-        type: 'mrkdwn',
-        text: `*❓ Nội dung câu hỏi*\n${titlePrefix}${quotedBody}`
-      }
-    },
-    {
-      type: 'section',
-      text: {
-        type: 'mrkdwn',
-        text: assigneeText
-      },
+      text: { type: 'mrkdwn', text: quotedBody },
       ...(discordUrl
         ? {
             accessory: {
@@ -150,34 +131,34 @@ export function buildSlackSupportPayload({
             }
           }
         : {})
+    },
+    {
+      type: 'section',
+      text: {
+        type: 'mrkdwn',
+        text: `📍 *${escapeSlackMrkdwn(channelText)}*   ·   👉 ${assigneeMention}`
+      }
     }
   ];
 
   if (hasSuggestion) {
-    const cleanSuggested = escapeSlackMrkdwn(truncateText(suggestedAnswer, 2200));
+    const cleanSuggested = escapeSlackMrkdwn(truncateText(suggestedAnswer, 1800));
     const sourceLine = Array.isArray(kbSources) && kbSources.length > 0
       ? `\n_Nguồn: ${kbSources.slice(0, 2).map(escapeSlackMrkdwn).join(' • ')}_`
       : '';
-    cardBlocks.push(
-      { type: 'divider' },
-      {
-        type: 'section',
-        text: {
-          type: 'mrkdwn',
-          text: `💡 *Đề xuất trả lời (Copy-Paste):*\n\`\`\`\n${cleanSuggested}\n\`\`\`${sourceLine}`
-        }
+    blocks.push({
+      type: 'section',
+      text: {
+        type: 'mrkdwn',
+        text: `💡 *Đề xuất:*\n\`\`\`\n${cleanSuggested}\n\`\`\`${sourceLine}`
       }
-    );
+    });
   }
 
-  const fallbackSummary = escapeSlackMrkdwn(questionTitle || truncateText(questionBody, 90));
+  // `text` = bản dự phòng cho thông báo đẩy/ping (không hiển thị lại khi có blocks)
+  const customerName = authorName || 'Khách hàng';
   return {
-    text: `📩 [${channelType === 'forum' ? 'Forum' : `#${escapeSlackMrkdwn(channelName || 'help')}`}] ${customerName}: ${fallbackSummary}`,
-    attachments: [
-      {
-        color: accentColor,
-        blocks: cardBlocks
-      }
-    ]
+    text: `${assigneeMention} 🆕 ${escapeSlackMrkdwn(headerTitle)} — ${escapeSlackMrkdwn(channelText)} · ${escapeSlackMrkdwn(customerName)}`,
+    blocks
   };
 }
