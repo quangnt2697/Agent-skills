@@ -17,6 +17,8 @@ config/sm-config.yaml
 projects.json
 config/projects.json
 !config/projects.json.example
+config/discord-support.json
+!config/discord-support.json.example
 
 # n8n Local & Dumps
 export.json

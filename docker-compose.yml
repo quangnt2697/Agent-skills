@@ -28,3 +28,26 @@ services:
       - ./.n8n-data:/home/node/.n8n
       - .:/workspace
 
+  discord-support-bot:
+    image: node:24-alpine
+    container_name: agent-skills-discord-bot
+    profiles: ["discord"]
+    restart: unless-stopped
+    working_dir: /workspace
+    command: ["node", "scripts/discord-support/index.js"]
+    environment:
+      - NODE_ENV=production
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+      - NODE_EXTRA_CA_CERTS=/home/node/.n8n/corporate-ca.pem
+    env_file:
+      - .env
+    volumes:
+      - ./.n8n-data:/home/node/.n8n
+      - .:/workspace
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+
