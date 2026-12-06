@@ -18,21 +18,31 @@
   "routing": [
     {
       "category": "market-data",
-      "label": "Dữ liệu thị trường & 3 bước giá",
-      "keywords": ["3 bước giá", "dữ liệu lịch sử", "market data", "mdds", "tick", "ohlc", "nến", "bảng giá", "websocket", "stream"],
-      "slackUserId": ""
+      "label": "Dữ liệu thị trường & Bảng giá",
+      "keywords": ["3 bước giá", "10 bước giá", "dữ liệu lịch sử", "market data", "mdds", "tick", "ohlc", "nến", "bảng giá", "websocket", "stream", "quote", "depth", "thông tin giá"],
+      "slackUserId": "",
+      "slackUserIds": []
     },
     {
       "category": "openapi-trading",
       "label": "OpenAPI & Đặt lệnh",
-      "keywords": ["openapi", "đặt lệnh", "order", "api", "endpoint", "signature", "webhook", "sdk", "rate limit", "429", "401"],
-      "slackUserId": ""
+      "keywords": ["openapi", "open api", "đặt lệnh", "order", "api", "endpoint", "signature", "webhook", "sdk", "sandbox", "lightspeed", "401", "error code"],
+      "slackUserId": "",
+      "slackUserIds": []
     },
     {
       "category": "account-auth",
       "label": "Tài khoản, Token & Phân quyền",
-      "keywords": ["token", "api key", "secret", "đăng nhập", "auth", "otp", "quyền", "gói", "mua dữ liệu", "báo giá", "hợp đồng"],
-      "slackUserId": ""
+      "keywords": ["token", "api key", "secret", "đăng nhập", "auth", "otp", "quyền", "gói", "mua dữ liệu", "báo giá", "hợp đồng", "liên kết tài khoản"],
+      "slackUserId": "",
+      "slackUserIds": []
+    },
+    {
+      "category": "performance-sla",
+      "label": "Hiệu năng, Độ trễ & Rate Limit",
+      "keywords": ["performance", "rate limit", "429", "latency", "throughput", "benchmark", "độ trễ", "tốc độ", "rps", "tps", "load test", "timeout"],
+      "slackUserId": "",
+      "slackUserIds": []
     }
   ],
   "defaultSlackUserId": "",

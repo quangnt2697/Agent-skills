@@ -1,11 +1,18 @@
 /**
  * kb-store.js — Lưu trữ & tìm kiếm Kho Tri Thức (SQLite FTS5 + BM25, Zero External Dependencies).
- * Dùng chung file DB với `ticket-store.js` (`.n8n-data/discord-support.db`).
+ * Hỗ trợ phân loại đa nhãn (multi-tag), phân tầng nguồn (`doc_layer`), truy xuất đa tầng và diversity cap.
  */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { openSupportDb } from './ticket-store.js';
+
+function ensureColumn(db, tableName, columnName, columnDef) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
+  if (!cols.includes(columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`);
+  }
+}
 
 export function openKbDb(dbPath) {
   const db = openSupportDb(dbPath);
@@ -17,6 +24,7 @@ export function openKbDb(dbPath) {
       title TEXT NOT NULL,
       source_url TEXT NOT NULL DEFAULT '',
       scope_tag TEXT NOT NULL DEFAULT 'general',
+      doc_layer TEXT NOT NULL DEFAULT 'official_spec',
       content_hash TEXT NOT NULL,
       chunk_count INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL,
@@ -30,6 +38,7 @@ export function openKbDb(dbPath) {
       title TEXT NOT NULL,
       content TEXT NOT NULL,
       scope_tag TEXT NOT NULL DEFAULT 'general',
+      doc_layer TEXT NOT NULL DEFAULT 'official_spec',
       source_type TEXT NOT NULL,
       source_ref TEXT NOT NULL DEFAULT ''
     );
@@ -66,6 +75,7 @@ export function openKbDb(dbPath) {
       answer TEXT NOT NULL,
       source_url TEXT NOT NULL DEFAULT '',
       scope_tag TEXT NOT NULL DEFAULT 'general',
+      doc_layer TEXT NOT NULL DEFAULT 'discord_qa',
       updated_at TEXT NOT NULL
     );
 
@@ -92,11 +102,23 @@ export function openKbDb(dbPath) {
       VALUES (new.id, new.question, new.answer);
     END;
   `);
+
+  // Migrate DB cũ nếu chưa có cột `doc_layer`
+  ensureColumn(db, 'kb_documents', 'doc_layer', "TEXT NOT NULL DEFAULT 'official_spec'");
+  ensureColumn(db, 'kb_chunks', 'doc_layer', "TEXT NOT NULL DEFAULT 'official_spec'");
+  ensureColumn(db, 'kb_qa', 'doc_layer', "TEXT NOT NULL DEFAULT 'discord_qa'");
   return db;
 }
 
 export function sha256(text) {
   return crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex');
+}
+
+function normalizeScopeTagString(scopeTags, scopeTag) {
+  if (Array.isArray(scopeTags) && scopeTags.length > 0) {
+    return [...new Set(scopeTags.map((t) => String(t || '').trim()).filter(Boolean))].join(' ');
+  }
+  return String(scopeTag || 'general').trim() || 'general';
 }
 
 export function upsertKbDocument(dbPath, {
@@ -105,13 +127,16 @@ export function upsertKbDocument(dbPath, {
   title,
   sourceUrl = '',
   scopeTag = 'general',
+  scopeTags = [],
+  docLayer = 'official_spec',
   chunks = [],
   contentHash = ''
 }) {
   const cleanChunks = chunks.map((c) => String(c || '').trim()).filter(Boolean);
   if (cleanChunks.length === 0) return { skipped: true, reason: 'empty_chunks' };
 
-  const hash = contentHash || sha256(`${title}\n${sourceUrl}\n${cleanChunks.join('\n')}`);
+  const scopeValue = normalizeScopeTagString(scopeTags, scopeTag);
+  const hash = contentHash || sha256(`${title}\n${sourceUrl}\n${scopeValue}\n${docLayer}\n${cleanChunks.join('\n')}`);
   const db = openKbDb(dbPath);
   try {
     const existing = db.prepare('SELECT id, content_hash FROM kb_documents WHERE source_type = ? AND source_id = ?')
@@ -128,23 +153,23 @@ export function upsertKbDocument(dbPath, {
         db.prepare('DELETE FROM kb_chunks WHERE doc_id = ?').run(docId);
         db.prepare(`
           UPDATE kb_documents
-          SET title = ?, source_url = ?, scope_tag = ?, content_hash = ?, chunk_count = ?, updated_at = ?
+          SET title = ?, source_url = ?, scope_tag = ?, doc_layer = ?, content_hash = ?, chunk_count = ?, updated_at = ?
           WHERE id = ?
-        `).run(String(title), String(sourceUrl), String(scopeTag), hash, cleanChunks.length, now, docId);
+        `).run(String(title), String(sourceUrl), scopeValue, String(docLayer), hash, cleanChunks.length, now, docId);
       } else {
         const res = db.prepare(`
-          INSERT INTO kb_documents (source_type, source_id, title, source_url, scope_tag, content_hash, chunk_count, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(String(sourceType), String(sourceId), String(title), String(sourceUrl), String(scopeTag), hash, cleanChunks.length, now);
+          INSERT INTO kb_documents (source_type, source_id, title, source_url, scope_tag, doc_layer, content_hash, chunk_count, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(String(sourceType), String(sourceId), String(title), String(sourceUrl), scopeValue, String(docLayer), hash, cleanChunks.length, now);
         docId = Number(res.lastInsertRowid);
       }
 
       const insertChunk = db.prepare(`
-        INSERT INTO kb_chunks (doc_id, chunk_index, title, content, scope_tag, source_type, source_ref)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO kb_chunks (doc_id, chunk_index, title, content, scope_tag, doc_layer, source_type, source_ref)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (let i = 0; i < cleanChunks.length; i++) {
-        insertChunk.run(docId, i, String(title), cleanChunks[i], String(scopeTag), String(sourceType), String(sourceUrl || sourceId));
+        insertChunk.run(docId, i, String(title), cleanChunks[i], scopeValue, String(docLayer), String(sourceType), String(sourceUrl || sourceId));
       }
 
       db.exec('COMMIT');
@@ -164,25 +189,29 @@ export function upsertKbQa(dbPath, {
   question,
   answer,
   sourceUrl = '',
-  scopeTag = 'general'
+  scopeTag = 'general',
+  scopeTags = [],
+  docLayer = 'discord_qa'
 }) {
   const q = String(question || '').trim();
   const a = String(answer || '').trim();
   if (!q || !a) return { skipped: true };
+  const scopeValue = normalizeScopeTagString(scopeTags, scopeTag);
 
   const db = openKbDb(dbPath);
   try {
     const now = new Date().toISOString();
     db.prepare(`
-      INSERT INTO kb_qa (source_id, channel_type, question, answer, source_url, scope_tag, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO kb_qa (source_id, channel_type, question, answer, source_url, scope_tag, doc_layer, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(source_id) DO UPDATE SET
         question = excluded.question,
         answer = excluded.answer,
         source_url = excluded.source_url,
         scope_tag = excluded.scope_tag,
+        doc_layer = excluded.doc_layer,
         updated_at = excluded.updated_at
-    `).run(String(sourceId), String(channelType), q, a, String(sourceUrl), String(scopeTag), now);
+    `).run(String(sourceId), String(channelType), q, a, String(sourceUrl), scopeValue, String(docLayer), now);
     return { skipped: false };
   } finally {
     db.close();
@@ -204,58 +233,116 @@ export function buildFtsOrQuery(rawQuery) {
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 
-  const unique = [...new Set(tokens)].slice(0, 14);
+  const unique = [...new Set(tokens)].slice(0, 18);
   if (unique.length === 0) return '';
   return unique.map((t) => `"${t}"`).join(' OR ');
 }
 
-export function searchKb(dbPath, query, { limit = 6 } = {}) {
+function layerWeightOffset(docLayer) {
+  if (docLayer === 'official_spec') return -3.0;
+  if (docLayer === 'discord_qa') return -2.0;
+  return 0;
+}
+
+function queryLayerResults(db, ftsQuery, { limit, filterTag = '' }) {
+  const tagLike = filterTag ? `%${filterTag}%` : '';
+
+  const qaSql = filterTag
+    ? `SELECT q.id, q.question, q.answer, q.source_url, q.scope_tag, q.doc_layer, bm25(kb_qa_fts) AS rank
+       FROM kb_qa_fts JOIN kb_qa q ON q.id = kb_qa_fts.rowid
+       WHERE kb_qa_fts MATCH ? AND q.scope_tag LIKE ?
+       ORDER BY rank LIMIT ?`
+    : `SELECT q.id, q.question, q.answer, q.source_url, q.scope_tag, q.doc_layer, bm25(kb_qa_fts) AS rank
+       FROM kb_qa_fts JOIN kb_qa q ON q.id = kb_qa_fts.rowid
+       WHERE kb_qa_fts MATCH ?
+       ORDER BY rank LIMIT ?`;
+  const qaRows = filterTag ? db.prepare(qaSql).all(ftsQuery, tagLike, limit) : db.prepare(qaSql).all(ftsQuery, limit);
+
+  const docSql = filterTag
+    ? `SELECT c.id, c.doc_id, c.title, c.content, c.scope_tag, c.doc_layer, c.source_type, c.source_ref, bm25(kb_chunks_fts) AS rank
+       FROM kb_chunks_fts JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
+       WHERE kb_chunks_fts MATCH ? AND c.scope_tag LIKE ?
+       ORDER BY rank LIMIT ?`
+    : `SELECT c.id, c.doc_id, c.title, c.content, c.scope_tag, c.doc_layer, c.source_type, c.source_ref, bm25(kb_chunks_fts) AS rank
+       FROM kb_chunks_fts JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
+       WHERE kb_chunks_fts MATCH ?
+       ORDER BY rank LIMIT ?`;
+  const docRows = filterTag ? db.prepare(docSql).all(ftsQuery, tagLike, limit * 3) : db.prepare(docSql).all(ftsQuery, limit * 3);
+
+  return [
+    ...qaRows.map((r) => ({
+      uniqueKey: `qa-${r.id}`,
+      docId: `qa-${r.id}`,
+      kind: 'qa',
+      title: `Discord Q&A: ${r.question.slice(0, 80)}`,
+      content: `Câu hỏi: ${r.question}\nTrả lời: ${r.answer}`,
+      scopeTag: r.scope_tag,
+      scopeTags: String(r.scope_tag || '').split(/\s+/).filter(Boolean),
+      docLayer: r.doc_layer || 'discord_qa',
+      sourceType: 'discord-qa',
+      sourceRef: r.source_url || 'Discord Q&A',
+      rank: Number(r.rank) + layerWeightOffset(r.doc_layer || 'discord_qa')
+    })),
+    ...docRows.map((r) => ({
+      uniqueKey: `doc-${r.id}`,
+      docId: `doc-${r.doc_id}`,
+      kind: 'doc',
+      title: r.title,
+      content: r.content,
+      scopeTag: r.scope_tag,
+      scopeTags: String(r.scope_tag || '').split(/\s+/).filter(Boolean),
+      docLayer: r.doc_layer || 'official_spec',
+      sourceType: r.source_type,
+      sourceRef: r.source_ref || r.title,
+      rank: Number(r.rank) + layerWeightOffset(r.doc_layer || 'official_spec')
+    }))
+  ];
+}
+
+/**
+ * Tìm kiếm FTS5 đa tầng:
+ * - Nếu truyền `scopeTags` (>= 2 chủ đề), truy vấn riêng từng tầng để câu hỏi nhiều tầng không bị 1 tài liệu lấn át.
+ * - Giới hạn tối đa `maxChunksPerDoc = 2` cho cùng 1 tài liệu.
+ */
+export function searchKb(dbPath, query, { limit = 8, scopeTags = [], maxChunksPerDoc = 2 } = {}) {
   if (!dbPath || !fs.existsSync(dbPath)) return [];
   const ftsQuery = buildFtsOrQuery(query);
   if (!ftsQuery) return [];
 
   const db = openKbDb(dbPath);
   try {
-    const qaRows = db.prepare(`
-      SELECT q.id, q.question, q.answer, q.source_url, q.scope_tag, bm25(kb_qa_fts) AS rank
-      FROM kb_qa_fts
-      JOIN kb_qa q ON q.id = kb_qa_fts.rowid
-      WHERE kb_qa_fts MATCH ?
-      ORDER BY rank
-      LIMIT ?
-    `).all(ftsQuery, limit);
+    const cleanTags = Array.isArray(scopeTags) ? [...new Set(scopeTags.filter(Boolean))] : [];
+    const candidatePool = [];
 
-    const docRows = db.prepare(`
-      SELECT c.id, c.title, c.content, c.scope_tag, c.source_type, c.source_ref, bm25(kb_chunks_fts) AS rank
-      FROM kb_chunks_fts
-      JOIN kb_chunks c ON c.id = kb_chunks_fts.rowid
-      WHERE kb_chunks_fts MATCH ?
-      ORDER BY rank
-      LIMIT ?
-    `).all(ftsQuery, limit);
+    if (cleanTags.length >= 2) {
+      const perTagLimit = Math.max(2, Math.ceil(limit / cleanTags.length) + 1);
+      for (const tag of cleanTags) {
+        candidatePool.push(...queryLayerResults(db, ftsQuery, { limit: perTagLimit, filterTag: tag }));
+      }
+      // Bổ sung pool chung phòng trường hợp tag mới chưa có tài liệu riêng
+      candidatePool.push(...queryLayerResults(db, ftsQuery, { limit }));
+    } else {
+      candidatePool.push(...queryLayerResults(db, ftsQuery, { limit }));
+    }
 
-    const combined = [
-      ...qaRows.map((r) => ({
-        kind: 'qa',
-        title: `Discord Q&A: ${r.question.slice(0, 80)}`,
-        content: `Câu hỏi: ${r.question}\nTrả lời: ${r.answer}`,
-        scopeTag: r.scope_tag,
-        sourceRef: r.source_url || 'Discord Q&A',
-        rank: Number(r.rank)
-      })),
-      ...docRows.map((r) => ({
-        kind: 'doc',
-        title: r.title,
-        content: r.content,
-        scopeTag: r.scope_tag,
-        sourceType: r.source_type,
-        sourceRef: r.source_ref || r.title,
-        rank: Number(r.rank)
-      }))
-    ];
+    candidatePool.sort((a, b) => a.rank - b.rank);
 
-    combined.sort((a, b) => a.rank - b.rank);
-    return combined.slice(0, limit);
+    const seenKeys = new Set();
+    const docCounts = new Map();
+    const finalResults = [];
+
+    for (const item of candidatePool) {
+      if (seenKeys.has(item.uniqueKey)) continue;
+      const curDocCount = docCounts.get(item.docId) || 0;
+      if (curDocCount >= maxChunksPerDoc) continue;
+
+      seenKeys.add(item.uniqueKey);
+      docCounts.set(item.docId, curDocCount + 1);
+      finalResults.push(item);
+      if (finalResults.length >= limit) break;
+    }
+
+    return finalResults;
   } finally {
     db.close();
   }
@@ -268,7 +355,7 @@ export function getKbStats(dbPath) {
     const docs = db.prepare('SELECT COUNT(*) AS n FROM kb_documents').get().n;
     const chunks = db.prepare('SELECT COUNT(*) AS n FROM kb_chunks').get().n;
     const qa = db.prepare('SELECT COUNT(*) AS n FROM kb_qa').get().n;
-    const byScope = db.prepare('SELECT scope_tag, COUNT(*) AS docs, SUM(chunk_count) AS chunks FROM kb_documents GROUP BY scope_tag').all();
+    const byScope = db.prepare('SELECT scope_tag, doc_layer, COUNT(*) AS docs, SUM(chunk_count) AS chunks FROM kb_documents GROUP BY scope_tag, doc_layer').all();
     return { documents: docs, chunks, qa, byScope };
   } finally {
     db.close();

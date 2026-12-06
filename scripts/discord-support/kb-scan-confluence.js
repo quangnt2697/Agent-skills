@@ -12,7 +12,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
 import { ingestAllKbSources } from './kb-ingest-docs.js';
-import { classifyKbScope, sanitizeKbText } from './kb-scope.js';
+import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from './kb-scope.js';
 import { getKbStats } from './kb-store.js';
 
 const CORE_TREE_SEEDS = [
@@ -104,14 +104,22 @@ export function confluenceStorageToMarkdown(html) {
   text = text.replace(/<li[^>]*>/gi, '\n- ');
   text = text.replace(/<(?:p|br|div|hr)[^>]*\/?>/gi, '\n');
   text = text.replace(/<[^>]+>/g, '');
-  text = text
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+  text = decodeHtmlEntities(text);
   return text.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function fetchAllPaginated(client, initialApiPath, maxPages = 5) {
+  const all = [];
+  let nextPath = initialApiPath;
+  for (let pageIdx = 0; pageIdx < maxPages && nextPath; pageIdx += 1) {
+    const data = await client.getJson(nextPath);
+    const items = Array.isArray(data?.results) ? data.results : [];
+    all.push(...items);
+    const nextLink = data?._links?.next;
+    if (!nextLink || items.length === 0) break;
+    nextPath = nextLink.startsWith('/wiki') ? nextLink : `/wiki${nextLink.startsWith('/') ? '' : '/'}${nextLink}`;
+  }
+  return all;
 }
 
 function slugify(str) {
@@ -133,20 +141,20 @@ export async function scanConfluenceToKb(cfg, { requester } = {}) {
 
   const candidateIds = new Set(CORE_TREE_SEEDS);
 
-  // 1. Lấy toàn bộ cây trang con từ các trang trụ cột OpenAPI & Market Data
+  // 1. Lấy toàn bộ cây trang con từ các trang trụ cột OpenAPI & Market Data (có phân trang)
   for (const seedId of CORE_TREE_SEEDS) {
     try {
-      const data = await client.getJson(`/wiki/rest/api/content/${seedId}/descendant/page?limit=100`);
-      for (const p of (data.results || [])) candidateIds.add(String(p.id));
+      const results = await fetchAllPaginated(client, `/wiki/rest/api/content/${seedId}/descendant/page?limit=100`);
+      for (const p of results) candidateIds.add(String(p.id));
     } catch (err) {
       console.warn(`[kb-scan-confluence] Không đọc được descendant của ${seedId}:`, err.message);
     }
   }
 
-  // 2. Mở rộng theo CQL search đúng scope (Giá, OpenAPI, Performance)
+  // 2. Mở rộng theo CQL search đúng scope (Giá, OpenAPI, Performance — có phân trang)
   try {
-    const searchData = await client.getJson(`/wiki/rest/api/content/search?cql=${encodeURIComponent(SEARCH_CQL)}&limit=100`);
-    for (const p of (searchData.results || [])) candidateIds.add(String(p.id));
+    const results = await fetchAllPaginated(client, `/wiki/rest/api/content/search?cql=${encodeURIComponent(SEARCH_CQL)}&limit=100`);
+    for (const p of results) candidateIds.add(String(p.id));
   } catch (err) {
     console.warn('[kb-scan-confluence] Lỗi CQL search:', err.message);
   }
@@ -174,8 +182,8 @@ export async function scanConfluenceToKb(cfg, { requester } = {}) {
       const isAllowedForAttachments = scope.allowed || pageId === '3935436803';
       if (!isAllowedForAttachments) continue;
 
-      const attRes = await client.getJson(`/wiki/rest/api/content/${pageId}/child/attachment?limit=50`);
-      for (const att of (attRes.results || [])) {
+      const attachments = await fetchAllPaginated(client, `/wiki/rest/api/content/${pageId}/child/attachment?limit=50`, 3);
+      for (const att of attachments) {
         const attTitle = String(att.title || '');
         if (!DOC_ATT_RE.test(attTitle) || IMAGE_OR_TMP_RE.test(attTitle)) continue;
         const attScope = classifyKbScope(attTitle, title);

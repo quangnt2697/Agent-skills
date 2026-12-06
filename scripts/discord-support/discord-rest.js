@@ -53,18 +53,20 @@ export async function getGuildMember(botToken, guildId, userId) {
   return await discordRequest(botToken, 'GET', `/guilds/${guildId}/members/${userId}`);
 }
 
-export async function getChannelMessages(botToken, channelId, limit = 50) {
+export async function getChannelMessages(botToken, channelId, limit = 50, beforeId = '') {
   const n = Math.min(100, Math.max(1, Number(limit) || 50));
-  return await discordRequest(botToken, 'GET', `/channels/${channelId}/messages?limit=${n}`);
+  const qs = beforeId ? `?limit=${n}&before=${encodeURIComponent(beforeId)}` : `?limit=${n}`;
+  return await discordRequest(botToken, 'GET', `/channels/${channelId}/messages${qs}`);
 }
 
 export async function getGuildActiveThreads(botToken, guildId) {
   return await discordRequest(botToken, 'GET', `/guilds/${guildId}/threads/active`);
 }
 
-export async function getForumArchivedThreads(botToken, channelId, limit = 50) {
+export async function getForumArchivedThreads(botToken, channelId, limit = 50, beforeIso = '') {
   const n = Math.min(100, Math.max(1, Number(limit) || 50));
-  return await discordRequest(botToken, 'GET', `/channels/${channelId}/threads/archived/public?limit=${n}`);
+  const qs = beforeIso ? `?limit=${n}&before=${encodeURIComponent(beforeIso)}` : `?limit=${n}`;
+  return await discordRequest(botToken, 'GET', `/channels/${channelId}/threads/archived/public${qs}`);
 }
 
 /**
