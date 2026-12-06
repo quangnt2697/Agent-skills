@@ -12,6 +12,7 @@ import { sendSlackMessage } from '../lib/slack-client.js';
 import { loadSupportConfig, validateConfig } from './config.js';
 import { DiscordGatewayClient } from './discord-gateway.js';
 import { getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
+import { suggestAnswerForQuestion } from './knowledge-engine.js';
 import { buildCustomerAckMessage, buildSlackSupportPayload, isCustomerQuestion, matchRoutingRule } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
@@ -43,6 +44,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const sendSlack = deps.sendSlackMessage || sendSlackMessage;
   const fetchMsg = deps.getChannelMessage || getChannelMessage;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
+  const getSuggestion = deps.suggestAnswerForQuestion || suggestAnswerForQuestion;
 
   let botUserId = deps.botUserId || '';
   const setBotUserId = (id) => { botUserId = String(id || ''); };
@@ -153,7 +155,27 @@ export function createSupportEventHandler(cfg, deps = {}) {
       console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
     }
 
-    // 2. Bắn thông tin câu hỏi gọn gàng về Slack + ping người phụ trách
+    // 2. Tra cứu Kho Tri Thức (Phase 2) để đề xuất câu trả lời (không làm trễ/miss Slack khi lỗi)
+    let suggestedAnswer = '';
+    let kbSources = [];
+    if (cfg.kb?.enabled !== false) {
+      try {
+        const suggestion = await getSuggestion({
+          questionText: combinedText,
+          dbPath: cfg.dbPath,
+          apiKey: cfg.gemini?.apiKey || '',
+          model: cfg.gemini?.flashModel || 'gemini-2.5-flash',
+          timeoutMs: cfg.kb?.timeoutMs ?? 7000,
+          rootDir: cfg.rootDir || ''
+        });
+        suggestedAnswer = suggestion?.suggestedAnswer || '';
+        kbSources = suggestion?.kbSources || [];
+      } catch (err) {
+        console.warn(`[discord-support] Bỏ qua đề xuất KB (${ticketCode}):`, err.message);
+      }
+    }
+
+    // 3. Bắn thông tin câu hỏi gọn gàng về Slack + ping người phụ trách (+ đề xuất nếu có)
     const slackPayload = buildSlackSupportPayload({
       channelType,
       channelName: channelType === 'forum' ? 'forum-discussion' : 'help',
@@ -161,7 +183,9 @@ export function createSupportEventHandler(cfg, deps = {}) {
       questionTitle: safeTitle,
       questionBody: safeBody,
       discordUrl,
-      assignedSlackUserId
+      assignedSlackUserId,
+      suggestedAnswer,
+      kbSources
     });
 
     let slackSent = false;
