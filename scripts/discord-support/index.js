@@ -165,15 +165,18 @@ export function createSupportEventHandler(cfg, deps = {}) {
     });
 
     let slackSent = false;
-    try {
-      const res = await sendSlack({
-        ...slackPayload,
-        webhookUrl: cfg.slack.webhookUrl || undefined,
-        channel: cfg.slack.channelId || undefined
-      });
-      slackSent = Boolean(res?.ok);
-    } catch (err) {
-      console.error(`[discord-support] Lỗi gửi Slack (${ticketCode}):`, err.message);
+    for (let attempt = 1; attempt <= 2 && !slackSent; attempt += 1) {
+      try {
+        const res = await sendSlack({
+          ...slackPayload,
+          webhookUrl: cfg.slack.webhookUrl || undefined,
+          channel: cfg.slack.channelId || undefined
+        });
+        slackSent = Boolean(res?.ok);
+      } catch (err) {
+        console.error(`[discord-support] Lỗi gửi Slack lần ${attempt}/2 (${ticketCode}):`, err.message);
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, deps.slackRetryDelayMs ?? 1500));
+      }
     }
 
     store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent, slackSent });
