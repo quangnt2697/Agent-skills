@@ -658,3 +658,109 @@ describe('Phase 2 KB — Unified Taxonomy, HTML Entity Decode, Multi-Layer Searc
     assert.equal(failed.suggestedAnswer, '');
   });
 });
+
+import { classifyCustomerIntent, classifyIntentRuleBased } from '../discord-support/intent-classifier.js';
+
+describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cảm thán, system msg & đọc ảnh Vision', () => {
+  it('nhận diện chuẩn câu hỏi ngắn không dấu ? (như ảnh) và bỏ qua câu kể/cảm thán/chào hỏi', () => {
+    const q1 = classifyIntentRuleBased({ text: '<@123456> ratelimit mới bị hạ à a', channelType: 'help' });
+    assert.equal(q1.decision, 'question');
+    assert.equal(q1.shouldRespond, true);
+
+    const q2 = classifyIntentRuleBased({ text: 'có lấy được 10 bước giá k', channelType: 'help' });
+    assert.equal(q2.decision, 'question');
+
+    const q3 = classifyIntentRuleBased({ text: 'bị lỗi 429 liên tục trên openapi', channelType: 'help' });
+    assert.equal(q3.decision, 'question');
+
+    // Câu cảm thán / đã xử lý xong / xã giao -> bỏ qua, KHÔNG spam khách
+    for (const nonQuestion of [
+      'Ngon quá ad ơi!',
+      'Tuyệt vời quá!!',
+      'Mình chạy được rồi nhé anh',
+      'Cảm ơn team nhiều ạ',
+      'okela để mình thử',
+      '👍'
+    ]) {
+      const r = classifyIntentRuleBased({ text: nonQuestion, channelType: 'help' });
+      assert.equal(r.shouldRespond, false, `Không được spam cho: ${nonQuestion}`);
+    }
+  });
+
+  it('đọc nội dung ảnh chụp lỗi bằng Gemini Vision, redact secret & bỏ qua ảnh meme/cảm thán', async () => {
+    const errImgRes = await classifyCustomerIntent({
+      text: 'xem giúp em ảnh này',
+      channelType: 'help',
+      attachments: [{ url: 'https://cdn.discordapp.com/attachments/1/2/error.png', content_type: 'image/png', filename: 'error.png', size: 12000 }],
+      geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
+      fetchImageImpl: async () => Buffer.from('fake-png-bytes'),
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  intent: 'question',
+                  shouldRespond: true,
+                  imageSummary: 'Ảnh chụp Postman gọi POST /orders bị HTTP 429 Rate Limit Exceeded với Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.secret123456'
+                })
+              }]
+            }
+          }]
+        })
+      })
+    });
+    assert.equal(errImgRes.shouldRespond, true);
+    assert.equal(errImgRes.intent, 'question');
+    assert.ok(errImgRes.imageSummary.includes('HTTP 429'));
+    assert.equal(errImgRes.imageSummary.includes('secret123456'), false);
+
+    // Ảnh meme / cảm thán -> Vision phân loại exclamation -> KHÔNG spam
+    const memeRes = await classifyCustomerIntent({
+      text: 'chốt lời nhẹ',
+      channelType: 'help',
+      attachments: [{ url: 'https://cdn.discordapp.com/attachments/1/2/meme.jpg', content_type: 'image/jpeg', filename: 'meme.jpg', size: 8000 }],
+      geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
+      fetchImageImpl: async () => Buffer.from('fake-jpg-bytes'),
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'exclamation', shouldRespond: false, imageSummary: '' }) }] } }]
+        })
+      })
+    });
+    assert.equal(memeRes.shouldRespond, false);
+    assert.equal(memeRes.intent, 'exclamation');
+  });
+
+  it('bỏ qua tin nhắn hệ thống Discord (VD: Everyone welcome Hoàng! type=7)', async () => {
+    const dbPath = makeTempDb();
+    let discordCalled = 0;
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: { botToken: 'tok', guildId: 'g1', forumChannelId: '', helpChannelId: 'help-ch', staffRoleIds: new Set(), staffUserIds: new Set() },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      acknowledgement: {},
+      filters: {},
+      routing: [],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: []
+    }, {
+      botUserId: 'bot-1',
+      sendSafeDiscordMessage: async () => { discordCalled += 1; return { id: 'x' }; },
+      sendSlackMessage: async () => ({ ok: true })
+    });
+
+    const res = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-sys-join',
+      type: 7,
+      guild_id: 'g1',
+      channel_id: 'help-ch',
+      content: 'Everyone welcome Hoàng!',
+      author: { id: 'u-new', username: 'Hoang', bot: false }
+    });
+    assert.equal(res, undefined);
+    assert.equal(discordCalled, 0);
+  });
+});

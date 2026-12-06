@@ -12,8 +12,9 @@ import { sendSlackMessage } from '../lib/slack-client.js';
 import { loadSupportConfig, validateConfig } from './config.js';
 import { DiscordGatewayClient } from './discord-gateway.js';
 import { getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
+import { classifyCustomerIntent } from './intent-classifier.js';
 import { suggestAnswerForQuestion } from './knowledge-engine.js';
-import { buildCustomerAckMessage, buildSlackSupportPayload, isCustomerQuestion, matchRoutingRules } from './message-builder.js';
+import { buildCustomerAckMessage, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
 
@@ -45,6 +46,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const fetchMsg = deps.getChannelMessage || getChannelMessage;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
   const getSuggestion = deps.suggestAnswerForQuestion || suggestAnswerForQuestion;
+  const classifyIntent = deps.classifyCustomerIntent || classifyCustomerIntent;
 
   let botUserId = deps.botUserId || '';
   const setBotUserId = (id) => { botUserId = String(id || ''); };
@@ -69,7 +71,8 @@ export function createSupportEventHandler(cfg, deps = {}) {
     author,
     questionTitle = '',
     questionBody = '',
-    hasAttachments = false
+    rawText = '',
+    attachments = []
   }) {
     if (channelType === 'forum' && threadId && store.hasProcessedThread(cfg.dbPath, threadId)) return { skipped: 'duplicate_thread' };
     if (messageId && store.hasProcessedMessage(cfg.dbPath, messageId)) return { skipped: 'duplicate_message' };
@@ -113,9 +116,25 @@ export function createSupportEventHandler(cfg, deps = {}) {
       return { ticketCode, blocked: true, reasonCode: policy.reasonCode, refusalSent, slackSent: false };
     }
 
-    if (!isCustomerQuestion({ text: combinedText, channelType, filters: cfg.filters, hasAttachments })) {
-      return { skipped: 'not_a_question' };
+    // 0b. Phân loại ý định 2 tầng (câu hỏi / báo lỗi vs câu kể / cảm thán / xã giao + đọc ảnh bằng Vision)
+    const intentInputText = [questionTitle, rawText || questionBody].filter(Boolean).join('\n').trim();
+    const intentRes = await classifyIntent({
+      text: intentInputText,
+      channelType,
+      filters: cfg.filters,
+      attachments,
+      geminiCfg: cfg.gemini,
+      rootDir: cfg.rootDir || ''
+    });
+    if (!intentRes?.shouldRespond) {
+      return { skipped: intentRes?.intent || 'not_a_question', reason: intentRes?.reason || '' };
     }
+
+    const imageSummary = String(intentRes.imageSummary || '').trim();
+    const enrichedBody = imageSummary
+      ? [questionBody, `[Nội dung ảnh: ${imageSummary}]`].filter(Boolean).join('\n')
+      : questionBody;
+    const enrichedQuery = [questionTitle, rawText || questionBody, imageSummary].filter(Boolean).join('\n').trim();
 
     // 1. Tra cứu Kho Tri Thức (Phase 2) trước để nhận diện đầy đủ tầng tri thức & đề xuất trả lời
     let suggestedAnswer = '';
@@ -124,7 +143,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     if (cfg.kb?.enabled !== false) {
       try {
         const suggestion = await getSuggestion({
-          questionText: combinedText,
+          questionText: enrichedQuery,
           dbPath: cfg.dbPath,
           apiKey: cfg.gemini?.apiKey || '',
           model: cfg.gemini?.flashModel || 'gemini-flash-lite-latest',
@@ -140,7 +159,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     }
 
     // 2. Định tuyến đa tầng theo từ khóa câu hỏi + phân loại tri thức tìm thấy từ KB
-    const route = matchRoutingRules(combinedText, cfg.routing, {
+    const route = matchRoutingRules(enrichedQuery, cfg.routing, {
       extraCategories: kbScopeTags,
       defaultSlackUserId: cfg.defaultSlackUserId
     });
@@ -154,7 +173,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     const primaryAssignee = assignedSlackUserIds.join(',');
 
     const safeTitle = redactSensitiveText(questionTitle);
-    const safeBody = redactSensitiveText(questionBody);
+    const safeBody = redactSensitiveText(enrichedBody);
 
     const { ticketCode } = store.saveTicket(cfg.dbPath, {
       channelType,
@@ -249,7 +268,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       }
       if (isStaffMember(cfg, author, member)) return;
 
-      const { body, hasAttachments } = buildBodyWithAttachments(starterMsg?.content, starterMsg?.attachments);
+      const { body } = buildBodyWithAttachments(starterMsg?.content, starterMsg?.attachments);
       return await processCustomerQuestion({
         channelType: 'forum',
         guildId: data.guild_id,
@@ -259,17 +278,20 @@ export function createSupportEventHandler(cfg, deps = {}) {
         author,
         questionTitle: data.name || '',
         questionBody: body,
-        hasAttachments
+        rawText: starterMsg?.content || '',
+        attachments: starterMsg?.attachments || []
       });
     }
 
     // B. Tin nhắn mới trong kênh #help (Text Channel)
     if (eventType === 'MESSAGE_CREATE') {
       if (!cfg.discord.helpChannelId || String(data.channel_id) !== cfg.discord.helpChannelId) return;
+      // Bỏ qua tin nhắn hệ thống Discord (VD: type 7 = Welcome member join, type 6 = Pin)
+      if (data.type !== undefined && data.type !== 0 && data.type !== 19) return;
       if (botUserId && String(data.author?.id) === botUserId) return;
       if (isStaffMember(cfg, data.author, data.member)) return;
 
-      const { body, hasAttachments } = buildBodyWithAttachments(data.content, data.attachments);
+      const { body } = buildBodyWithAttachments(data.content, data.attachments);
       return await processCustomerQuestion({
         channelType: 'help',
         guildId: data.guild_id,
@@ -279,7 +301,8 @@ export function createSupportEventHandler(cfg, deps = {}) {
         author: data.author,
         questionTitle: '',
         questionBody: body,
-        hasAttachments
+        rawText: data.content || '',
+        attachments: data.attachments || []
       });
     }
   }
