@@ -4,7 +4,7 @@
 
 Hệ thống `agent-skills` áp dụng mô hình kiến trúc lai giữa **Tầng Tích Hợp Tự Động Hóa (n8n Fast-Path Fabric)** và **Tầng Nhận Thức (Cognitive Agent Layer)** nhằm đạt tốc độ thực thi tối đa (Wall-clock Time) và giảm thiểu tối đa token tiêu tốn.
 
-### Nguyên Tắc n8n-Only Fabric
+### Nguyên Tắc n8n-First Fabric & Selective Plugins
 
 Mọi kỹ năng (Skill) cần tương tác với dịch vụ bên ngoài (Jira, Confluence, Squash TM, TimescaleDB, và kênh thông báo tùy chọn) đều đi qua n8n Fast-Path Fabric:
 
@@ -14,8 +14,12 @@ Mọi kỹ năng (Skill) cần tương tác với dịch vụ bên ngoài (Jira,
                        (Nếu n8n offline → Báo user "npm run n8n" và DỪNG)
 ```
 
-**Nguyên tắc cốt lõi:**
-- **n8n-Only:** 100% tích hợp dữ liệu bên ngoài đi qua n8n Webhooks (`scripts/lib/n8n-client.js`). Không sử dụng MCP servers.
+**Nguyên tắc cốt lõi (n8n-First + Selective Antigravity Plugins):**
+- **n8n-First cho tích hợp tiêu chuẩn:** Toàn bộ tích hợp Jira/Confluence tiêu chuẩn, Squash TM batch, Metabase/TimescaleDB, Git diff cleaning, Security digest và Host Runner Bridge đi qua n8n Webhooks (`scripts/lib/n8n-client.js`). Không cài hoặc gọi MCP chung chung thay thế fast-path n8n (nhiều MCP schema thừa sẽ làm phình context và chậm phản hồi).
+- **3 Antigravity Marketplace Plugins bổ trợ có chọn lọc:**
+  - `Chrome DevTools` (`chrome-devtools-plugin`): Dùng trực tiếp cho live performance profiling/CWV (`lighthouse_audit`, `performance_*`), debug a11y, cookie 401/403 và memory leak; riêng chạy batch Pytest/Playwright và auto-login dump `locators.json` vẫn giữ qua Host Runner Bridge.
+  - `Figma` (`figma`): Dùng trực tiếp khi ticket có link Figma trên Antigravity IDE để đọc design tokens/components; fallback `scripts/lib/figma-client.js` trên CLI/Codex.
+  - `Atlassian TWG CLI` (`atlassian-twg-cli`): Chỉ dùng cho cross-source Rovo search, liên kết PR/Bitbucket hoặc truy vết owner (`twg-agentic-search`, `twg-context-discovery`), **không** dùng thay `prepJiraContext` / `fetchConfluenceDoc` / `sm-standup` của n8n.
 - **Fail-Fast:** Nếu n8n offline hoặc timeout, báo ngay cho user khởi động bằng `npm run n8n` (hoặc `npm run n8n:up`) và DỪNG.
 - **Ngoại lệ duy nhất cho Squash TM Sync:** Kỹ năng `/qa-squash-push` sử dụng shell script chuyên dụng `squash-push.sh` để quản lý session XSRF cookie nội bộ, dọn dẹp execution cũ và gán Campaign tự động.
 

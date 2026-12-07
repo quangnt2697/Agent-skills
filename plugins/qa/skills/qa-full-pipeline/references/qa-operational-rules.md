@@ -43,3 +43,4 @@ Khi thực thi test (`qa-run-test` trong `qa-full-pipeline`), nếu test fail, A
   - Kiểm tra nhanh trang Web bất kỳ (chụp ảnh, lấy title/text/console errors/locators): `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js inspectWebPage "<URL>" '{"issueKey":"{issueKey}"}'`
   - Chạy bộ test E2E Pytest-Playwright: `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js triggerAsyncTest '{"issueKey":"{issueKey}","testFiles":"workspace/issues/{issueKey}/test/steps/"}'`
 - `Host Runner Bridge` chạy nền sẵn trên máy Host (ngoài sandbox) với `HEADLESS=true` mặc định, tự động dùng Playwright Chromium hoặc fallback Google Chrome mà không cần bất kỳ thao tác cấp quyền nào.
+- *(Bổ trợ trên Antigravity IDE: khi đã cài plugin **Chrome DevTools**, được phép dùng trực tiếp `chrome-devtools` / `cookie-debugging` để gỡ lỗi 401/403, cookie hoặc selector động; riêng chạy batch Pytest/Playwright và `discoverWebUILocators` vẫn đi qua Host Runner Bridge).*

@@ -72,6 +72,7 @@ Nhập yêu cầu từ Jira Issue hoặc Confluence Page → Quét và tải ref
 
 - **Phase 0 — Scan & Duyệt References (GATE 1):**
   Lấy metadata Jira qua n8n Fast-Path (`node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js prepJiraContext {issueKey}`; nếu n8n offline báo user và DỪNG), quét Confluence links + attachments, kiểm tra cache `workspace/issues/{issueKey}/source/refs/`, trình bảng cho user duyệt → **DỪNG chờ "OK"**. Với link Confluence, dùng `fetchConfluenceDoc {urlOrId}` lấy Markdown sạch ([jira-api-reference.md](references/jira-api-reference.md)).
+  *(Bổ trợ nhanh trên Antigravity IDE: nếu ticket có link Figma dùng **Figma Plugin** (`figma-design-to-code`/`figma-spec`) đọc spec/tokens trực tiếp; nếu cần tìm trang Confluence/PR/owner rải rác ngoài Jira dùng `twg-context-discovery` hoặc `twg-agentic-search`, không dùng thay `prepJiraContext`).*
 
 - **Phase 1 — Download (Chỉ tải file thiếu):**
   Tải Jira PDF (`assets/jira-fetch-pdf.sh`) + Confluence PDF (`{slug}-{pageId}.pdf`) + attachments còn thiếu. Nếu đã lấy được Markdown sạch qua Fast-Path Confluence (`fetchConfluenceDoc`), lưu trực tiếp vào `workspace/issues/{issueKey}/source/` và `source/refs/`. Ghi `metadata.json`. *(Tùy chọn cho tài liệu công khai bên ngoài nhiều trang/PDF quy chế lớn: có thể dùng `firecrawl-local` hoặc `firecrawl-cli` local để xuất Markdown sạch — **TUYỆT ĐỐI KHÔNG** gửi URL Jira/Confluence/UAT nội bộ lên Firecrawl Cloud API).*

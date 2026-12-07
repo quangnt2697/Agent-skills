@@ -57,6 +57,7 @@ npm run setup:claude   # Cho Claude Code (~/.claude/)
 npm run setup:codex    # Cho OpenAI Codex CLI / App (~/.codex/)
 npm run chatgpt:export # Xuất 7 file tri thức vào dist/chatgpt/ để nạp vào ChatGPT Projects / Custom GPTs
 ```
+*(Tùy chọn trên Antigravity IDE: có thể cài thêm 3 Marketplace plugins `Chrome DevTools`, `Figma`, `Atlassian TWG` để tối ưu UI/Figma/cross-search; không cần cài plugin `n8n` vì dự án dùng `n8n-client.js` local — xem [Installation Guide](docs/guides/installation-guide.md#21-google-antigravity-ide--gemini-cli)).*
 
 ### Cách 2: Cài đặt tự động toàn diện trên macOS (Gồm cả n8n Fast-Path + Host Bridge + 3 Agents)
 Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), Colima, Docker CLI, Docker Compose, `agent-browser` CLI**, tạo `.env`, đồng bộ chứng chỉ CA doanh nghiệp, khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`) + container `n8n` (nạp sẵn 19 workflows) và cài đặt kỹ năng cho **cả Antigravity, Claude Code và Codex**:
@@ -200,7 +201,7 @@ plugins/qa/
 | `/cr-review`             | Code review đa chiều (correctness, security, performance, diff-line check) |
 | `/cr-code-simplify`      | Phân tích và đơn giản hóa code phức tạp                                    |
 | `/security-audit [path]` | Audit bảo mật 6 pha chuẩn OWASP Top 10, kiểm định JSON Schema & lọc PII   |
-| `/webperf-audit [url]`   | Audit hiệu năng web, đo Core Web Vitals qua Host Bridge & `agent-browser`  |
+| `/webperf-audit [url]`   | Audit hiệu năng web, đo Core Web Vitals qua **Chrome DevTools Plugin** (fallback Host Bridge) |
 
 ### Scrum Master Commands (`plugins/scrum-master`)
 
