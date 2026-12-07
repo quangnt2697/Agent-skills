@@ -52,6 +52,9 @@ node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/captur
    ```
    *Sinh ra `workspace/issues/{issueKey}/spec/asis-inventory.json` và `workspace/issues/{issueKey}/spec/asis-inventory.md`.*
 
+**Cách C: Trích xuất từ Link Figma (Ưu tiên khi có plugin `figma` trên Antigravity IDE):**
+- Nếu ticket cung cấp link Figma design, ưu tiên dùng skill `figma-design-to-code` / `figma-code-connect` để đọc trực tiếp component tree, design tokens, spacing và typography thay vì chụp thủ công (fallback `scripts/lib/figma-client.js` khi chạy CLI/Codex). Sau khi dựng `mockup.html`, vẫn có thể dùng `chrome-devtools` kiểm tra DOM/layout trực tiếp trước khi chạy `render-mockup.js`.
+
 ### Bước 2: Khởi tạo Khung Giao diện Chuẩn Độ Phân Giải (Min Full HD `1920x1080` cho Web)
 - **Nếu có `asis-snapshot.html` từ Link/Live DOM:** Sử dụng trực tiếp `asis-snapshot.html` làm khung gốc cho `workspace/issues/{issueKey}/spec/diagrams/mockup.html` và đảm bảo container gốc đạt chuẩn Full HD (`min-width: 1920px; min-height: 1080px`).
 - **Nếu dựng từ Codebase Entrade X / Arrow App:** Chọn shell tương ứng trong `assets/shells/` (đã chuẩn hóa Full HD `1920x1080` cho Web và `393x852` cho Mobile):

@@ -42,8 +42,8 @@ Tải Jira task thô → Brainstorm 5 chiều nghiệp vụ & phản biện xung
 ## 2. Quy trình 4 Giai đoạn Thực thi Ngay
 
 - **Giai đoạn 0 (Thu thập & Đối chiếu Ngành — Gate 1):**
-  - Chuẩn hóa `{issueKey}`, gọi n8n `prepJiraContext(issueKey)` (`scripts/lib/n8n-client.js`), quét Confluence/attachments, bóc tách từ khóa tiêu đề (bỏ `[WEB]`/`[APP]`) để tìm task liên quan, đối chiếu quy tắc ngành tại `../../../../references/securities-domain-rules.md`.
-  - **Nếu có thay đổi UI (WEB/APP):** Ủy quyền `ba-design-mockup` trích xuất AS-IS (`capture-asis-dom.js`/`extract-asis-ui.js`), dựng HTML Full HD `1920x1080`, highlight phần mới (`data-change="added|modified"`), chạy `validate-mockup-fidelity.js` (≥90%) và render ảnh Retina 2x qua `render-mockup.js`.
+  - Chuẩn hóa `{issueKey}`, gọi n8n `prepJiraContext(issueKey)` (`scripts/lib/n8n-client.js`), quét Confluence/attachments, bóc tách từ khóa tiêu đề (bỏ `[WEB]`/`[APP]`) để tìm task liên quan (có thể bổ trợ `twg-agentic-search` / `twg-context-discovery` cho cross-source search nếu đã cài plugin `atlassian-twg-cli`), đối chiếu quy tắc ngành tại `../../../../references/securities-domain-rules.md`.
+  - **Nếu có thay đổi UI (WEB/APP):** Ủy quyền `ba-design-mockup` trích xuất AS-IS (`capture-asis-dom.js`/`extract-asis-ui.js`, hoặc dùng **Figma Plugin** nếu có link Figma), dựng HTML Full HD `1920x1080`, highlight phần mới (`data-change="added|modified"`), chạy `validate-mockup-fidelity.js` (≥90%) và render ảnh Retina 2x qua `render-mockup.js`.
   - Trình bảng tài liệu cho user duyệt tại **Gate 1**.
 - **Giai đoạn 1 (Phân kỳ 5 Chiều Nghiệp vụ):**
   - Mở rộng theo 5 chiều: **(1) Who** (Nhóm KH: Normal/VIP/Ultimate, tiểu khoản Thường/Margin) · **(2) Why** (Mục tiêu kinh doanh, quy định KRX/UBCKNN) · **(3) What Rules** (Điều kiện, công thức sức mua/phí/thuế/ký quỹ, biên) · **(4) When** (Phiên ATO/Liên tục/ATC/PLO/Nghỉ × Sàn HOSE/HNX/UPCoM/Phái sinh) · **(5) User Journey**.

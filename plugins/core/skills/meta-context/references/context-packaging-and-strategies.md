@@ -61,16 +61,17 @@ CONSTRAINT:
 
 ---
 
-## 3. Tích Hợp MCP & Quản Lý Xung Đột
+## 3. Tích Hợp Plugin/MCP & Quản Lý Xung Đột
 
-### Bảng MCP Tham Khảo
-| MCP Server | Cung Cấp Gì |
-|---|---|
-| **Context7** | Tự động lấy các documentation liên quan của các thư viện |
-| **Chrome DevTools** | Trạng thái trình duyệt live, DOM, console, network |
-| **PostgreSQL** | Lấy trực tiếp schema và kết quả truy vấn database |
-| **Filesystem** | Tìm kiếm và truy cập file dự án |
-| **GitHub** | Ngữ cảnh từ Issue, PR, và repository |
+### Bảng Plugin/MCP Tham Khảo Trong Workspace
+| Plugin / MCP | Cung Cấp Gì | Quy tắc ưu tiên tốc độ & tiết kiệm token |
+|---|---|---|
+| **n8n Fast-Path** (`scripts/lib/n8n-client.js`) | Jira, Confluence, Squash TM, Metabase, Security/Diff digest, Host Bridge | **Ưu tiên số 1** (~0.2s–3s, gọn token) |
+| **Chrome DevTools** (`chrome-devtools-plugin`) | Trình duyệt live, DOM, console, network, Lighthouse CWV, cookie/memory debug | Dùng cho `webperf-core-vitals` & debug UI; chạy batch test vẫn qua Host Bridge |
+| **Figma** (`figma`) | Đọc trực tiếp design tokens, component hierarchy, Code Connect, Figma spec | Dùng khi ticket có link Figma; fallback `scripts/lib/figma-client.js` |
+| **Atlassian TWG CLI** (`atlassian-twg-cli`) | Rovo cross-source search, liên kết PR/Bitbucket, context discovery | Chỉ dùng khi tìm kiếm đa nguồn; **không** thay thế `prepJiraContext` / `fetchConfluenceDoc` |
+
+> ⚠️ **Chống phình Context:** Chỉ bật các plugin thực sự phục vụ quy trình hiện tại; không cài thêm MCP server dư thừa vì schema công cụ và mô tả skill của plugin sẽ được nạp vào mọi lượt hội thoại.
 
 ### Quản Lý Xung Đột & Yêu Cầu Không Rõ Ràng
 - Khi Spec Jira xung đột với Code hiện tại: **KHÔNG ĐƯỢC** tự ý sửa code test hoặc sửa code app. Dùng `ba-interview-me` để xác nhận với user hoặc đánh dấu gap.

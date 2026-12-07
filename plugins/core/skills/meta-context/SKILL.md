@@ -51,7 +51,7 @@ Cung cấp cho agent đúng thông tin vào đúng thời điểm. Ngữ cảnh 
 ## 3. Tài Nguyên Mở Rộng (Level 3 - Progressive Disclosure)
 - 📖 [context-packaging-and-strategies.md](references/context-packaging-and-strategies.md):
   - Chi tiết 3 chiến lược đóng gói: *The Brain Dump*, *The Selective Include*, *The Hierarchical Summary*.
-  - Bảng tích hợp MCP Servers (Context7, Chrome DevTools, PostgreSQL).
+  - Bảng tích hợp Plugin/MCP (n8n Fast-Path, Chrome DevTools, Figma, Atlassian TWG CLI) và quy tắc chống phình context.
   - Quy trình quản lý nhầm lẫn, xung đột dữ liệu và Inline Planning.
 
 ## 4. Các Phản Mẫu (Anti-Patterns) & Bảng Tự Kiểm Tra

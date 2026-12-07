@@ -53,7 +53,7 @@ Cần: `ATLASSIAN_BASE_URL`, `ATLASSIAN_EMAIL`, `ATLASSIAN_API_TOKEN`
 3. Quét: `issuelinks` (Confluence), `attachment`, `description` (URL pattern `*/wiki/*`)
 4. Kiểm tra cache: `workspace/issues/{issueKey}/source/refs/` đã có file nào chưa
 5. Nếu task liên quan UI (WEB/APP) — **ba-design-mockup Protocol (BẮT BUỘC):**
-   - 5a. Trích xuất giao diện gốc từ link được cung cấp (`capture-asis-dom.js` ở Full HD `1920x1080`) hoặc bóc tách từ codebase: `node plugins/ba-po/skills/ba-design-mockup/assets/extract-asis-ui.js --project <web-trading|mobile-trading> --screen <ScreenKey> --output "workspace/issues/{issueKey}/spec"`
+   - 5a. Trích xuất giao diện gốc từ link Live DOM (`capture-asis-dom.js` ở Full HD `1920x1080`), link Figma (ưu tiên **Figma Plugin** `figma-design-to-code`/`figma-code-connect`, fallback `figma-client.js`), hoặc bóc tách từ codebase: `node plugins/ba-po/skills/ba-design-mockup/assets/extract-asis-ui.js --project <web-trading|mobile-trading> --screen <ScreenKey> --output "workspace/issues/{issueKey}/spec"`
    - 5b. Thiết kế đúng theo phong cách có sẵn của web/mobile được cung cấp (không tự suy diễn), độ phân giải tối thiểu **Full HD (`1920x1080`)** cho Web
    - 5c. Trong mockup chỉ thiết kế theo yêu cầu của task và **highlight vào phần được thiết kế mới (`data-change="added|modified"`)** để client dễ nhận ra; **KHÔNG thiết kế các ghi chú cho QA/BA** (`① ② ③`, bảng `UI Delta Mapping`)
    - 5d. Chạy Hard Gate kiểm định: `node plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js "workspace/issues/{issueKey}/spec/diagrams/mockup.html" "workspace/issues/{issueKey}/spec/asis-inventory.json"` (Fidelity Score ≥ 90%)

@@ -152,6 +152,13 @@ npm run setup:agy
 - Gỡ bỏ: `npm run unlink:agy`.
 - > **Lưu ý:** Sau khi `git pull` bản mới về repo, hãy chạy lại `npm run setup:agy` để cập nhật bản sao trong `~/.gemini/config/`.
 
+#### Antigravity Marketplace Plugins khuyên dùng (tùy chọn bổ trợ)
+Nếu dùng **Google Antigravity IDE**, có thể cài thêm tối đa 3 plugin sau từ Marketplace để tối ưu các task UI/Figma/search mà vẫn giữ tốc độ của `n8n` local:
+1. **Chrome DevTools** (`chrome-devtools-plugin`) — đo Core Web Vitals (`webperf-core-vitals`), debug a11y, cookie 401/403 và memory leak trực tiếp. *(Chạy batch Pytest/Playwright vẫn đi qua Host Runner Bridge).*
+2. **Figma** (`figma`) — đọc trực tiếp design tokens, component tree và Code Connect khi ticket có link Figma (`ba-spec`, `ba-refine`, `ba-design-mockup`).
+3. **Atlassian Teamwork Graph CLI** (`atlassian-twg-cli`) — chỉ dùng khi cần Rovo cross-source search hoặc truy vết PR/Bitbucket; các thao tác Jira/Confluence tiêu chuẩn vẫn ưu tiên `n8n-client.js`.
+- **Không cần cài plugin `n8n`:** Toàn bộ webhook của dự án chạy qua container `agent-skills-n8n` (`http://localhost:5678`) và `scripts/lib/n8n-client.js`; tránh cài thêm MCP plugin dư thừa gây phình context.
+
 ### 2.2. Claude Code (toàn máy, tự cập nhật qua symlink)
 ```bash
 npm run setup:claude
