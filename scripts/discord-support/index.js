@@ -11,19 +11,23 @@ import { redactSensitiveText } from '../lib/redact-secrets.js';
 import { sendSlackMessage } from '../lib/slack-client.js';
 import { loadSupportConfig, validateConfig } from './config.js';
 import { DiscordGatewayClient } from './discord-gateway.js';
-import { getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
+import { getChannelInfo, getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
 import { classifyCustomerIntent } from './intent-classifier.js';
 import { suggestAnswerForQuestion } from './knowledge-engine.js';
-import { buildCustomerAckMessage, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
+import { buildCustomerAckMessage, buildSlackForumChannelPayload, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
+
+const DNSE_STAFF_NAME_RE = /^(?:\d{2,4}[-_\s]*)?dnse[-.\s]/i;
 
 function isStaffMember(cfg, author, member) {
   if (!author) return true;
   if (author.bot) return true;
   if (cfg.discord.staffUserIds.has(String(author.id))) return true;
   const roles = Array.isArray(member?.roles) ? member.roles.map(String) : [];
-  return roles.some((rid) => cfg.discord.staffRoleIds.has(rid));
+  if (roles.some((rid) => cfg.discord.staffRoleIds.has(rid))) return true;
+  const names = [member?.nick, author.global_name, author.username].filter(Boolean);
+  return names.some((n) => DNSE_STAFF_NAME_RE.test(String(n).trim()));
 }
 
 function buildDiscordUrl(guildId, channelOrThreadId, messageId) {
@@ -44,9 +48,18 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const sendDiscord = deps.sendSafeDiscordMessage || sendSafeDiscordMessage;
   const sendSlack = deps.sendSlackMessage || sendSlackMessage;
   const fetchMsg = deps.getChannelMessage || getChannelMessage;
+  const fetchChannel = deps.getChannelInfo || getChannelInfo;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
   const getSuggestion = deps.suggestAnswerForQuestion || suggestAnswerForQuestion;
   const classifyIntent = deps.classifyCustomerIntent || classifyCustomerIntent;
+
+  const channelMetaCache = new Map();
+  if (cfg.discord.forumChannelId) {
+    channelMetaCache.set(String(cfg.discord.forumChannelId), { type: 15, name: 'forum-discussion' });
+  }
+  if (cfg.discord.helpChannelId) {
+    channelMetaCache.set(String(cfg.discord.helpChannelId), { type: 0, name: 'help' });
+  }
 
   let botUserId = deps.botUserId || '';
   const setBotUserId = (id) => { botUserId = String(id || ''); };
@@ -64,6 +77,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
 
   async function processCustomerQuestion({
     channelType,
+    channelName = '',
     guildId,
     channelId,
     threadId = '',
@@ -103,13 +117,15 @@ export function createSupportEventHandler(cfg, deps = {}) {
 
       const refusalText = buildPolicyRefusalMessage({ authorId: author.id });
       let refusalSent = false;
-      try {
-        await sendDiscord(cfg.discord.botToken, targetId, refusalText, {
-          replyToMessageId: channelType === 'help' ? messageId : ''
-        });
-        refusalSent = true;
-      } catch (err) {
-        console.error(`[discord-support] Lỗi gửi thông báo từ chối (${ticketCode}):`, err.message);
+      if (cfg.discord.replyEnabled !== false) {
+        try {
+          await sendDiscord(cfg.discord.botToken, targetId, refusalText, {
+            replyToMessageId: channelType === 'help' ? messageId : ''
+          });
+          refusalSent = true;
+        } catch (err) {
+          console.error(`[discord-support] Lỗi gửi thông báo từ chối (${ticketCode}):`, err.message);
+        }
       }
 
       store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: refusalSent, slackSent: false, status: 'rejected_policy' });
@@ -190,26 +206,28 @@ export function createSupportEventHandler(cfg, deps = {}) {
       assignedSlackUserId: primaryAssignee
     });
 
-    // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help
+    // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help (khi DISCORD_REPLY_ENABLED=true)
     const ackText = buildCustomerAckMessage({
       authorId: author.id,
       channelType,
       templates: cfg.acknowledgement
     });
     let ackSent = false;
-    try {
-      await sendDiscord(cfg.discord.botToken, targetId, ackText, {
-        replyToMessageId: channelType === 'help' ? messageId : ''
-      });
-      ackSent = true;
-    } catch (err) {
-      console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
+    if (cfg.discord.replyEnabled !== false) {
+      try {
+        await sendDiscord(cfg.discord.botToken, targetId, ackText, {
+          replyToMessageId: channelType === 'help' ? messageId : ''
+        });
+        ackSent = true;
+      } catch (err) {
+        console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
+      }
     }
 
     // 4. Bắn thông tin câu hỏi gọn gàng về Slack + ping toàn bộ người phụ trách từng loại tri thức (+ đề xuất nếu có)
     const slackPayload = buildSlackSupportPayload({
       channelType,
-      channelName: channelType === 'forum' ? 'forum-discussion' : 'help',
+      channelName: channelName || (channelType === 'forum' ? 'forum-discussion' : 'help'),
       authorName,
       questionTitle: safeTitle,
       questionBody: safeBody,
@@ -238,15 +256,100 @@ export function createSupportEventHandler(cfg, deps = {}) {
     return { ticketCode, ackSent, slackSent, category: primaryCategory, categories: route.categories, assignedSlackUserIds };
   }
 
+  async function resolveForumChannelMeta(parentId) {
+    const pid = String(parentId || '').trim();
+    if (!pid) return null;
+    if (cfg.discord.forumChannelId && pid === cfg.discord.forumChannelId) {
+      return channelMetaCache.get(pid) || { type: 15, name: 'forum-discussion' };
+    }
+    if (cfg.discord.helpChannelId && pid === cfg.discord.helpChannelId) return null;
+    if (channelMetaCache.has(pid)) {
+      const cached = channelMetaCache.get(pid);
+      return (cached?.type === 15 || cached?.type === 16) ? cached : null;
+    }
+    try {
+      const info = await fetchChannel(cfg.discord.botToken, pid);
+      if (info && info.id) {
+        const meta = { type: Number(info.type), name: String(info.name || '') };
+        channelMetaCache.set(String(info.id), meta);
+        return (meta.type === 15 || meta.type === 16) ? meta : null;
+      }
+    } catch (err) {
+      console.warn(`[discord-support] Không kiểm tra được metadata kênh ${pid}:`, err.message);
+    }
+    return null;
+  }
+
   async function handleDispatch(eventType, data) {
     if (!data) return;
     const resolvedGuildId = data.guild_id || cfg.discord.guildId;
     if (cfg.discord.guildId && data.guild_id && String(data.guild_id) !== cfg.discord.guildId) return;
 
-    // A. Bài viết mới trong kênh Forum (forum-discussion)
+    // 0. Đồng bộ danh sách kênh khi Bot join/ready để nhận diện mọi Forum channel (type 15 / 16)
+    if (eventType === 'GUILD_CREATE' && Array.isArray(data.channels)) {
+      for (const ch of data.channels) {
+        if (ch?.id) channelMetaCache.set(String(ch.id), { type: Number(ch.type), name: String(ch.name || '') });
+      }
+      return;
+    }
+    if (eventType === 'CHANNEL_UPDATE' && data.id) {
+      channelMetaCache.set(String(data.id), { type: Number(data.type), name: String(data.name || '') });
+      return;
+    }
+
+    // 0b. Kênh Forum mới được tạo (type 15 = GUILD_FORUM, 16 = GUILD_MEDIA) -> báo vào Slack
+    if (eventType === 'CHANNEL_CREATE' && data.id) {
+      const chType = Number(data.type);
+      channelMetaCache.set(String(data.id), { type: chType, name: String(data.name || '') });
+      if (chType !== 15 && chType !== 16) return;
+
+      const dedupMsgId = `forumch-${data.id}`;
+      if (store.hasProcessedMessage(cfg.dbPath, dedupMsgId)) return { skipped: 'duplicate_forum_channel' };
+
+      const discordUrl = buildDiscordUrl(resolvedGuildId, String(data.id), '');
+      const { ticketCode } = store.saveTicket(cfg.dbPath, {
+        channelType: 'forum_channel',
+        guildId: resolvedGuildId,
+        channelId: String(data.id),
+        threadId: '',
+        messageId: dedupMsgId,
+        authorId: 'system',
+        authorName: 'Discord Server',
+        questionTitle: String(data.name || 'forum-moi'),
+        questionBody: redactSensitiveText(String(data.topic || '')),
+        discordUrl,
+        category: 'forum-channel-created',
+        assignedSlackUserId: ''
+      });
+
+      const forumChannelPayload = buildSlackForumChannelPayload({
+        channelName: data.name || '',
+        topic: data.topic || '',
+        discordUrl
+      });
+      let slackSent = false;
+      for (let attempt = 1; attempt <= 2 && !slackSent; attempt += 1) {
+        try {
+          const res = await sendSlack({
+            ...forumChannelPayload,
+            webhookUrl: cfg.slack.webhookUrl || undefined,
+            channel: cfg.slack.channelId || undefined
+          });
+          slackSent = Boolean(res?.ok);
+        } catch (err) {
+          console.error(`[discord-support] Lỗi báo tạo kênh Forum (${ticketCode}) lần ${attempt}/2:`, err.message);
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, deps.slackRetryDelayMs ?? 1500));
+        }
+      }
+      store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: false, slackSent });
+      return { ticketCode, event: 'forum_channel_created', channelId: String(data.id), slackSent };
+    }
+
+    // A. Bài viết mới trong BẤT KỲ kênh Forum nào (type 15 / 16 hoặc DISCORD_FORUM_CHANNEL_ID)
     if (eventType === 'THREAD_CREATE') {
-      if (!cfg.discord.forumChannelId || String(data.parent_id) !== cfg.discord.forumChannelId) return;
       if (data.newly_created === false) return;
+      const forumMeta = await resolveForumChannelMeta(data.parent_id);
+      if (!forumMeta) return;
 
       const threadId = String(data.id);
       if (store.hasProcessedThread(cfg.dbPath, threadId)) return { skipped: 'duplicate_thread' };
@@ -271,6 +374,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       const { body } = buildBodyWithAttachments(starterMsg?.content, starterMsg?.attachments);
       return await processCustomerQuestion({
         channelType: 'forum',
+        channelName: forumMeta.name || 'forum-discussion',
         guildId: data.guild_id,
         channelId: data.parent_id,
         threadId,
@@ -289,11 +393,17 @@ export function createSupportEventHandler(cfg, deps = {}) {
       // Bỏ qua tin nhắn hệ thống Discord (VD: type 7 = Welcome member join, type 6 = Pin)
       if (data.type !== undefined && data.type !== 0 && data.type !== 19) return;
       if (botUserId && String(data.author?.id) === botUserId) return;
-      if (isStaffMember(cfg, data.author, data.member)) return;
+
+      let member = data.member || null;
+      if (!Array.isArray(member?.roles) && cfg.discord.staffRoleIds.size > 0 && resolvedGuildId && data.author?.id) {
+        member = await fetchGuildMember(cfg.discord.botToken, resolvedGuildId, data.author.id).catch(() => null);
+      }
+      if (isStaffMember(cfg, data.author, member)) return;
 
       const { body } = buildBodyWithAttachments(data.content, data.attachments);
       return await processCustomerQuestion({
         channelType: 'help',
+        channelName: channelMetaCache.get(cfg.discord.helpChannelId)?.name || 'help',
         guildId: data.guild_id,
         channelId: data.channel_id,
         threadId: '',
@@ -323,6 +433,7 @@ function main() {
       guildId: cfg.discord.guildId || '(all)',
       forumChannelId: cfg.discord.forumChannelId || '(unset)',
       helpChannelId: cfg.discord.helpChannelId || '(unset)',
+      replyEnabled: cfg.discord.replyEnabled !== false,
       slackConfigured: Boolean(cfg.slack.webhookUrl || (cfg.slack.botToken && cfg.slack.channelId))
     }, null, 2));
     process.exit(validation.valid ? 0 : 1);
