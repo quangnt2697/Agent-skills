@@ -238,10 +238,11 @@ export function buildFtsOrQuery(rawQuery) {
   return unique.map((t) => `"${t}"`).join(' OR ');
 }
 
-function layerWeightOffset(docLayer) {
-  if (docLayer === 'official_spec') return -3.0;
-  if (docLayer === 'discord_qa') return -2.0;
-  return 0;
+function layerWeightOffset(docLayer, sourceType = '') {
+  const codebaseBonus = sourceType === 'local-doc' || sourceType === 'agent-skills-repo' ? -1.5 : 0;
+  if (docLayer === 'official_spec') return -3.0 + codebaseBonus;
+  if (docLayer === 'discord_qa') return -2.0 + codebaseBonus;
+  return codebaseBonus;
 }
 
 function queryLayerResults(db, ftsQuery, { limit, filterTag = '' }) {
@@ -294,7 +295,7 @@ function queryLayerResults(db, ftsQuery, { limit, filterTag = '' }) {
       docLayer: r.doc_layer || 'official_spec',
       sourceType: r.source_type,
       sourceRef: r.source_ref || r.title,
-      rank: Number(r.rank) + layerWeightOffset(r.doc_layer || 'official_spec')
+      rank: Number(r.rank) + layerWeightOffset(r.doc_layer || 'official_spec', r.source_type)
     }))
   ];
 }

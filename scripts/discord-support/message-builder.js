@@ -136,6 +136,14 @@ function formatKbSourceLink(src) {
  *  3. Thông tin thêm: 📍 Kênh · 👉 Người phụ trách (chưa phân công → tag toàn kênh <!channel>)
  *  4. (Tùy chọn) 💡 Đề xuất trả lời — chỉ khi có tri thức
  */
+function formatSlackMemberMention(ref) {
+  const clean = String(ref || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('@') || clean.startsWith('<!') || clean.startsWith('<@')) return clean;
+  if (/^[UW][A-Z0-9_]{2,}$/.test(clean)) return `<@${clean}>`;
+  return `@${clean}`;
+}
+
 export function buildSlackSupportPayload({
   channelType,
   channelName,
@@ -154,16 +162,18 @@ export function buildSlackSupportPayload({
     : (assignedSlackUserId ? [assignedSlackUserId] : []);
   const cleanAssignees = [...new Set(rawAssignees.map((id) => String(id || '').trim()).filter(Boolean))];
   const hasAssignee = cleanAssignees.length > 0;
-  const channelText = channelType === 'forum' ? 'Forum' : `#${channelName || 'help'}`;
+  const channelText = channelType === 'forum'
+    ? (channelName && channelName !== 'forum-discussion' ? `Forum (#${channelName})` : 'Forum')
+    : `#${channelName || 'help'}`;
 
   // Header: plain_text (tối đa 150 ký tự, không cần escape)
   const headerTitle = channelType === 'forum' && questionTitle
     ? truncateText(questionTitle, 130)
     : `Câu hỏi mới trên ${channelText}`;
 
-  // Phân công: có người → @tất cả người phụ trách từng mảng tri thức; chưa có → tag toàn kênh
-  const assigneeMention = hasAssignee ? cleanAssignees.map((id) => `<@${id}>`).join(', ') : '<!channel>';
-  const pingMention = hasAssignee ? cleanAssignees.map((id) => `<@${id}>`).join(' ') : '<!channel>';
+  // Phân công: có người → @tất cả người phụ trách theo đúng thứ tự ưu tiên; chưa có → tag toàn kênh
+  const assigneeMention = hasAssignee ? cleanAssignees.map(formatSlackMemberMention).join(', ') : '<!channel>';
+  const pingMention = hasAssignee ? cleanAssignees.map(formatSlackMemberMention).join(' ') : '<!channel>';
 
   // Nội dung: forum đã có tiêu đề ở header nên chỉ hiện phần nội dung; #help hiện toàn bộ câu hỏi
   const bodyText = channelType === 'forum' ? questionBody : (questionBody || questionTitle);
@@ -229,5 +239,48 @@ export function buildSlackSupportPayload({
   return {
     text: `${pingMention} 🆕 ${escapeSlackMrkdwn(headerTitle)} — ${escapeSlackMrkdwn(channelText)} · ${escapeSlackMrkdwn(customerName)}`,
     blocks
+  };
+}
+
+/**
+ * Slack Card thông báo khi có một kênh Forum mới (`type = 15 | 16`) được tạo trên Discord.
+ */
+export function buildSlackForumChannelPayload({
+  channelName = '',
+  topic = '',
+  discordUrl = ''
+} = {}) {
+  const safeName = escapeSlackMrkdwn(String(channelName || 'forum-moi').trim());
+  const cleanTopic = escapeSlackMrkdwn(truncateText(topic, 400));
+  const bodyQuote = cleanTopic
+    ? `> ${cleanTopic.replace(/\n+/g, '\n> ')}`
+    : '> _(Kênh Forum mới vừa được tạo trên Discord)_';
+
+  return {
+    text: `<!channel> 📢 DISCORD: Kênh Forum mới #${safeName}`,
+    blocks: [
+      {
+        type: 'header',
+        text: { type: 'plain_text', text: `📢 DISCORD: Kênh Forum mới #${String(channelName || 'forum-moi').slice(0, 110)}`, emoji: true }
+      },
+      {
+        type: 'section',
+        text: { type: 'mrkdwn', text: bodyQuote },
+        ...(discordUrl
+          ? {
+              accessory: {
+                type: 'button',
+                text: { type: 'plain_text', text: 'Mở Forum ↗', emoji: true },
+                style: 'primary',
+                url: discordUrl
+              }
+            }
+          : {})
+      },
+      {
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: '📍 *Kênh Forum mới*   ·   Mọi bài viết mới trong kênh này sẽ tự động được theo dõi.' }]
+      }
+    ]
   };
 }

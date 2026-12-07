@@ -34,19 +34,25 @@ const CHITCHAT_ONLY_RE = /^(?:hi|hello|hey|chào|xin chào|alo|thanks|thank you|
 // Câu cảm thán / khen ngợi / báo đã xử lý xong (statement/exclamation) -> KHÔNG spam khách
 const EXCLAMATION_OR_RESOLVED_RE = /(?:^(?:ngon|tuyệt|tuyệt vời|đỉnh|xịn|hay|ổn|quá tuyệt|cảm ơn|cam on|cám ơn|thanks|thank you)\b|\b(?:chạy được rồi|được rồi|xong rồi|tích hợp xong|làm xong|cài xong|test xong|đã xong|chạy ổn|ok rồi|ổn rồi|nhận được rồi|fix được rồi|resolved|solved|worked|works now)\b)/iu;
 
+// Câu hỏi ngược lại hoặc hướng dẫn từ nhân viên hỗ trợ / member DNSE gửi tới khách hàng -> BỎ QUA
+const STAFF_FOLLOWUP_RE = /(?:^(?:bạn|b|anh|a|chị)\s+(?:thử|vui\s*lòng|gửi\s+(?:giúp|cho)\s*(?:mình|em|e)|cho\s+(?:mình|em|e|bên\s+(?:mình|em))\s+(?:xin|biết)|qua\s+(?:channel|kênh)|vào\s+(?:channel|kênh)|tạo\s+(?:1\s+)?ticket|đang\s+(?:gọi|dùng|call|test)|có\s+(?:gặp|gọi)|xem\s+(?:các\s+)?api|thấy\s+api\s+nào)|bên\s+(?:mình|em)\s+(?:chưa\s+hỗ\s+trợ|hiện\s+chưa\s+hỗ\s+trợ|đang\s+(?:ktra|kiểm\s+tra)|để\s+(?:bên\s+(?:e|em)|mình)\s+(?:ktra|kiểm\s+tra|check)))/iu;
+
 // Dấu hiệu câu hỏi rõ ràng (kể cả câu rất ngắn KHÔNG có dấu ?)
 const EXPLICIT_QUESTION_RE = new RegExp(
   [
     // Từ để hỏi tiếng Việt & tiếng Anh
     '(?<![\\p{L}\\p{N}_])(?:như\\s*nào|thế\\s*nào|ra\\s*sao|tại\\s*sao|vì\\s*sao|bao\\s*nhiêu|ở\\s*đâu|khi\\s*nào|lúc\\s*nào|làm\\s*sao|cách\\s*nào|loại\\s*nào|gói\\s*nào|link\\s*nào|hỏi\\s*chút|cho\\s*(?:mình|em|e|tôi|mk)\\s*hỏi|xin\\s*hỏi|hướng\\s*dẫn|how\\s+to|what\\s+is|why\\s+is|where\\s+is)(?![\\p{L}\\p{N}_])',
-    // Trợ từ nghi vấn cuối câu không cần dấu ? (VD: "ratelimit mới bị hạ à a", "có hỗ trợ k", "fix chưa ad", "lỗi gì v")
-    '(?:\\s|^)(?:à|hả|hử|nhỉ|nhể|chưa|không|ko|k|khum|vậy|v|sao|gì|đâu)(?:\\s+(?:a|anh|chị|c|em|e|ad|admin|shop|team|b|bạn|mn|mọi người|ơi|ạ|nhỉ|nhé))?\\s*[.!?]*$'
+    // Trợ từ nghi vấn cuối câu không cần dấu ? (VD: "ratelimit mới bị hạ à a", "có hỗ trợ k", "dc k", "thì phải", "đk nhỉ")
+    '(?:\\s|^)(?:à|hả|hử|nhỉ|nhể|chưa|không|ko|k|khum|vậy|v|sao|gì|đâu|thì\\s*phải|(?:được|dc|đc)\\s*(?:k|ko|không|khum)|(?:đúng|đk|dk)\\s*(?:k|ko|không|nhỉ|nhể))(?:\\s+(?:a|anh|chị|c|em|e|ad|admin|shop|team|b|bạn|mn|mọi người|ơi|ạ|nhỉ|nhé))?\\s*[.!?]*$'
   ].join('|'),
   'iu'
 );
 
-// Câu báo lỗi / sự cố kỹ thuật cần hỗ trợ (dù viết dạng câu trần thuật không có dấu ?)
-const ISSUE_REPORT_RE = /(?<![\p{L}\p{N}_])(?:bị\s*lỗi|gặp\s*lỗi|báo\s*lỗi|lỗi\s*(?:4\d\d|5\d\d|kết\s*nối|đặt\s*lệnh|token|api|ws|socket)|không\s*(?:kết\s*nối|đặt|lấy|gọi|nhận|đăng\s*nhập)\s*được|ko\s*(?:kết\s*nối|đặt|lấy|gọi|nhận)\s*được|bị\s*(?:429|401|403|500|502|503|chặn|hạ|disconnect|ngắt|timeout|reject)|die\s*rồi|sập\s*rồi|không\s*chạy\s*được|bị\s*treo)(?![\p{L}\p{N}_])/iu;
+// Câu yêu cầu hỗ trợ / xin kiểm tra / liên hệ từ khách hàng không viết dạng nghi vấn
+const SUPPORT_REQUEST_RE = /(?<![\p{L}\p{N}_])(?:(?:hỗ|hổ)\s*trợ\s*(?:mình|em|e|anh|a|với|giúp|được|dc|đc|k|ko|không)?|(?:giúp|check|kiểm\s*tra|xem|tư\s*vấn)\s*(?:mình|em|e|giúp|với|nhé|ạ)|(?:nhờ|xin|cần)\s*(?:ad|admin|team|bên\s*(?:bạn|em|mình|dnse)|hỗ\s*trợ|mở\s*quyền|whitelist|bỏ\s*chặn|đăng\s*ký)|cho\s*(?:mình|em|e|anh|tôi)\s*(?:xin|đăng\s*ký|hỏi)|có\s*ai\s*(?:hỗ|hổ)\s*trợ)(?![\p{L}\p{N}_])/iu;
+
+// Câu báo lỗi / sự cố / phản hồi bất thường từ KH (dù viết dạng câu trần thuật không có dấu ?)
+const ISSUE_REPORT_RE = /(?<![\p{L}\p{N}_])(?:bị\s*lỗi|gặp\s*lỗi|báo\s*lỗi|lỗi\s*(?:4\d\d|5\d\d|kết\s*nối|đặt\s*lệnh|token|api|ws|socket)|không\s*(?:kết\s*nối|đặt|lấy|gọi|nhận|đăng\s*nhập|thấy)\s*được|ko\s*(?:kết\s*nối|đặt|lấy|gọi|nhận|thấy)|(?:báo|trả(?:\s*về)?|hiển\s*thị)(?:\s+[\p{L}\p{N}_."'`-]+){0,3}\s+(?:là\s+)?(?:null|rỗng|empty|sai|thiếu|lỗi|timeout)|mất\s*kết\s*nối|ngắt\s*kết\s*nối|chưa\s*nhận\s*được|không\s*khớp|lệch\s*dữ\s*liệu|bị\s*(?:429|401|403|500|502|503|chặn|hạ|giới\s*hạn|disconnect|ngắt|timeout|reject|treo|chậm|miss|delay)|die\s*rồi|sập\s*rồi|không\s*chạy\s*được)(?![\p{L}\p{N}_])/iu;
 
 const DOMAIN_KEYWORDS = ALLOWED_SCOPE_RULES.flatMap((r) => r.keywords);
 
@@ -91,9 +97,7 @@ export function classifyIntentRuleBased({
   if (channelType === 'forum') {
     if (!clean && !hasImages) return { decision: 'ignore', intent: 'empty', shouldRespond: false, reason: 'empty_forum' };
     if (hasImages) return { decision: 'ambiguous', intent: 'forum_with_image', shouldRespond: true, reason: 'need_vision_extract' };
-    return clean.length >= 3
-      ? { decision: 'question', intent: 'question', shouldRespond: true, reason: 'forum_post' }
-      : { decision: 'ignore', intent: 'chitchat', shouldRespond: false, reason: 'too_short_forum' };
+    return { decision: 'question', intent: 'question', shouldRespond: true, reason: 'forum_post' };
   }
 
   // Kênh #help:
@@ -117,18 +121,28 @@ export function classifyIntentRuleBased({
     }
   }
 
+  // Câu hỏi ngược lại hoặc hướng dẫn từ nhân viên hỗ trợ / member DNSE gửi tới khách -> KHÔNG tạo ticket spam
+  if (STAFF_FOLLOWUP_RE.test(clean)) {
+    return { decision: 'ignore', intent: 'staff_followup', shouldRespond: false, reason: 'staff_followup_question' };
+  }
+
   // Câu hỏi rõ ràng (có `?` thực sự, hoặc có từ để hỏi / trợ từ nghi vấn cuối câu như "à a", "ko ạ", "chưa ad")
   const hasRealQuestionMark = /\?/.test(clean) && clean.replace(/[?!.\s]+/g, '').length >= 3;
   if (hasRealQuestionMark || EXPLICIT_QUESTION_RE.test(clean)) {
     return { decision: 'question', intent: 'question', shouldRespond: true, reason: 'explicit_question' };
   }
 
-  // Câu báo lỗi kỹ thuật rõ ràng (VD: "bị lỗi 429", "không đặt lệnh được")
+  // Câu yêu cầu hỗ trợ / nhờ kiểm tra / đăng ký không viết theo dạng câu hỏi
+  if (SUPPORT_REQUEST_RE.test(clean)) {
+    return { decision: 'question', intent: 'question', shouldRespond: true, reason: 'support_request' };
+  }
+
+  // Câu báo lỗi kỹ thuật / dữ liệu bất thường rõ ràng (VD: "bị lỗi 429", "không đặt lệnh được", "báo finalTradeDate là null")
   if (ISSUE_REPORT_RE.test(clean)) {
     return { decision: 'question', intent: 'question', shouldRespond: true, reason: 'issue_report' };
   }
 
-  // Câu cảm thán / báo đã chạy được rồi -> KHÔNG spam
+  // Câu cảm thán / báo đã chạy được rồi -> KHÔNG spam (đặt sau các luật hỏi/lỗi để không nuốt câu kiểu "Cảm ơn ad, cho mình hỏi...")
   if (EXCLAMATION_OR_RESOLVED_RE.test(clean)) {
     return { decision: 'ignore', intent: 'exclamation', shouldRespond: false, reason: 'exclamation_or_resolved' };
   }
@@ -261,13 +275,14 @@ export async function classifyCustomerIntent({
 
   const prompt = [
     'Bạn là bộ phân loại tin nhắn trên kênh Discord hỗ trợ kỹ thuật DNSE Developers (OpenAPI, Market Data, Bảng giá, Chứng khoán).',
-    'Phân loại tin nhắn khách hàng (kèm ảnh nếu có) vào đúng 1 trong 4 nhãn:',
-    '- "question": Câu hỏi, thắc mắc, yêu cầu hỗ trợ, hoặc báo lỗi kỹ thuật (kể cả câu ngắn không dấu ?, hoặc ảnh chụp màn hình lỗi API/code/Postman).',
-    '- "statement": Câu kể, thông báo đã làm được rồi, chia sẻ kinh nghiệm, bình luận thị trường không cần hỗ trợ.',
+    'Phân loại tin nhắn (kèm ảnh nếu có) vào đúng 1 trong 5 nhãn:',
+    '- "question": Câu hỏi, thắc mắc, yêu cầu hỗ trợ từ KHÁCH HÀNG, hoặc câu trần thuật mô tả sự cố/trở ngại kỹ thuật cần người trả lời (kể cả câu ngắn không dấu ?, câu chia sẻ "em mới đăng ký...", "gọi API báo null...", "chỉ thấy tài liệu cũ...", hoặc ảnh chụp lỗi API/code/Postman).',
+    '- "staff_followup": Câu hỏi ngược lại hoặc hướng dẫn từ nhân viên hỗ trợ/member DNSE hỏi lại khách hàng (VD: "bạn gửi payload đi", "anh đang gọi endpoint nào", "nhờ bạn qua forum tạo ticket", "bạn thử check lại xem"). KHÔNG trả lời nhãn này.',
+    '- "statement": Câu kể của khách báo đã làm được rồi, chia sẻ kinh nghiệm thuần túy, bình luận thị trường không cần hỗ trợ.',
     '- "exclamation": Câu cảm thán, khen ngợi, meme, ăn mừng.',
     '- "chitchat": Chào hỏi, cảm ơn, xác nhận xã giao.',
     'Trả về DUY NHẤT 1 JSON hợp lệ (không markdown):',
-    '{"intent":"question|statement|exclamation|chitchat","shouldRespond":true|false,"imageSummary":"Nếu có ảnh kỹ thuật/lỗi, tóm tắt ngắn gọn mã lỗi, endpoint, nội dung trong ảnh (tối đa 200 ký tự, TUYỆT ĐỐI bỏ qua API key/token/mật khẩu nếu thấy); không có ảnh thì để rỗng"}',
+    '{"intent":"question|staff_followup|statement|exclamation|chitchat","shouldRespond":true|false,"imageSummary":"Nếu có ảnh kỹ thuật/lỗi, tóm tắt ngắn gọn mã lỗi, endpoint, nội dung trong ảnh (tối đa 200 ký tự, TUYỆT ĐỐI bỏ qua API key/token/mật khẩu nếu thấy); không có ảnh thì để rỗng"}',
     '',
     `Kênh: ${channelType}`,
     `Nội dung văn bản: ${cleanText || '(Chỉ gửi ảnh, không có chữ)'}`
@@ -311,10 +326,12 @@ export async function classifyCustomerIntent({
     if (!jsonMatch) throw new Error('Invalid JSON response');
     const parsed = JSON.parse(jsonMatch[0]);
 
-    const intent = ['question', 'statement', 'exclamation', 'chitchat'].includes(parsed.intent)
+    const intent = ['question', 'staff_followup', 'statement', 'exclamation', 'chitchat'].includes(parsed.intent)
       ? parsed.intent
       : (parsed.shouldRespond ? 'question' : 'statement');
-    const shouldRespond = channelType === 'forum' ? true : (intent === 'question' || parsed.shouldRespond === true);
+    const shouldRespond = channelType === 'forum'
+      ? (intent !== 'staff_followup')
+      : (intent === 'question' || (intent !== 'staff_followup' && parsed.shouldRespond === true));
     const imageSummary = redactSensitiveText(String(parsed.imageSummary || '').trim()).slice(0, 260);
 
     return { intent, shouldRespond, imageSummary, reason: 'gemini_multimodal_classifier' };

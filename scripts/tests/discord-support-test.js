@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
-import { validateConfig } from '../discord-support/config.js';
+import { loadSupportConfig, validateConfig } from '../discord-support/config.js';
 import { DiscordGatewayClient } from '../discord-support/discord-gateway.js';
 import {
   buildPolicyRefusalMessage,
@@ -762,5 +762,189 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     });
     assert.equal(res, undefined);
     assert.equal(discordCalled, 0);
+  });
+
+  it('phân giải assignees qua slackDirectory theo đúng thứ tự ưu tiên & tag tên hoặc Slack ID an toàn', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'discord-cfg-test-'));
+    tmpDirs.push(tmpRoot);
+    fs.mkdirSync(path.join(tmpRoot, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, 'config', 'discord-support.json'), JSON.stringify({
+      slackDirectory: {
+        linhphammm: '${SLACK_TEST_LINH}',
+        echlatleo: '@quangnt',
+        HYHY: 'hyhy'
+      },
+      routing: [
+        {
+          category: 'openapi-trading',
+          label: 'OpenAPI, Lệnh điều kiện & Loan',
+          keywords: ['lệnh điều kiện', 'loan'],
+          assignees: ['linhphammm', 'echlatleo', 'HYHY']
+        }
+      ],
+      fallbackAssignees: ['echlatleo', 'HYHY']
+    }), 'utf8');
+
+    const cfg = loadSupportConfig(tmpRoot, { SLACK_TEST_LINH: 'U_LINH01' });
+    assert.deepEqual(cfg.routing[0].slackUserIds, ['U_LINH01', '@quangnt', 'hyhy']);
+    assert.deepEqual(cfg.fallbackRoundRobinSlackUserIds, ['@quangnt', 'hyhy']);
+
+    const payload = buildSlackSupportPayload({
+      channelType: 'forum',
+      questionTitle: 'Hỏi về lệnh điều kiện và loan',
+      questionBody: 'Chi tiết câu hỏi',
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserIds: cfg.routing[0].slackUserIds
+    });
+    assert.ok(payload.text.startsWith('<@U_LINH01> @quangnt @hyhy'));
+    assert.ok(JSON.stringify(payload).includes('<@U_LINH01>, @quangnt, @hyhy'));
+  });
+
+  it('báo Slack khi tạo bất kỳ kênh Forum mới (type=15) và theo dõi bài viết trong kênh Forum mới đó', async () => {
+    const dbPath = makeTempDb();
+    const slackSentList = [];
+    const discordSentList = [];
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: { botToken: 'tok', guildId: 'g1', forumChannelId: 'forum-default', helpChannelId: 'help-ch', staffRoleIds: new Set(['role-admin']), staffUserIds: new Set() },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      kb: { enabled: false },
+      acknowledgement: {},
+      filters: {},
+      routing: [{ category: 'openapi-trading', label: 'OpenAPI', keywords: ['openapi'], slackUserIds: ['U_LINH'] }],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: []
+    }, {
+      botUserId: 'bot-1',
+      sendSafeDiscordMessage: async (_t, cid, msg) => { discordSentList.push({ cid, msg }); return { id: 'ack-1' }; },
+      sendSlackMessage: async (p) => { slackSentList.push(p); return { ok: true }; },
+      getChannelMessage: async () => ({ id: 'th-new', content: 'Hỏi về OpenAPI lệnh điều kiện', author: { id: 'cust-9', username: 'khach', bot: false } })
+    });
+
+    // 1. Tạo kênh Forum mới (khác forum-default) -> báo Slack
+    const chRes = await handler.handleDispatch('CHANNEL_CREATE', {
+      id: 'forum-new-99',
+      type: 15,
+      guild_id: 'g1',
+      name: 'forum-sandbox',
+      topic: 'Trao đổi sandbox & lệnh điều kiện'
+    });
+    assert.equal(chRes.event, 'forum_channel_created');
+    assert.equal(chRes.slackSent, true);
+    assert.ok(slackSentList[0].text.includes('Kênh Forum mới #forum-sandbox'));
+
+    // 2. Khách đăng bài mới trong chính kênh Forum mới tạo -> vẫn báo Slack kèm tên kênh
+    const thRes = await handler.handleDispatch('THREAD_CREATE', {
+      id: 'th-new',
+      parent_id: 'forum-new-99',
+      guild_id: 'g1',
+      name: 'Lỗi lệnh điều kiện',
+      newly_created: true
+    });
+    assert.equal(thRes.slackSent, true);
+    assert.equal(discordSentList.length, 1);
+    assert.ok(slackSentList[1].text.includes('Forum (#forum-sandbox)'));
+  });
+
+  it('#help bắt đúng câu nhờ hỗ trợ / báo lỗi trần thuật và bỏ qua câu hỏi ngược lại từ member DNSE', async () => {
+    // 1. Câu khách hàng không có dấu ? nhưng cần người trả lời
+    for (const customerPrompt of [
+      'hỗ trợ mình',
+      'Hổ trợ mình dc k',
+      'Anh gọi API thật với mã PS hiện tại nó cũng báo finalTradeDate là null',
+      'e update doc thấy có mấy api bị hạ rate từ 500k/1M về 50k/100k thì phải',
+      'Chỉ có tài liệu cũ mới có endpoint lấy investorId, còn tài liệu mới thì ko thấy có endpoint nào lấy được'
+    ]) {
+      const res = classifyIntentRuleBased({ text: customerPrompt, channelType: 'help' });
+      assert.equal(res.shouldRespond, true, `Phải bắt được câu cần hỗ trợ: ${customerPrompt}`);
+    }
+
+    // 2. Câu hỏi ngược lại / hướng dẫn từ thành viên DNSE gửi cho khách -> bỏ qua
+    for (const staffReply of [
+      'bạn gửi giúp mình payload và mã lỗi với',
+      'anh đang gọi endpoint nào vậy',
+      'bạn tạo ticket trong channel forum giúp e nhé',
+      'bên mình hiện chưa hỗ trợ rút tiền qua OpenAPI'
+    ]) {
+      const res = classifyIntentRuleBased({ text: staffReply, channelType: 'help' });
+      assert.equal(res.shouldRespond, false, `Phải bỏ qua câu hỏi ngược từ staff: ${staffReply}`);
+    }
+
+    // 3. Member mang tên nội bộ DNSE (VD: 064-DNSE-Chi.Doan-QLGD chưa gắn role) nhắn trong #help -> bỏ qua ở handler
+    const dbPath = makeTempDb();
+    let slackCalled = 0;
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: { botToken: 'tok', guildId: 'g1', forumChannelId: 'forum-1', helpChannelId: 'help-ch', staffRoleIds: new Set(['role-admin']), staffUserIds: new Set() },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      kb: { enabled: false },
+      acknowledgement: {},
+      filters: {},
+      routing: [],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: []
+    }, {
+      botUserId: 'bot-1',
+      getGuildMember: async () => ({ roles: [], nick: '064-DNSE-Chi.Doan-QLGD' }),
+      sendSafeDiscordMessage: async () => ({ id: 'x' }),
+      sendSlackMessage: async () => { slackCalled += 1; return { ok: true }; }
+    });
+
+    const skipStaff = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'm-dnse-staff',
+      type: 19,
+      guild_id: 'g1',
+      channel_id: 'help-ch',
+      content: 'Tài khoản này bên bạn đã liên kết chưa ạ?',
+      author: { id: 'u-dnse-1', username: 'dnsedoanthikimchiqlgd', global_name: '064-DNSE-Chi.Doan-QLGD', bot: false }
+    });
+    assert.equal(skipStaff, undefined);
+    assert.equal(slackCalled, 0);
+  });
+
+  it('regression: không bỏ sót câu hỏi bắt đầu bằng "Cảm ơn...", bài Forum tiêu đề ngắn & chế độ DISCORD_REPLY_ENABLED=false', async () => {
+    for (const q of [
+      'Cảm ơn team, cho mình hỏi thêm về rate limit?',
+      'Mình tích hợp xong v1 rồi nhưng gọi v2 báo lỗi 401'
+    ]) {
+      const r = classifyIntentRuleBased({ text: q, channelType: 'help' });
+      assert.equal(r.shouldRespond, true, `Không được bỏ sót: ${q}`);
+    }
+
+    const shortForum = classifyIntentRuleBased({ text: 'V2', channelType: 'forum' });
+    assert.equal(shortForum.shouldRespond, true);
+
+    // Chế độ chỉ lắng nghe + bắn Slack (replyEnabled = false): tuyệt đối không gửi tin ra Discord
+    const dbPath = makeTempDb();
+    let discordCalled = 0;
+    let slackCalled = 0;
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: { botToken: 'tok', guildId: 'g1', forumChannelId: 'forum-1', helpChannelId: 'help-ch', staffRoleIds: new Set(), staffUserIds: new Set(), replyEnabled: false },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      kb: { enabled: false },
+      acknowledgement: {},
+      filters: {},
+      routing: [],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: []
+    }, {
+      botUserId: 'bot-1',
+      sendSafeDiscordMessage: async () => { discordCalled += 1; return { id: 'x' }; },
+      sendSlackMessage: async () => { slackCalled += 1; return { ok: true }; }
+    });
+
+    const res = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'm-silent-1',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'help-ch',
+      content: 'Cho mình hỏi rate limit OpenAPI bao nhiêu?',
+      author: { id: 'cust-5', username: 'khach5', bot: false }
+    });
+    assert.equal(res.ackSent, false);
+    assert.equal(res.slackSent, true);
+    assert.equal(discordCalled, 0);
+    assert.equal(slackCalled, 1);
   });
 });

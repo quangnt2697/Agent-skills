@@ -302,7 +302,7 @@ export async function ingestAllKbSources(cfg) {
     const confluencePageId = (isConfluencePage || isConfluenceAtt) && pageIdMatch ? pageIdMatch[1] : '';
 
     let title = isConfluenceAtt && pageIdMatch ? pageIdMatch[2] : baseName;
-    if (isConfluencePage && path.extname(absPath).toLowerCase() === '.md') {
+    if (path.extname(absPath).toLowerCase() === '.md') {
       const firstLine = fs.readFileSync(absPath, 'utf8').split('\n')[0] || '';
       if (firstLine.startsWith('# ')) title = firstLine.slice(2).trim();
     }

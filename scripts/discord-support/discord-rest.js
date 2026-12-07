@@ -45,6 +45,10 @@ export async function getCurrentBotUser(botToken) {
   return await discordRequest(botToken, 'GET', '/users/@me');
 }
 
+export async function getChannelInfo(botToken, channelId) {
+  return await discordRequest(botToken, 'GET', `/channels/${channelId}`);
+}
+
 export async function getChannelMessage(botToken, channelId, messageId) {
   return await discordRequest(botToken, 'GET', `/channels/${channelId}/messages/${messageId}`);
 }

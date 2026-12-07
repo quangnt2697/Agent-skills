@@ -48,7 +48,7 @@ async function fetchChannelMessagesPaginated(fetchMessages, botToken, channelId,
   return all;
 }
 
-async function fetchArchivedThreadsPaginated(fetchArchivedThreads, botToken, channelId, maxThreads = 200) {
+async function fetchArchivedThreadsPaginated(fetchArchivedThreads, botToken, channelId, maxThreads = 500) {
   const all = [];
   let beforeIso = '';
   while (all.length < maxThreads) {
@@ -69,9 +69,32 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
   const fetchArchivedThreads = deps.getForumArchivedThreads || getForumArchivedThreads;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
   const checkIsStaff = createStaffChecker(cfg, fetchGuildMember);
+  const maxForumThreads = Number(deps.maxThreads || process.env.DISCORD_SCAN_MAX_THREADS || 500);
+  const maxHelpMessages = Number(deps.maxHelpMessages || process.env.DISCORD_SCAN_MAX_HELP_MESSAGES || 3000);
 
   let savedQa = 0;
   let scannedThreads = 0;
+  let scannedHelpMessages = 0;
+  let skippedOutOfScope = 0;
+  const adminStats = new Map();
+
+  function recordAdminTopic(author, scopeTag) {
+    if (!author?.id) return;
+    const uid = String(author.id);
+    if (!adminStats.has(uid)) {
+      adminStats.set(uid, {
+        id: uid,
+        username: author.username || '',
+        globalName: author.global_name || '',
+        totalQa: 0,
+        categories: {}
+      });
+    }
+    const entry = adminStats.get(uid);
+    entry.totalQa += 1;
+    const tag = scopeTag || 'unclassified';
+    entry.categories[tag] = (entry.categories[tag] || 0) + 1;
+  }
 
   // 1. Quét Forum Threads (active + archived public có phân trang)
   if (cfg.discord.forumChannelId) {
@@ -82,7 +105,7 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         if (String(t.parent_id) === cfg.discord.forumChannelId) threadMap.set(String(t.id), t);
       }
     }
-    const archivedList = await fetchArchivedThreadsPaginated(fetchArchivedThreads, cfg.discord.botToken, cfg.discord.forumChannelId);
+    const archivedList = await fetchArchivedThreadsPaginated(fetchArchivedThreads, cfg.discord.botToken, cfg.discord.forumChannelId, maxForumThreads);
     for (const t of archivedList) threadMap.set(String(t.id), t);
 
     for (const [threadId, thread] of threadMap.entries()) {
@@ -103,7 +126,19 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
       const qText = sanitizeKbText([thread.name, firstMsg?.content].filter(Boolean).join('\n'));
       const aText = sanitizeKbText(staffReplies.map((m) => m.content).filter(Boolean).join('\n\n'));
       const scope = classifyKbScope(thread.name || qText, `${qText}\n${aText}`, { sourceType: 'discord-qa' });
-      if (!qText || !aText || !scope.allowed) continue;
+      if (!qText || !aText) continue;
+      if (!scope.allowed) {
+        skippedOutOfScope += 1;
+        continue;
+      }
+
+      const uniqueResponders = new Map();
+      for (const sr of staffReplies) {
+        if (sr.author?.id) uniqueResponders.set(String(sr.author.id), sr.author);
+      }
+      for (const respAuthor of uniqueResponders.values()) {
+        recordAdminTopic(respAuthor, scope.scopeTag);
+      }
 
       upsertKbQa(cfg.dbPath, {
         sourceId: `forum-${threadId}`,
@@ -119,20 +154,29 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
     }
   }
 
-  // 2. Quét #help (phân trang tối đa 300 tin nhắn gần nhất có reply của Staff)
+  // 2. Quét #help (phân trang tin nhắn gần nhất có reply của Staff)
   if (cfg.discord.helpChannelId) {
-    const msgs = await fetchChannelMessagesPaginated(fetchMessages, cfg.discord.botToken, cfg.discord.helpChannelId, 300);
+    const msgs = await fetchChannelMessagesPaginated(fetchMessages, cfg.discord.botToken, cfg.discord.helpChannelId, maxHelpMessages);
+    scannedHelpMessages = msgs.length;
     const byId = new Map(msgs.map((m) => [String(m.id), m]));
     for (const m of msgs) {
-      if (m.author?.bot || !(await checkIsStaff(m.author, m.member))) continue;
+      if (m.author?.bot) continue;
       const refId = m.message_reference?.message_id ? String(m.message_reference.message_id) : '';
       const parent = refId ? byId.get(refId) : null;
-      if (!parent || parent.author?.bot || await checkIsStaff(parent.author, parent.member)) continue;
+      if (!parent || parent.author?.bot) continue;
+      if (!(await checkIsStaff(m.author, m.member))) continue;
+      if (await checkIsStaff(parent.author, parent.member)) continue;
 
       const qText = sanitizeKbText(parent.content || '');
       const aText = sanitizeKbText(m.content || '');
       const scope = classifyKbScope(qText.slice(0, 100), `${qText}\n${aText}`, { sourceType: 'discord-qa' });
-      if (!qText || !aText || !scope.allowed) continue;
+      if (!qText || !aText) continue;
+      if (!scope.allowed) {
+        skippedOutOfScope += 1;
+        continue;
+      }
+
+      recordAdminTopic(m.author, scope.scopeTag);
 
       upsertKbQa(cfg.dbPath, {
         sourceId: `help-${parent.id}-${m.id}`,
@@ -148,7 +192,14 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
     }
   }
 
-  return { scannedThreads, savedQa, kbStats: getKbStats(cfg.dbPath) };
+  return {
+    scannedThreads,
+    scannedHelpMessages,
+    savedQa,
+    skippedOutOfScope,
+    adminBreakdown: [...adminStats.values()].sort((a, b) => b.totalQa - a.totalQa),
+    kbStats: getKbStats(cfg.dbPath)
+  };
 }
 
 async function main() {

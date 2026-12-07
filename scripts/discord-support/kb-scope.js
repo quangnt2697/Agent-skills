@@ -23,7 +23,8 @@ export const ALLOWED_SCOPE_RULES = [
     keywords: [
       'openapi', 'open api', 'lightspeed', 'trading api', 'market data api',
       'api interface', 'connect api', 'sandbox', 'error code', 'webhook',
-      'signature', 'hmac', 'msgpack', 'đặt lệnh', 'rest api', 'sdk', 'endpoint',
+      'signature', 'hmac', 'msgpack', 'đặt lệnh', 'lệnh điều kiện', 'conditional',
+      'loan', 'loanpackage', 'ký quỹ', 'rest api', 'sdk', 'endpoint',
       'cross orders', 'auto repayment', 'coinvest'
     ]
   },

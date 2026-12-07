@@ -41,6 +41,44 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
     ...splitCsv(env.DISCORD_STAFF_USER_IDS)
   ].map(String));
 
+  const slackDirectory = fileCfg.slackDirectory && typeof fileCfg.slackDirectory === 'object'
+    ? fileCfg.slackDirectory
+    : {};
+  const expandEnvRef = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const match = s.match(/^\$\{([A-Z0-9_]+)\}$/);
+    return match ? String(env[match[1]] || '').trim() : s;
+  };
+  const resolveSlackRef = (raw) => {
+    const key = String(raw || '').trim();
+    if (!key) return '';
+    if (Object.prototype.hasOwnProperty.call(slackDirectory, key)) {
+      return expandEnvRef(slackDirectory[key]);
+    }
+    return expandEnvRef(key);
+  };
+  const resolvedRouting = (Array.isArray(fileCfg.routing) ? fileCfg.routing : []).map((rule) => {
+    const explicitIds = [
+      ...(Array.isArray(rule.slackUserIds) ? rule.slackUserIds : []),
+      ...(rule.slackUserId ? [rule.slackUserId] : [])
+    ].map(expandEnvRef).filter(Boolean);
+    const fromAssignees = (Array.isArray(rule.assignees) ? rule.assignees : [])
+      .map(resolveSlackRef)
+      .filter(Boolean);
+    const mergedIds = [...new Set(explicitIds.length > 0 ? explicitIds : fromAssignees)];
+    return {
+      ...rule,
+      slackUserIds: mergedIds
+    };
+  });
+  const explicitFallback = Array.isArray(fileCfg.fallbackRoundRobinSlackUserIds)
+    ? fileCfg.fallbackRoundRobinSlackUserIds.map(expandEnvRef).filter(Boolean)
+    : [];
+  const fallbackFromAssignees = (Array.isArray(fileCfg.fallbackAssignees) ? fileCfg.fallbackAssignees : [])
+    .map(resolveSlackRef)
+    .filter(Boolean);
+
   return {
     rootDir,
     configSource: path.relative(rootDir, cfgPath),
@@ -51,7 +89,8 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       forumChannelId,
       helpChannelId,
       staffRoleIds,
-      staffUserIds
+      staffUserIds,
+      replyEnabled: !/^(false|0|no|off)$/i.test(String(env.DISCORD_REPLY_ENABLED ?? fileCfg.discord?.replyEnabled ?? 'true').trim())
     },
     slack: {
       webhookUrl: String(env.SLACK_SUPPORT_WEBHOOK_URL || env.SLACK_WEBHOOK_URL || '').trim(),
@@ -79,11 +118,9 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       greetingOnlyRegex: fileCfg.filters?.greetingOnlyRegex ||
         '^(hi|hello|chào|xin chào|thanks|thank you|cảm ơn|cam on|ok|oke|okay|noted|tks|ty)[!.,\\s]*$'
     },
-    routing: Array.isArray(fileCfg.routing) ? fileCfg.routing : [],
-    defaultSlackUserId: String(fileCfg.defaultSlackUserId || '').trim(),
-    fallbackRoundRobinSlackUserIds: Array.isArray(fileCfg.fallbackRoundRobinSlackUserIds)
-      ? fileCfg.fallbackRoundRobinSlackUserIds.map(String).filter(Boolean)
-      : []
+    routing: resolvedRouting,
+    defaultSlackUserId: resolveSlackRef(fileCfg.defaultSlackUserId),
+    fallbackRoundRobinSlackUserIds: explicitFallback.length > 0 ? explicitFallback : fallbackFromAssignees
   };
 }
 
