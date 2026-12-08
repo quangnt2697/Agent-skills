@@ -467,7 +467,7 @@ describe('slack delivery — không để miss tin khi gửi lỗi tạm thời'
 });
 
 import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from '../discord-support/kb-scope.js';
-import { getKbStats, searchKb, upsertKbDocument, upsertKbQa } from '../discord-support/kb-store.js';
+import { buildFtsOrQuery, getKbStats, searchKb, upsertKbDocument, upsertKbQa } from '../discord-support/kb-store.js';
 import { chunkText } from '../discord-support/kb-ingest-docs.js';
 import { confluenceStorageToMarkdown } from '../discord-support/kb-scan-confluence.js';
 import { scanDiscordHistoryToKb } from '../discord-support/kb-scan-discord.js';
@@ -946,5 +946,16 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     assert.equal(res.slackSent, true);
     assert.equal(discordCalled, 0);
     assert.equal(slackCalled, 1);
+
+    // Regression: câu cảm ơn chứa "hỗ trợ" ("Cảm ơn Team đã hỗ trợ!") không được nhận nhầm là câu hỏi và không sinh FTS query rác
+    for (const thankMsg of [
+      'Cảm ơn Team đã hỗ trợ!',
+      'Cảm ơn ad đã support ạ',
+      'Thanks team nhiều đã hỗ trợ mình'
+    ]) {
+      const r = classifyIntentRuleBased({ text: thankMsg, channelType: 'help' });
+      assert.equal(r.shouldRespond, false, `Không được bắn Slack cho lời cảm ơn: ${thankMsg}`);
+    }
+    assert.equal(buildFtsOrQuery('Cảm ơn Team đã hỗ trợ!'), '');
   });
 });

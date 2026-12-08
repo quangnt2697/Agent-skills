@@ -222,7 +222,9 @@ const STOPWORDS = new Set([
   'cho', 'minh', 'hoi', 'voi', 'cac', 'nhung', 'cua', 'la', 'gi', 'nhu', 'the', 'nao',
   'duoc', 'khong', 'co', 'tai', 'sao', 'lam', 'cach', 've', 'trong', 'khi', 'nay',
   'mình', 'hỏi', 'với', 'các', 'những', 'của', 'là', 'gì', 'như', 'thế', 'nào',
-  'được', 'không', 'có', 'tại', 'làm', 'cách', 'về', 'này', 'the', 'and', 'for', 'how', 'what'
+  'được', 'không', 'có', 'tại', 'làm', 'cách', 'về', 'này', 'the', 'and', 'for', 'how', 'what',
+  'cảm', 'ơn', 'cám', 'cam', 'on', 'thanks', 'thank', 'team', 'đã', 'hỗ', 'trợ', 'hổ',
+  'anh', 'em', 'bạn', 'ad', 'admin', 'ạ', 'nhé', 'nha', 'rồi', 'giúp', 'nhờ', 'xin', 'chào'
 ]);
 
 export function buildFtsOrQuery(rawQuery) {

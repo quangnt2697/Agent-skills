@@ -49,7 +49,7 @@ const EXPLICIT_QUESTION_RE = new RegExp(
 );
 
 // Câu yêu cầu hỗ trợ / xin kiểm tra / liên hệ từ khách hàng không viết dạng nghi vấn
-const SUPPORT_REQUEST_RE = /(?<![\p{L}\p{N}_])(?:(?:hỗ|hổ)\s*trợ\s*(?:mình|em|e|anh|a|với|giúp|được|dc|đc|k|ko|không)?|(?:giúp|check|kiểm\s*tra|xem|tư\s*vấn)\s*(?:mình|em|e|giúp|với|nhé|ạ)|(?:nhờ|xin|cần)\s*(?:ad|admin|team|bên\s*(?:bạn|em|mình|dnse)|hỗ\s*trợ|mở\s*quyền|whitelist|bỏ\s*chặn|đăng\s*ký)|cho\s*(?:mình|em|e|anh|tôi)\s*(?:xin|đăng\s*ký|hỏi)|có\s*ai\s*(?:hỗ|hổ)\s*trợ)(?![\p{L}\p{N}_])/iu;
+const SUPPORT_REQUEST_RE = /(?<![\p{L}\p{N}_])(?:(?<!đã\s)(?:hỗ|hổ)\s*trợ\s+(?:mình|em|e|anh|a|với|giúp|được|dc|đc|k|ko|không)|(?:giúp|check|kiểm\s*tra|xem|tư\s*vấn)\s+(?:mình|em|e|giúp|với|nhé|ạ)|(?:nhờ|xin|cần)\s+(?:ad|admin|team|bên\s*(?:bạn|em|mình|dnse)|hỗ\s*trợ|mở\s*quyền|whitelist|bỏ\s*chặn|đăng\s*ký)|cho\s+(?:mình|em|e|anh|tôi)\s+(?:xin|đăng\s*ký|hỏi)|có\s*ai\s+(?:hỗ|hổ)\s*trợ)(?![\p{L}\p{N}_])/iu;
 
 // Câu báo lỗi / sự cố / phản hồi bất thường từ KH (dù viết dạng câu trần thuật không có dấu ?)
 const ISSUE_REPORT_RE = /(?<![\p{L}\p{N}_])(?:bị\s*lỗi|gặp\s*lỗi|báo\s*lỗi|lỗi\s*(?:4\d\d|5\d\d|kết\s*nối|đặt\s*lệnh|token|api|ws|socket)|không\s*(?:kết\s*nối|đặt|lấy|gọi|nhận|đăng\s*nhập|thấy)\s*được|ko\s*(?:kết\s*nối|đặt|lấy|gọi|nhận|thấy)|(?:báo|trả(?:\s*về)?|hiển\s*thị)(?:\s+[\p{L}\p{N}_."'`-]+){0,3}\s+(?:là\s+)?(?:null|rỗng|empty|sai|thiếu|lỗi|timeout)|mất\s*kết\s*nối|ngắt\s*kết\s*nối|chưa\s*nhận\s*được|không\s*khớp|lệch\s*dữ\s*liệu|bị\s*(?:429|401|403|500|502|503|chặn|hạ|giới\s*hạn|disconnect|ngắt|timeout|reject|treo|chậm|miss|delay)|die\s*rồi|sập\s*rồi|không\s*chạy\s*được)(?![\p{L}\p{N}_])/iu;
