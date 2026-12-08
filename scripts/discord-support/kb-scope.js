@@ -11,10 +11,10 @@ export const ALLOWED_SCOPE_RULES = [
     label: 'Dữ liệu thị trường & Bảng giá',
     keywords: [
       'thông tin giá', 'bảng giá', 'bước giá', '10 bước giá', '3 bước giá',
-      'market data', 'marketdata', 'mdds', 'mds', 'intraday', 'ohlc', 'tick',
-      'quote', 'depth', 'stocks/price', 'stocks/quote', 'index/quote',
+      'market data', 'marketdata', 'mdds', 'mds', 'intraday', 'ohlc', 'ohlc_closed', 'tick',
+      'quote', 'depth', 'stocks/price', 'stocks/quote', 'index/quote', 'trường close',
       'dữ liệu thị trường', 'gói dữ liệu', 'giá tham chiếu', 'giá trần', 'giá sàn',
-      'biên độ giá', 'halt', 'random end', 'ato', 'atc', 'websocket', 'stream'
+      'sự kiện doanh nghiệp', 'biên độ giá', 'halt', 'random end', 'ato', 'atc', 'websocket', 'stream'
     ]
   },
   {
@@ -25,6 +25,7 @@ export const ALLOWED_SCOPE_RULES = [
       'api interface', 'connect api', 'sandbox', 'error code', 'webhook',
       'signature', 'hmac', 'msgpack', 'đặt lệnh', 'lệnh điều kiện', 'conditional',
       'loan', 'loanpackage', 'ký quỹ', 'rest api', 'sdk', 'endpoint',
+      'get_accounts', 'oa-400', 'python', 'github',
       'cross orders', 'auto repayment', 'coinvest'
     ]
   },
@@ -32,7 +33,8 @@ export const ALLOWED_SCOPE_RULES = [
     tag: 'account-auth',
     label: 'Tài khoản, Token & Phân quyền',
     keywords: [
-      'api key', 'api secret', 'token', 'jwt', 'auth', 'xác thực', 'phân quyền',
+      'api key', 'api secret', 'token', 'jwt', 'auth', 'authorization', 'x-aux-date', 'x-signature',
+      'oa-400', 'eligibility', 'registration', 'ekyc', 'smart otp', 'xác thực', 'phân quyền',
       'liên kết tài khoản', 'liên kết tkck', 'security linkage', 'account linkage',
       'đăng ký dịch vụ', 'hợp đồng', 'gói dữ liệu', 'scope management'
     ]
@@ -115,7 +117,8 @@ export function inferDocLayer(title, sourceType = '') {
  */
 export function classifyKbScope(title, sampleText = '', { folderPath = '', sourceType = '' } = {}) {
   const cleanTitle = decodeHtmlEntities(String(title || '').trim());
-  if (!cleanTitle || BLOCKED_TITLE_RE.test(cleanTitle)) {
+  const isCustomerQuery = sourceType === 'customer-query';
+  if (!cleanTitle || (!isCustomerQuery && BLOCKED_TITLE_RE.test(cleanTitle))) {
     return { allowed: false, scopeTag: '', scopeTags: [], docLayer: '' };
   }
 

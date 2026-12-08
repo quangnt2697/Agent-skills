@@ -289,37 +289,51 @@ export async function classifyCustomerIntent({
   ].join('\n');
   parts.push({ text: prompt });
 
-  const model = !geminiCfg.flashModel || geminiCfg.flashModel === 'gemini-2.5-flash'
-    ? 'gemini-flash-lite-latest'
-    : geminiCfg.flashModel;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const primaryModel = String(geminiCfg.flashModel || '').trim();
+  const isUnstablePrimary = !primaryModel || primaryModel === 'gemini-2.5-flash' || primaryModel === 'gemini-3.8-flash';
+  const candidateModels = [...new Set(
+    isUnstablePrimary
+      ? ['gemini-flash-lite-latest', 'gemini-3-flash-preview']
+      : [primaryModel, 'gemini-flash-lite-latest', 'gemini-3-flash-preview']
+  )];
   const bodyObj = {
     contents: [{ role: 'user', parts }],
     generationConfig: { temperature: 0, maxOutputTokens: 250, responseMimeType: 'application/json' }
   };
 
   try {
-    let data;
-    if (typeof fetchImpl === 'function') {
-      const res = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify(bodyObj)
-      });
-      if (!res.ok) throw new Error(`Gemini Intent HTTP ${res.status}`);
-      data = await res.json();
-    } else {
-      const payload = JSON.stringify(bodyObj);
-      const buf = await httpsRequestBuffer(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-        body: payload,
-        rootDir,
-        timeoutMs
-      });
-      data = JSON.parse(buf.toString('utf8'));
+    let data = null;
+    let lastErr = null;
+    for (const model of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      try {
+        if (typeof fetchImpl === 'function') {
+          const res = await fetchImpl(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(timeoutMs),
+            body: JSON.stringify(bodyObj)
+          });
+          if (!res.ok) throw new Error(`Gemini Intent HTTP ${res.status}`);
+          data = await res.json();
+        } else {
+          const payload = JSON.stringify(bodyObj);
+          const buf = await httpsRequestBuffer(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+            body: payload,
+            rootDir,
+            timeoutMs
+          });
+          data = JSON.parse(buf.toString('utf8'));
+        }
+        if (data) break;
+      } catch (err) {
+        lastErr = err;
+        if (/HTTP 40[13]/.test(err.message)) throw err;
+      }
     }
+    if (!data && lastErr) throw lastErr;
 
     const rawOut = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
     const jsonMatch = rawOut.match(/\{[\s\S]*\}/);

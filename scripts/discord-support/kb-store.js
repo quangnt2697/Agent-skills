@@ -224,20 +224,57 @@ const STOPWORDS = new Set([
   'mình', 'hỏi', 'với', 'các', 'những', 'của', 'là', 'gì', 'như', 'thế', 'nào',
   'được', 'không', 'có', 'tại', 'làm', 'cách', 'về', 'này', 'the', 'and', 'for', 'how', 'what',
   'cảm', 'ơn', 'cám', 'cam', 'on', 'thanks', 'thank', 'team', 'đã', 'hỗ', 'trợ', 'hổ',
-  'anh', 'em', 'bạn', 'ad', 'admin', 'ạ', 'nhé', 'nha', 'rồi', 'giúp', 'nhờ', 'xin', 'chào'
+  'anh', 'em', 'bạn', 'ad', 'admin', 'ạ', 'nhé', 'nha', 'rồi', 'giúp', 'nhờ', 'xin', 'chào',
+  'chị', 'tôi', 'bên', 'đang', 'mới', 'tìm', 'hiểu', 'lấy', 'và', 'hoặc', 'nhưng', 'tuy',
+  'nhiên', 'vẫn', 'chưa', 'đều', 'cụ', 'thể', 'biết', 'nhóm', 'nào', 'từng', 'gặp', 'cần',
+  'chia', 'sẻ', 'đoạn', 'viết', 'nếu', 'theo', 'tài', 'liệu', 'chính', 'thức', 'tham', 'khảo',
+  'sáng', 'hôm', 'qua', 'ngày', 'lúc', 'vừa', 'nhắn', 'riêng', 'thêm', 'xem', 'nữa', 'dùng',
+  'báo', 'trả', 'hệ', 'thống', 'hiện', 'kiểm', 'tra', 'lại', 'thử', 'sử', 'dụng', 'chạy',
+  'khắc', 'phục', 'thành', 'công', 'một', 'hai', 'vì', 'nên', 'để', 'thì', 'mà', 'cũng',
+  'with', 'from', 'that', 'this', 'have', 'been', 'when', 'into', 'your', 'about'
 ]);
 
+const HIGH_SIGNAL_TECH_RE = /^(?:oa-?\d{3}|[45]\d{2}|x-[a-z0-9-]+|[a-z0-9]+_[a-z0-9_]+|authorization|malformed|signature|hmac|sha256|eligibility|config-service|registration|sandbox|ohlc|websocket|ratelimit|timeout|endpoint|headers?|token|secret|apikey|python|sdk|ekyc|vneid|otp|investorid|finaltradedate|loan|margin|conditional|close_all|depth|quote|mdds|krx)$/i;
+
+function scoreSearchToken(token) {
+  if (HIGH_SIGNAL_TECH_RE.test(token)) return 10;
+  if (/[-_]/.test(token) || (/[a-z]/i.test(token) && /\d/.test(token))) return 7;
+  if (/^[a-z0-9]{3,}$/i.test(token)) return 4;
+  return 1;
+}
+
 export function buildFtsOrQuery(rawQuery) {
-  const tokens = String(rawQuery || '')
+  const input = String(rawQuery || '');
+  // Trích xuất thêm mã lỗi, header, tên hàm/field có dấu gạch ngang/gạch dưới trước khi tách từ đơn
+  const compoundMatches = input.match(/\b(?:[A-Za-z]{1,6}-\d{3}|[Xx]-[A-Za-z0-9-]+|[a-zA-Z]+_[a-zA-Z0-9_]+|[a-zA-Z0-9]+-[a-zA-Z0-9-]+)\b/g) || [];
+  const baseTokens = input
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}_]+/gu, ' ')
+    .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
     .split(/\s+/)
+    .flatMap((part) => (part.includes('-') || part.includes('_') ? [part, ...part.split(/[-_]+/)] : [part]))
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 
-  const unique = [...new Set(tokens)].slice(0, 18);
-  if (unique.length === 0) return '';
-  return unique.map((t) => `"${t}"`).join(' OR ');
+  const seen = new Map();
+  const ordered = [
+    ...compoundMatches.map((c) => c.toLowerCase()),
+    ...baseTokens
+  ];
+  for (let i = 0; i < ordered.length; i += 1) {
+    const tok = ordered[i];
+    if (!tok || tok.length < 2 || STOPWORDS.has(tok)) continue;
+    if (!seen.has(tok)) {
+      seen.set(tok, { tok, score: scoreSearchToken(tok), idx: i });
+    }
+  }
+
+  const ranked = [...seen.values()]
+    .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+    .slice(0, 28)
+    .map((x) => x.tok);
+
+  if (ranked.length === 0) return '';
+  return ranked.map((t) => `"${t}"`).join(' OR ');
 }
 
 function layerWeightOffset(docLayer, sourceType = '') {
