@@ -314,7 +314,7 @@ function queryLayerResults(db, ftsQuery, { limit, filterTag = '' }) {
       uniqueKey: `qa-${r.id}`,
       docId: `qa-${r.id}`,
       kind: 'qa',
-      title: `Discord Q&A: ${r.question.slice(0, 80)}`,
+      title: `Discord Q&A: ${String(r.question || '').replace(/\s+/g, ' ').trim().slice(0, 80)}`,
       content: `Câu hỏi: ${r.question}\nTrả lời: ${r.answer}`,
       scopeTag: r.scope_tag,
       scopeTags: String(r.scope_tag || '').split(/\s+/).filter(Boolean),

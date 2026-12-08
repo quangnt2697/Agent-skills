@@ -163,7 +163,7 @@ export async function suggestAnswerForQuestion({
     '1. BẮT BUỘC viết toàn bộ câu trả lời bằng tiếng Việt tự nhiên (giữ nguyên tên field, mã lỗi, endpoint tiếng Anh). CHỈ sử dụng thông tin có thật trong phần TÀI LIỆU THAM KHẢO; tuyệt đối KHÔNG tự suy diễn.',
     '2. Nếu TÀI LIỆU THAM KHẢO trả lời được nguyên nhân lỗi hoặc hướng xử lý cho phần chính (dù thiếu 1 vế phụ như code mẫu theo ngôn ngữ cụ thể), HÃY trả lời rõ phần đã biết trong tài liệu và ghi chú ngắn phần còn lại sẽ được team hỗ trợ thêm. Chỉ trả về ĐÚNG 1 từ NO_MATCH khi tài liệu hoàn toàn không liên quan tới bất kỳ ý kỹ thuật nào của câu hỏi.',
     '3. Tuyệt đối KHÔNG tiết lộ URL nội bộ, UAT, token, password, email cá nhân hay thông tin vận hành nội bộ.',
-    '4. Độ dài tối đa ~10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu.',
+    '4. Độ dài tối đa ~10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu (không đặt backtick ` sát dấu ngoặc `(` hoặc `)`).',
     '',
     `CÂU HỎI KHÁCH HÀNG:\n${cleanQuestion}`,
     '',
