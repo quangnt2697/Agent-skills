@@ -115,12 +115,72 @@ function truncateText(text, maxLen = 600) {
   return `${clean.slice(0, maxLen).trimEnd()}…`;
 }
 
+const VIETNAMESE_DIACRITIC_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+
+function isValidInlineCodeSpan(inner) {
+  if (!inner || /^\s|\s$/.test(inner)) return false;
+  if (inner.split(/\s+/).length >= 4 && VIETNAMESE_DIACRITIC_RE.test(inner)) return false;
+  return true;
+}
+
+function sanitizeInlineBackticksLine(line) {
+  const ticks = [];
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === '`') ticks.push(i);
+  }
+  if (ticks.length === 0) return line;
+
+  const validPairs = [];
+  let cursor = 0;
+  while (cursor + 1 < ticks.length) {
+    const start = ticks[cursor];
+    const end = ticks[cursor + 1];
+    const inner = line.slice(start + 1, end);
+    if (isValidInlineCodeSpan(inner)) {
+      validPairs.push([start, end]);
+      cursor += 2;
+    } else {
+      cursor += 1;
+    }
+  }
+
+  const keepIndices = new Set();
+  for (const [s, e] of validPairs) {
+    keepIndices.add(s);
+    keepIndices.add(e);
+  }
+
+  let cleaned = '';
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === '`' && !keepIndices.has(i)) continue;
+    cleaned += line[i];
+  }
+  return cleaned
+    .replace(/([(\[{])`([^`\n]+)`/g, '$1 `$2`')
+    .replace(/`([^`\n]+)`([)\]}])/g, '`$1` $2');
+}
+
 function formatSlackSuggestionMrkdwn(raw) {
   let out = escapeSlackMrkdwn(truncateText(raw, 2200));
+  // Chuyển heading Markdown (#, ##, ###) -> *Heading*
+  out = out.replace(/^#{1,4}\s+([^\n]+)$/gm, '*$1*');
   // Chuyển Markdown **bold** -> Slack *bold*
   out = out.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
   // Bỏ language hint (```json -> ```) và đảm bảo ``` nằm trên dòng riêng để Slack render code block chuẩn
   out = out.replace(/```[a-z0-9_-]*\n?/gi, '\n```\n');
+  const fenceCount = (out.match(/```/g) || []).length;
+  if (fenceCount % 2 === 1) {
+    out = `${out}\n\`\`\``;
+  }
+  // Tách code block ```...``` ra để xử lý inline backtick an toàn trên Slack
+  const fencePlaceholders = [];
+  out = out.replace(/```[\s\S]*?```/g, (block) => {
+    const idx = fencePlaceholders.length;
+    fencePlaceholders.push(block);
+    return `\u0000FENCE_${idx}\u0000`;
+  });
+  out = out.split('\n').map(sanitizeInlineBackticksLine).join('\n');
+  out = out.replace(/\u0000FENCE_(\d+)\u0000/g, (_, idx) => fencePlaceholders[Number(idx)] || '');
   // Chuyển bullet đầu dòng "* " hoặc "- " sang "• " cho thoáng mắt
   out = out.replace(/^[*-]\s+/gm, '• ');
   return out.replace(/\n{3,}/g, '\n\n').trim();
@@ -128,8 +188,9 @@ function formatSlackSuggestionMrkdwn(raw) {
 
 function formatKbSourceLink(src) {
   if (!src) return '';
-  if (typeof src === 'string') return `\`${escapeSlackMrkdwn(src)}\``;
-  const title = escapeSlackMrkdwn(src.title || 'Tài liệu');
+  if (typeof src === 'string') return `\`${escapeSlackMrkdwn(String(src).replace(/\s+/g, ' ').trim())}\``;
+  const cleanTitle = truncateText(String(src.title || 'Tài liệu').replace(/\s+/g, ' ').trim(), 80);
+  const title = escapeSlackMrkdwn(cleanTitle);
   const prefix = src.sourceType === 'confluence-attachment' ? '📎 ' : '';
   if (src.url && /^https?:\/\//i.test(src.url)) {
     return `<${src.url}|${prefix}${title} ↗>`;

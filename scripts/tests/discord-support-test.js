@@ -982,5 +982,29 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     ]);
     assert.deepEqual(urlRoute.categories, ['account-auth']);
     assert.deepEqual(urlRoute.slackUserIds, ['U_AUTH']);
+
+    // Regression: tiêu đề Discord Q&A có \n trong kbSources không làm vỡ link Slack & không vỡ định dạng inline backtick
+    const formattedCard = buildSlackSupportPayload({
+      channelType: 'help',
+      questionBody: 'Lỗi 400 get_accounts',
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserId: 'U111',
+      suggestedAnswer: 'Tham khảo (`github.com/dnse-tech/openapi-sdk`) và SDK: from dnse import DNSEClient` kèm header `version`.',
+      kbSources: [
+        {
+          title: 'Discord Q&A: Cần hỗ trợ về API\nĐã add key vào python nhưng hệ thống báo do DNSE từ chối',
+          url: 'https://discord.com/channels/1493869736780632176/1569246000328085534',
+          sourceType: 'discord-qa'
+        }
+      ]
+    });
+    const cardJson = JSON.stringify(formattedCard);
+    assert.equal(cardJson.includes('từ chối\\n'), false);
+    const contextText = formattedCard.blocks[5].elements[0].text;
+    assert.ok(contextText.includes('<https://discord.com/channels/1493869736780632176/1569246000328085534|Discord Q&amp;A: Cần hỗ trợ về API Đã add key vào python'));
+    assert.equal(contextText.includes('\n'), false);
+    const sugText = formattedCard.blocks[4].text.text;
+    assert.ok(sugText.includes('( `github.com/dnse-tech/openapi-sdk` )'));
+    assert.equal(sugText.includes('DNSEClient`'), false);
   });
 });
