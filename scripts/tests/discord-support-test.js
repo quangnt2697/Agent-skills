@@ -957,5 +957,30 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
       assert.equal(r.shouldRespond, false, `Không được bắn Slack cho lời cảm ơn: ${thankMsg}`);
     }
     assert.equal(buildFtsOrQuery('Cảm ơn Team đã hỗ trợ!'), '');
+
+    // Regression: tin nhắn dài nhiều mô tả phải ưu tiên trích xuất mã lỗi/header/hàm kỹ thuật ở phần sau & không chặn "API Secret"
+    const longQuestion = [
+      'Chào các anh chị trong nhóm DNSE Developers! Mình mới tìm hiểu và đang tích hợp hệ thống.',
+      'Mình đã xem tài liệu và video hướng dẫn nhưng khi chạy hàm get_accounts() thì báo lỗi.',
+      'Cụ thể mã lỗi là OA-400: Authorization field missing, malformed or invalid.',
+      'Mình đã kiểm tra API Key, API Secret và cả header X-Aux-Date nhưng chưa kết nối được.'
+    ].join('\n');
+    const ftsQuery = buildFtsOrQuery(longQuestion);
+    assert.ok(ftsQuery.includes('"oa-400"'));
+    assert.ok(ftsQuery.includes('"x-aux-date"'));
+    assert.ok(ftsQuery.includes('"get_accounts"'));
+    assert.ok(ftsQuery.includes('"authorization"'));
+
+    const qScope = classifyKbScope(longQuestion, longQuestion, { sourceType: 'customer-query' });
+    assert.equal(qScope.allowed, true);
+    assert.ok(qScope.scopeTags.includes('account-auth'));
+
+    // Regression: URL chứa "https://" không được match nhầm keyword "tps" của performance-sla
+    const urlRoute = matchRoutingRules('Request POST https://sb-openapi.dnse.com.vn/api/registration bị 401', [
+      { category: 'performance-sla', label: 'Perf', keywords: ['tps', 'rps'], slackUserIds: ['U_PERF'] },
+      { category: 'account-auth', label: 'Auth', keywords: ['registration'], slackUserIds: ['U_AUTH'] }
+    ]);
+    assert.deepEqual(urlRoute.categories, ['account-auth']);
+    assert.deepEqual(urlRoute.slackUserIds, ['U_AUTH']);
   });
 });

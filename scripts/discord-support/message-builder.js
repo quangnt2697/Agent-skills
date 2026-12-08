@@ -28,6 +28,16 @@ export function isCustomerQuestion({
   return true;
 }
 
+function matchesRoutingKeyword(lowerText, rawKeyword) {
+  const kw = String(rawKeyword || '').trim().toLowerCase();
+  if (!kw) return false;
+  if (kw.length <= 4 && /^[\p{L}\p{N}_-]+$/u.test(kw)) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(lowerText);
+  }
+  return lowerText.includes(kw);
+}
+
 /**
  * Định tuyến đa tầng: khớp toàn bộ chủ đề theo từ khóa trong câu hỏi HOẶC từ `extraCategories` của KB.
  * Hỗ trợ mỗi chủ đề khai báo 1 (`slackUserId`) hoặc nhiều member (`slackUserIds: []`).
@@ -41,7 +51,7 @@ export function matchRoutingRules(fullText, routingRules = [], { extraCategories
 
   for (const rule of routingRules) {
     const kws = Array.isArray(rule.keywords) ? rule.keywords : [];
-    const matchedByKeyword = kws.some((kw) => kw && lower.includes(String(kw).toLowerCase()));
+    const matchedByKeyword = kws.some((kw) => matchesRoutingKeyword(lower, kw));
     const matchedByKb = rule.category && extraSet.has(String(rule.category));
     if (matchedByKeyword || matchedByKb) {
       if (rule.category) categories.push(String(rule.category));

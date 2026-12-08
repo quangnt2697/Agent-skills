@@ -59,12 +59,13 @@ function postJsonWithOptionalCa(urlStr, bodyObj, { rootDir, timeoutMs = 7000 } =
   });
 }
 
-const DEFAULT_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.8-flash'];
+const DEFAULT_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-flash-latest'];
 
 function resolveModelCandidates(primaryModel) {
   const clean = String(primaryModel || '').trim();
-  // gemini-2.5-flash đã bị Google ngừng phục vụ (404/503) -> ưu tiên gemini-flash-lite-latest trước
-  const ordered = !clean || clean === 'gemini-2.5-flash'
+  // gemini-2.5-flash đã ngừng phục vụ và gemini-3.8-flash thường trả 503 -> ưu tiên flash-lite-latest ổn định & nhanh nhất
+  const isUnstablePrimary = !clean || clean === 'gemini-2.5-flash' || clean === 'gemini-3.8-flash';
+  const ordered = isUnstablePrimary
     ? DEFAULT_FALLBACK_MODELS
     : [clean, ...DEFAULT_FALLBACK_MODELS];
   return [...new Set(ordered)];
@@ -123,16 +124,16 @@ export async function suggestAnswerForQuestion({
   const cleanQuestion = String(questionText || '').trim();
   if (!cleanQuestion) return { suggestedAnswer: '', kbSources: [], matchedScopeTags: [], hits: 0 };
 
-  const questionScope = classifyKbScope(cleanQuestion, cleanQuestion);
+  const questionScope = classifyKbScope(cleanQuestion, cleanQuestion, { sourceType: 'customer-query' });
   const hits = searchKb(dbPath, cleanQuestion, { limit, scopeTags: questionScope.scopeTags });
   if (!hits || hits.length === 0) {
     return { suggestedAnswer: '', kbSources: [], matchedScopeTags: questionScope.scopeTags, hits: 0 };
   }
 
-  const matchedScopeTags = [...new Set([
-    ...questionScope.scopeTags,
-    ...hits.flatMap((h) => h.scopeTags || (h.scopeTag ? [h.scopeTag] : []))
-  ])];
+  // Giữ scopeTags theo chính câu hỏi (tránh gom dư tất cả tag phụ từ các tài liệu tổng hợp)
+  const matchedScopeTags = questionScope.scopeTags.length > 0
+    ? questionScope.scopeTags
+    : [...new Set(hits.slice(0, 2).map((h) => h.scopeTags?.[0] || h.scopeTag).filter(Boolean))];
 
   const seenSources = new Set();
   const kbSources = [];
@@ -152,17 +153,17 @@ export async function suggestAnswerForQuestion({
   }
 
   const contextBlock = hits
-    .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | layer=${h.docLayer || 'official_spec'} | scope=${h.scopeTag}]\n${h.content.slice(0, 1200)}`)
+    .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | layer=${h.docLayer || 'official_spec'} | scope=${h.scopeTag}]\n${h.content.slice(0, 1500)}`)
     .join('\n\n---\n\n');
 
   const prompt = [
     'Bạn là trợ lý kỹ thuật hỗ trợ khách hàng của DNSE Developers (kênh Discord hỗ trợ OpenAPI, dữ liệu giá, Market Data, Performance).',
-    'NHIỆM VỤ: Soạn 1 câu trả lời nháp ngắn gọn, lịch sự bằng tiếng Việt để nhân viên kỹ thuật copy-paste phản hồi khách hàng.',
+    'NHIỆM VỤ: Với tin nhắn dài có nhiều mô tả và câu hỏi, hãy tách các ý hỏi/mã lỗi cốt lõi và soạn 1 câu trả lời nháp ngắn gọn, lịch sự bằng tiếng Việt để nhân viên kỹ thuật copy-paste phản hồi khách hàng (mở đầu tự nhiên như "Chào bạn,").',
     'QUY TẮC BẮT BUỘC:',
-    '1. CHỈ sử dụng thông tin có thật trong phần TÀI LIỆU THAM KHẢO dưới đây. Tuyệt đối KHÔNG tự suy diễn hoặc bịa endpoint, tham số, giá tiền, hay rate limit.',
-    '2. Nếu TÀI LIỆU THAM KHẢO không đủ dữ liệu để trả lời đúng trọng tâm câu hỏi, trả về ĐÚNG 1 từ: NO_MATCH',
+    '1. BẮT BUỘC viết toàn bộ câu trả lời bằng tiếng Việt tự nhiên (giữ nguyên tên field, mã lỗi, endpoint tiếng Anh). CHỈ sử dụng thông tin có thật trong phần TÀI LIỆU THAM KHẢO; tuyệt đối KHÔNG tự suy diễn.',
+    '2. Nếu TÀI LIỆU THAM KHẢO trả lời được nguyên nhân lỗi hoặc hướng xử lý cho phần chính (dù thiếu 1 vế phụ như code mẫu theo ngôn ngữ cụ thể), HÃY trả lời rõ phần đã biết trong tài liệu và ghi chú ngắn phần còn lại sẽ được team hỗ trợ thêm. Chỉ trả về ĐÚNG 1 từ NO_MATCH khi tài liệu hoàn toàn không liên quan tới bất kỳ ý kỹ thuật nào của câu hỏi.',
     '3. Tuyệt đối KHÔNG tiết lộ URL nội bộ, UAT, token, password, email cá nhân hay thông tin vận hành nội bộ.',
-    '4. Độ dài tối đa ~8-10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu.',
+    '4. Độ dài tối đa ~10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu.',
     '',
     `CÂU HỎI KHÁCH HÀNG:\n${cleanQuestion}`,
     '',
