@@ -471,7 +471,7 @@ import { buildFtsOrQuery, getKbStats, searchKb, upsertKbDocument, upsertKbQa } f
 import { chunkText } from '../discord-support/kb-ingest-docs.js';
 import { confluenceStorageToMarkdown } from '../discord-support/kb-scan-confluence.js';
 import { scanDiscordHistoryToKb } from '../discord-support/kb-scan-discord.js';
-import { suggestAnswerForQuestion } from '../discord-support/knowledge-engine.js';
+import { analyzeWhitelistRequest, buildWhitelistSuggestedReply, suggestAnswerForQuestion } from '../discord-support/knowledge-engine.js';
 import { matchRoutingRules } from '../discord-support/message-builder.js';
 
 describe('Phase 2 KB — Unified Taxonomy, HTML Entity Decode, Multi-Layer Search & Multi-Member Ping', () => {
@@ -1006,5 +1006,41 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     const sugText = formattedCard.blocks[4].text.text;
     assert.ok(sugText.includes('( `github.com/dnse-tech/openapi-sdk` )'));
     assert.equal(sugText.includes('DNSEClient`'), false);
+  });
+
+  it('xử lý yêu cầu whitelist IP: kiểm tra đủ custody code 064CXXXXXX và IP (bỏ qua IP host DNSE)', async () => {
+    for (const wlPrompt of [
+      'Mình muốn whitelist IP VPS nước ngoài',
+      'Mở chặn IP VPS giúp mình với'
+    ]) {
+      assert.equal(classifyIntentRuleBased({ text: wlPrompt, channelType: 'help' }).shouldRespond, true);
+    }
+
+    // 1. Thiếu cả 064C và IP (chỉ nêu IP host `https://openapi.dnse.com.vn` 103.151.242.24)
+    const missingBoth = analyzeWhitelistRequest('REST `https://openapi.dnse.com.vn` (IP 103.151.242.24) bị timeout từ Nhật. Mình có thể đăng ký IP tĩnh vào danh sách cho phép không?');
+    assert.equal(missingBoth.isWhitelistRequest, true);
+    assert.deepEqual(missingBoth.custodyCodes, []);
+    assert.deepEqual(missingBoth.ipAddresses, []);
+    assert.deepEqual(missingBoth.missingFields, ['custody_code', 'ip']);
+    const replyBoth = buildWhitelistSuggestedReply(missingBoth);
+    assert.ok(replyBoth.includes('064CXXXXXX'));
+    assert.ok(replyBoth.includes('IP'));
+
+    // 2. Có IP, thiếu 064C -> chỉ hỏi thêm 064CXXXXXX
+    const missingCustody = analyzeWhitelistRequest('Nhờ team whitelist IP 160.251.123.16 giúp mình');
+    assert.deepEqual(missingCustody.missingFields, ['custody_code']);
+    const replyCustody = buildWhitelistSuggestedReply(missingCustody);
+    assert.ok(replyCustody.includes('160.251.123.16'));
+    assert.ok(replyCustody.includes('064CXXXXXX'));
+
+    // 3. Có cả 064C9QYX26 và IP 160.251.123.16 -> xác nhận đã tiếp nhận đủ
+    const hasBoth = analyzeWhitelistRequest('Yêu cầu whitelist IP: Số lưu ký 064C9QYX26, IP outbound 160.251.123.16, host openapi.dnse.com.vn (103.151.242.24:443)');
+    assert.deepEqual(hasBoth.custodyCodes, ['064C9QYX26']);
+    assert.deepEqual(hasBoth.ipAddresses, ['160.251.123.16']);
+    assert.deepEqual(hasBoth.missingFields, []);
+    const replyComplete = buildWhitelistSuggestedReply(hasBoth);
+    assert.ok(replyComplete.includes('064C9QYX26'));
+    assert.ok(replyComplete.includes('160.251.123.16'));
+    assert.equal(replyComplete.includes('bổ sung'), false);
   });
 });

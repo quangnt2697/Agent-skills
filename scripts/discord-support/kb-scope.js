@@ -35,6 +35,7 @@ export const ALLOWED_SCOPE_RULES = [
     keywords: [
       'api key', 'api secret', 'token', 'jwt', 'auth', 'authorization', 'x-aux-date', 'x-signature',
       'oa-400', 'eligibility', 'registration', 'ekyc', 'smart otp', 'xác thực', 'phân quyền',
+      'whitelist', 'bỏ chặn', 'mở chặn', 'ip nước ngoài', 'ip quốc tế', 'custody', 'số lưu ký', '064c',
       'liên kết tài khoản', 'liên kết tkck', 'security linkage', 'account linkage',
       'đăng ký dịch vụ', 'hợp đồng', 'gói dữ liệu', 'scope management'
     ]

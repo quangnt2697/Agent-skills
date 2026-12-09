@@ -234,7 +234,7 @@ const STOPWORDS = new Set([
   'with', 'from', 'that', 'this', 'have', 'been', 'when', 'into', 'your', 'about'
 ]);
 
-const HIGH_SIGNAL_TECH_RE = /^(?:oa-?\d{3}|[45]\d{2}|x-[a-z0-9-]+|[a-z0-9]+_[a-z0-9_]+|authorization|malformed|signature|hmac|sha256|eligibility|config-service|registration|sandbox|ohlc|websocket|ratelimit|timeout|endpoint|headers?|token|secret|apikey|python|sdk|ekyc|vneid|otp|investorid|finaltradedate|loan|margin|conditional|close_all|depth|quote|mdds|krx)$/i;
+const HIGH_SIGNAL_TECH_RE = /^(?:oa-?\d{3}|[45]\d{2}|x-[a-z0-9-]+|[a-z0-9]+_[a-z0-9_]+|064c[a-z0-9]*|authorization|malformed|signature|hmac|sha256|eligibility|config-service|registration|sandbox|whitelist|custody|cloudflare|ohlc|websocket|ratelimit|timeout|endpoint|headers?|token|secret|apikey|python|sdk|ekyc|vneid|otp|investorid|finaltradedate|loan|margin|conditional|close_all|depth|quote|mdds|krx)$/i;
 
 function scoreSearchToken(token) {
   if (HIGH_SIGNAL_TECH_RE.test(token)) return 10;

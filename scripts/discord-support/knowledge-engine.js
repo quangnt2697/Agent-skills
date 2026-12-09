@@ -111,6 +111,53 @@ async function callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetc
   return '';
 }
 
+const WHITELIST_INTENT_RE = /(?:whitelist|white\s*list|bỏ\s*chặn|mở\s*chặn|chặn\s*ip|ip\s*(?:nước\s*ngoài|quốc\s*tế|tĩnh|vps|server|outbound)|giới\s*hạn\s*(?:truy\s*cập\s*)?(?:theo\s*)?ip|danh\s*sách\s*cho\s*phép)/iu;
+const DNSE_HOST_IP_RE = /(?:(?:openapi|ws-openapi|api|entradex|developers)\.dnse\.com\.vn[^\n]{0,40}?\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b|\b103\.151\.242\.\d{1,3}\b)/gi;
+const CUSTODY_CODE_RE = /\b064c[a-z0-9]{4,8}\b/gi;
+const IPV4_RE = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/\d{1,2})?\b/g;
+
+export function analyzeWhitelistRequest(questionText = '') {
+  const raw = String(questionText || '');
+  if (!WHITELIST_INTENT_RE.test(raw)) {
+    return { isWhitelistRequest: false, custodyCodes: [], ipAddresses: [], missingFields: [] };
+  }
+  const custodyCodes = [...new Set(
+    (raw.match(CUSTODY_CODE_RE) || [])
+      .map((c) => c.toUpperCase())
+      .filter((c) => !/^064CX+$/i.test(c))
+  )];
+  const cleanedForIp = raw.replace(DNSE_HOST_IP_RE, ' ');
+  const ipAddresses = [...new Set(cleanedForIp.match(IPV4_RE) || [])];
+  const missingFields = [];
+  if (custodyCodes.length === 0) missingFields.push('custody_code');
+  if (ipAddresses.length === 0) missingFields.push('ip');
+  return { isWhitelistRequest: true, custodyCodes, ipAddresses, missingFields };
+}
+
+export function buildWhitelistSuggestedReply(info) {
+  if (!info?.isWhitelistRequest) return '';
+  if (info.missingFields.length === 0) {
+    return [
+      `Chào bạn, team đã ghi nhận số lưu ký (custody code) \`${info.custodyCodes.join(', ')}\` và địa chỉ IP \`${info.ipAddresses.join(', ')}\` của bạn.`,
+      'Team kỹ thuật DNSE sẽ kiểm tra và thêm IP vào whitelist cho bạn trong thời gian sớm nhất nhé!'
+    ].join('\n\n');
+  }
+  const missingBullets = [];
+  if (info.missingFields.includes('custody_code')) {
+    missingBullets.push('- **Custody code (số lưu ký):** dạng `064CXXXXXX`');
+  }
+  if (info.missingFields.includes('ip')) {
+    missingBullets.push('- **Địa chỉ IP outbound cố định** của máy chủ/VPS cần whitelist');
+  }
+  const ackPrefix = info.ipAddresses.length > 0
+    ? `Chào bạn, hiện tại OpenAPI DNSE có giới hạn IP quốc tế/chưa cấp phép và hỗ trợ đăng ký whitelist IP tĩnh. Team đã ghi nhận IP \`${info.ipAddresses.join(', ')}\` của bạn; vui lòng bổ sung thêm:`
+    : info.custodyCodes.length > 0
+      ? `Chào bạn, hiện tại OpenAPI DNSE có giới hạn IP quốc tế/chưa cấp phép và hỗ trợ đăng ký whitelist IP tĩnh. Team đã ghi nhận custody code \`${info.custodyCodes.join(', ')}\` của bạn; vui lòng bổ sung thêm:`
+      : 'Chào bạn, hiện tại OpenAPI DNSE có giới hạn IP quốc tế/chưa cấp phép và hỗ trợ đăng ký whitelist IP tĩnh. Để được hỗ trợ mở whitelist, bạn vui lòng cung cấp đủ 2 thông tin sau:';
+
+  return `${ackPrefix}\n${missingBullets.join('\n')}\n\nSau khi nhận đủ thông tin, team sẽ kiểm tra và add whitelist cho bạn sớm nhất nhé!`;
+}
+
 export async function suggestAnswerForQuestion({
   questionText,
   dbPath,
@@ -124,16 +171,19 @@ export async function suggestAnswerForQuestion({
   const cleanQuestion = String(questionText || '').trim();
   if (!cleanQuestion) return { suggestedAnswer: '', kbSources: [], matchedScopeTags: [], hits: 0 };
 
+  const whitelistInfo = analyzeWhitelistRequest(cleanQuestion);
   const questionScope = classifyKbScope(cleanQuestion, cleanQuestion, { sourceType: 'customer-query' });
   const hits = searchKb(dbPath, cleanQuestion, { limit, scopeTags: questionScope.scopeTags });
-  if (!hits || hits.length === 0) {
-    return { suggestedAnswer: '', kbSources: [], matchedScopeTags: questionScope.scopeTags, hits: 0 };
-  }
 
   // Giữ scopeTags theo chính câu hỏi (tránh gom dư tất cả tag phụ từ các tài liệu tổng hợp)
   const matchedScopeTags = questionScope.scopeTags.length > 0
     ? questionScope.scopeTags
     : [...new Set(hits.slice(0, 2).map((h) => h.scopeTags?.[0] || h.scopeTag).filter(Boolean))];
+
+  if (!hits || hits.length === 0) {
+    const fallbackWl = whitelistInfo.isWhitelistRequest ? buildWhitelistSuggestedReply(whitelistInfo) : '';
+    return { suggestedAnswer: fallbackWl, kbSources: [], matchedScopeTags, hits: 0 };
+  }
 
   const seenSources = new Set();
   const kbSources = [];
@@ -149,12 +199,25 @@ export async function suggestAnswerForQuestion({
   }
   const validApiKey = apiKey && !/^your_.*_here$/i.test(apiKey);
   if (!validApiKey) {
-    return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
+    const fallbackWl = whitelistInfo.isWhitelistRequest ? buildWhitelistSuggestedReply(whitelistInfo) : '';
+    return { suggestedAnswer: fallbackWl, kbSources: fallbackWl ? kbSources : [], matchedScopeTags, hits: hits.length };
   }
 
   const contextBlock = hits
     .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | layer=${h.docLayer || 'official_spec'} | scope=${h.scopeTag}]\n${h.content.slice(0, 1500)}`)
     .join('\n\n---\n\n');
+
+  const whitelistPolicyBlock = whitelistInfo.isWhitelistRequest
+    ? [
+        '',
+        'QUY TẮC BẮT BUỘC CHO YÊU CẦU WHITELIST IP:',
+        '- Khách đã cung cấp custody code (064CXXXXXX): ' + (whitelistInfo.custodyCodes.length ? whitelistInfo.custodyCodes.join(', ') : 'CHƯA CÓ'),
+        '- Khách đã cung cấp địa chỉ IP máy chủ/VPS: ' + (whitelistInfo.ipAddresses.length ? whitelistInfo.ipAddresses.join(', ') : 'CHƯA CÓ'),
+        whitelistInfo.missingFields.length > 0
+          ? `- BẮT BUỘC yêu cầu khách bổ sung đúng phần còn thiếu (${whitelistInfo.missingFields.includes('custody_code') ? 'custody code dạng 064CXXXXXX' : ''}${whitelistInfo.missingFields.length === 2 ? ' và ' : ''}${whitelistInfo.missingFields.includes('ip') ? 'địa chỉ IP outbound cố định' : ''}), KHÔNG hỏi lại thông tin khách đã cung cấp.`
+          : '- Khách đã cung cấp ĐỦ custody code và IP: xác nhận đã tiếp nhận đủ 2 thông tin này để team kiểm tra và add whitelist, KHÔNG hỏi lại.'
+      ].join('\n')
+    : '';
 
   const prompt = [
     'Bạn là trợ lý kỹ thuật hỗ trợ khách hàng của DNSE Developers (kênh Discord hỗ trợ OpenAPI, dữ liệu giá, Market Data, Performance).',
@@ -164,6 +227,7 @@ export async function suggestAnswerForQuestion({
     '2. Nếu TÀI LIỆU THAM KHẢO trả lời được nguyên nhân lỗi hoặc hướng xử lý cho phần chính (dù thiếu 1 vế phụ như code mẫu theo ngôn ngữ cụ thể), HÃY trả lời rõ phần đã biết trong tài liệu và ghi chú ngắn phần còn lại sẽ được team hỗ trợ thêm. Chỉ trả về ĐÚNG 1 từ NO_MATCH khi tài liệu hoàn toàn không liên quan tới bất kỳ ý kỹ thuật nào của câu hỏi.',
     '3. Tuyệt đối KHÔNG tiết lộ URL nội bộ, UAT, token, password, email cá nhân hay thông tin vận hành nội bộ.',
     '4. Độ dài tối đa ~10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu (không đặt backtick ` sát dấu ngoặc `(` hoặc `)`).',
+    whitelistPolicyBlock,
     '',
     `CÂU HỎI KHÁCH HÀNG:\n${cleanQuestion}`,
     '',
@@ -173,23 +237,40 @@ export async function suggestAnswerForQuestion({
   try {
     const rawDraft = await callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl });
     if (!rawDraft || /^NO_MATCH\b/i.test(rawDraft.trim())) {
+      if (whitelistInfo.isWhitelistRequest) {
+        return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+      }
       return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
 
     const sanitized = sanitizeCustomerMessage(rawDraft, { fallbackOnTechnicalError: true });
     // Nếu dính stack trace hoặc lỗi kỹ thuật bị fallback toàn văn -> hủy đề xuất thay vì gửi câu chung chung
     if (sanitized.safeText.includes('Đội ngũ kỹ thuật DNSE sẽ kiểm tra')) {
+      if (whitelistInfo.isWhitelistRequest) {
+        return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+      }
       return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
 
+    // Bảo đảm với yêu cầu whitelist luôn tuân thủ chuẩn: thiếu field nào -> hỏi đúng field đó (`064CXXXXXX` / `IP`); đủ -> xác nhận tiếp nhận
+    let finalAnswer = sanitized.safeText;
+    if (whitelistInfo.isWhitelistRequest) {
+      if (whitelistInfo.missingFields.length > 0 || !whitelistInfo.custodyCodes.every((c) => finalAnswer.includes(c))) {
+        finalAnswer = buildWhitelistSuggestedReply(whitelistInfo);
+      }
+    }
+
     return {
-      suggestedAnswer: sanitized.safeText,
+      suggestedAnswer: finalAnswer,
       kbSources,
       matchedScopeTags,
       hits: hits.length
     };
   } catch (err) {
     console.warn('[knowledge-engine] Không thể tổng hợp đề xuất Gemini Flash:', err.message);
+    if (whitelistInfo.isWhitelistRequest) {
+      return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+    }
     return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
   }
 }
