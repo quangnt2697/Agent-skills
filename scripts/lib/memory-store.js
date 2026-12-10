@@ -222,20 +222,43 @@ export function formatSessionIndex({ branch = '', limit = 6, dbPath = getDbPath(
   const db = openMemoryDb(dbPath);
   try {
     const safeLimit = Math.min(Math.max(Number(limit) || 6, 1), 15);
-    const rows = branch
+    // Ưu tiên observation giá trị cao (lesson, decision, bug, endpoint, ruling), giữ tối đa 1 checkpoint gần nhất
+    const knowledgeRows = branch
       ? db.prepare(`
           SELECT id, created_at, type, issue_key, title
           FROM observations
-          WHERE branch = ? OR type IN ('lesson', 'decision')
+          WHERE type != 'checkpoint' AND (branch = ? OR type IN ('lesson', 'decision'))
           ORDER BY id DESC
           LIMIT ?
         `).all(branch, safeLimit)
       : db.prepare(`
           SELECT id, created_at, type, issue_key, title
           FROM observations
+          WHERE type != 'checkpoint'
           ORDER BY id DESC
           LIMIT ?
         `).all(safeLimit);
+
+    const latestCheckpoint = branch
+      ? db.prepare(`
+          SELECT id, created_at, type, issue_key, title
+          FROM observations
+          WHERE type = 'checkpoint' AND branch = ?
+          ORDER BY id DESC
+          LIMIT 1
+        `).all(branch)
+      : db.prepare(`
+          SELECT id, created_at, type, issue_key, title
+          FROM observations
+          WHERE type = 'checkpoint'
+          ORDER BY id DESC
+          LIMIT 1
+        `).all();
+
+    const rows = [...knowledgeRows.slice(0, Math.max(1, safeLimit - latestCheckpoint.length)), ...latestCheckpoint]
+      .sort((a, b) => b.id - a.id)
+      .slice(0, safeLimit);
+
     if (!rows.length) return '';
     const lines = [
       '🧠 [Memory Index — 3-Tier Progressive Disclosure]',

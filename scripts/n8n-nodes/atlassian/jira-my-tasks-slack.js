@@ -16,6 +16,8 @@ if (allInputs.length === 0) return [];
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
 const n8nBase = (($env && $env.N8N_BASE_URL) || `${($env && $env.N8N_PROTOCOL) || 'http'}://${($env && $env.N8N_HOST) || 'localhost'}:${($env && $env.N8N_PORT) || '5678'}`).replace(/\/+$/, '');
 const webhookBase = `${n8nBase}/webhook/agent-trigger-skill`;
+const webhookSecret = ($env && $env.N8N_WEBHOOK_SECRET) || '';
+const cryptoMod = (webhookSecret && typeof require === 'function') ? require('crypto') : null;
 
 // Cấu hình nhãn & biểu tượng theo loại sự kiện
 const eventMap = {
@@ -71,18 +73,25 @@ for (const inputItem of allInputs) {
   const isReadyToTestState = statusLower.includes('ready') || statusLower.includes('test') || statusLower.includes('qa') || statusLower.includes('uat');
   const isDoneState = ['done', 'closed', 'resolved', 'completed'].some(s => statusLower === s || statusLower.includes(s));
 
+  const buildActionUrl = (skillName) => {
+    const sigPart = cryptoMod
+      ? `&sig=${cryptoMod.createHmac('sha256', String(webhookSecret)).update(`${skillName}:${issueKey}`).digest('hex').slice(0, 24)}`
+      : '';
+    return `${webhookBase}?skill=${skillName}&issueKey=${issueKey}${threadQuery}${sigPart}`;
+  };
+
   if (data.changeType !== 'api_error') {
     if (isReadyToTestState) {
-      actionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
-      actionLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${issueKey}${threadQuery}|▶️ Thực thi test>`);
+      actionLinks.push(`<${buildActionUrl('qa-test-design')}|🧪 Thiết kế test>`);
+      actionLinks.push(`<${buildActionUrl('qa-run-test')}|▶️ Thực thi test>`);
     } else if (isOpenState) {
-      actionLinks.push(`<${webhookBase}?skill=ba-refine&issueKey=${issueKey}${threadQuery}|✏️ Refine task>`);
+      actionLinks.push(`<${buildActionUrl('ba-refine')}|✏️ Refine task>`);
     } else if (isDoneState) {
-      actionLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${issueKey}${threadQuery}|▶️ Thực thi test>`);
+      actionLinks.push(`<${buildActionUrl('qa-run-test')}|▶️ Thực thi test>`);
     } else {
       // In Progress / In Review hoặc trạng thái trung gian
-      actionLinks.push(`<${webhookBase}?skill=ba-refine&issueKey=${issueKey}${threadQuery}|✏️ Refine task>`);
-      actionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
+      actionLinks.push(`<${buildActionUrl('ba-refine')}|✏️ Refine task>`);
+      actionLinks.push(`<${buildActionUrl('qa-test-design')}|🧪 Thiết kế test>`);
     }
     actionLinks.push(`<${jiraUrl}|🔗 Xem chi tiết>`);
   }

@@ -1,7 +1,7 @@
 # Cẩm Nang Nghiệp Vụ Chứng Khoán & Hệ Thống Giao Dịch (Securities Domain Knowledge Base)
 
 Tài liệu chuẩn hóa toàn bộ tri thức nghiệp vụ chứng khoán Việt Nam (thị trường cơ sở, phái sinh, hệ thống KRX, MDDS và OpenAPI) phân cấp từ **Cơ Bản → Nâng Cao**.
-Tài liệu này là **Single Source of Truth** dùng chung cho toàn bộ 7 Persona trong hệ thống: **BA, DEV, QA/SDET, Code Reviewer, Security Auditor, Web Performance Auditor, Scrum Master**.
+Tài liệu này là **Single Source of Truth** dùng chung cho toàn bộ 6 Persona trong hệ thống: **BA/PO, QA/SDET, Code Reviewer, Security Auditor, Web Performance Auditor, Scrum Master**.
 
 ---
 

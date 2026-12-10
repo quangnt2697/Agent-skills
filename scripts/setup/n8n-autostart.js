@@ -11,10 +11,12 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import dotenv from 'dotenv';
 import { ensureBridgeBackground, isBridgeHealthy, stopBridgeBackground } from '../lib/host-bridge.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -228,24 +230,14 @@ export function isJiraConfigured(env = process.env) {
  * Đọc biến môi trường từ file .env của rootDir (kết hợp process.env khi chạy tại projectRoot)
  */
 export function readEnvConfig(rootDir = projectRoot) {
-  const parsed = {};
+  let parsed = {};
   const envPath = path.resolve(rootDir, '.env');
   if (fs.existsSync(envPath)) {
     try {
-      const content = fs.readFileSync(envPath, 'utf8');
-      for (const line of content.split('\n')) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
-          const idx = trimmed.indexOf('=');
-          const k = trimmed.slice(0, idx).trim();
-          let v = trimmed.slice(idx + 1).trim();
-          if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-            v = v.slice(1, -1);
-          }
-          parsed[k] = v;
-          if (rootDir === projectRoot && !process.env[k]) {
-            process.env[k] = v;
-          }
+      parsed = dotenv.parse(fs.readFileSync(envPath, 'utf8'));
+      if (rootDir === projectRoot) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (!process.env[k]) process.env[k] = v;
         }
       }
     } catch (_) {}
@@ -510,23 +502,79 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
 
   const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
 
+  const withQueueLock = (fn) => {
+    const lockDir = `${queueFile}.lock`;
+    let locked = false;
+    for (let i = 0; i < 40; i++) {
+      try {
+        fs.mkdirSync(lockDir);
+        locked = true;
+        break;
+      } catch (_) {
+        // Dọn lock mồ côi nếu tồn tại > 60s
+        try {
+          const st = fs.statSync(lockDir);
+          if (Date.now() - st.mtimeMs > 60000) {
+            fs.rmdirSync(lockDir);
+            continue;
+          }
+        } catch (_) {}
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+    }
+    try {
+      return fn();
+    } finally {
+      if (locked) {
+        try { fs.rmdirSync(lockDir); } catch (_) {}
+      }
+    }
+  };
+
+  const updateJobInQueue = (jobId, patch, { trim = false } = {}) => {
+    withQueueLock(() => {
+      let latest = [];
+      if (fs.existsSync(queueFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
+          if (Array.isArray(parsed)) latest = parsed;
+        } catch (_) {}
+      }
+      const idx = latest.findIndex((item) => item && item.id === jobId);
+      if (idx !== -1) {
+        latest[idx] = { ...latest[idx], ...patch };
+      }
+      const toWrite = trim ? latest.slice(-30) : latest;
+      const tmpFile = `${queueFile}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(toWrite, null, 2), 'utf8');
+      fs.renameSync(tmpFile, queueFile);
+    });
+  };
+
   for (const job of pendingJobs) {
     if (!job.skill || !job.issueKey || !Object.hasOwn(SKILL_LABELS, job.skill) || !ISSUE_KEY_RE.test(String(job.issueKey))) {
       job.status = 'failed';
       job.error = 'Dữ liệu job không hợp lệ (skill hoặc issueKey ngoài danh sách cho phép).';
-      fs.writeFileSync(queueFile, JSON.stringify(queue, null, 2), 'utf8');
+      updateJobInQueue(job.id, { status: job.status, error: job.error });
       continue;
     }
 
     job.status = 'running';
     job.startedAt = new Date().toISOString();
-    fs.writeFileSync(queueFile, JSON.stringify(queue, null, 2), 'utf8');
+    updateJobInQueue(job.id, { status: job.status, startedAt: job.startedAt });
 
     const nowStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     const baseUrl = (envConfig.ATLASSIAN_BASE_URL || '').replace(/\/+$/, '');
     const jiraUrl = baseUrl ? `${baseUrl}/browse/${job.issueKey}` : job.issueKey;
     const n8nBase = (envConfig.N8N_BASE_URL || `${envConfig.N8N_PROTOCOL || 'http'}://${envConfig.N8N_HOST || 'localhost'}:${envConfig.N8N_PORT || '5678'}`).replace(/\/+$/, '');
     const webhookBase = `${n8nBase}/webhook/agent-trigger-skill`;
+    const webhookSecret = (envConfig.N8N_WEBHOOK_SECRET || '').trim();
+    const buildFollowUpLink = (targetSkill, labelText) => {
+      const sigPart = webhookSecret
+        ? `&sig=${crypto.createHmac('sha256', webhookSecret).update(`${targetSkill}:${job.issueKey}`).digest('hex').slice(0, 24)}`
+        : '';
+      return `<${webhookBase}?skill=${targetSkill}&issueKey=${job.issueKey}${threadQuery}${sigPart}|${labelText}>`;
+    };
     const threadQuery = job.threadTs ? `&thread_ts=${encodeURIComponent(job.threadTs)}` : '';
     const threadHeader = `🧵 *<${jiraUrl}|${job.issueKey}>${job.summary ? ' — ' + job.summary : ''}*`;
     const skillLabel = SKILL_LABELS[job.skill] || 'Thao tác công việc';
@@ -534,6 +582,7 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
     if (!selectedCli) {
       job.status = 'failed';
       job.error = 'Chưa tìm thấy công cụ xử lý tự động trên máy trạm.';
+      updateJobInQueue(job.id, { status: job.status, error: job.error });
       if (isSlackWebhookConfigured(slackUrl)) {
         await fetch(slackUrl, {
           method: 'POST',
@@ -569,6 +618,7 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
       job.status = 'completed';
       job.completedAt = new Date().toISOString();
       processedCount++;
+      updateJobInQueue(job.id, { status: job.status, completedAt: job.completedAt }, { trim: true });
 
       // Tổng hợp tóm tắt kết quả bằng ngôn ngữ tự nhiên và gợi ý thao tác tiếp theo
       const issueDir = path.resolve(rootDir, 'workspace', 'issues', job.issueKey);
@@ -583,8 +633,8 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
         if (foundSpec) {
           artifactSummary = `Đã hoàn thiện tài liệu phân tích yêu cầu cho *${job.issueKey}* (Sẵn sàng để bạn duyệt và cập nhật lên Jira).`;
         }
-        followUpLinks.push(`<${webhookBase}?skill=ba-push-jira&issueKey=${job.issueKey}${threadQuery}|📤 Duyệt & cập nhật Jira>`);
-        followUpLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${job.issueKey}${threadQuery}|🧪 Thiết kế test>`);
+        followUpLinks.push(buildFollowUpLink('ba-push-jira', '📤 Duyệt & cập nhật Jira'));
+        followUpLinks.push(buildFollowUpLink('qa-test-design', '🧪 Thiết kế test'));
       } else if (job.skill === 'qa-test-design') {
         const clFile = path.resolve(issueDir, 'test', 'checklist.md');
         const featFile = path.resolve(issueDir, 'test', `${job.issueKey}.feature`);
@@ -597,11 +647,11 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
           scCount = (fs.readFileSync(featFile, 'utf8').match(/^\s*Scenario(?: Outline)?:/gm) || []).length;
         }
         artifactSummary = `Đã thiết kế xong danh mục kiểm thử (${clCount} hạng mục) và ${scCount} kịch bản kiểm thử chi tiết.`;
-        followUpLinks.push(`<${webhookBase}?skill=qa-auto-design&issueKey=${job.issueKey}${threadQuery}|🤖 Tạo kịch bản tự động>`);
-        followUpLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${job.issueKey}${threadQuery}|▶️ Thực thi test>`);
+        followUpLinks.push(buildFollowUpLink('qa-auto-design', '🤖 Tạo kịch bản tự động'));
+        followUpLinks.push(buildFollowUpLink('qa-run-test', '▶️ Thực thi test'));
       } else if (job.skill === 'qa-auto-design') {
         artifactSummary = `Đã tạo xong bộ kịch bản kiểm thử tự động cho *${job.issueKey}*.`;
-        followUpLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${job.issueKey}${threadQuery}|▶️ Thực thi test>`);
+        followUpLinks.push(buildFollowUpLink('qa-run-test', '▶️ Thực thi test'));
       }
 
       followUpLinks.push(`<${jiraUrl}|🔗 Xem chi tiết>`);
@@ -620,6 +670,7 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
     } else {
       job.status = 'failed';
       job.error = cleanHostMsg(res.stderr || res.stdout || 'Quá trình xử lý gặp sự cố và dừng sớm.').slice(0, 350);
+      updateJobInQueue(job.id, { status: job.status, error: job.error }, { trim: true });
       if (isSlackWebhookConfigured(slackUrl)) {
         await fetch(slackUrl, {
           method: 'POST',
@@ -633,9 +684,6 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
     }
   }
 
-  // Giữ lại tối đa 30 bản ghi gần nhất để tránh phình file
-  const trimmedQueue = queue.slice(-30);
-  fs.writeFileSync(queueFile, JSON.stringify(trimmedQueue, null, 2), 'utf8');
   return { processed: processedCount };
 }
 

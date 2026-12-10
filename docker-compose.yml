@@ -1,10 +1,10 @@
 services:
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
     container_name: agent-skills-n8n
     restart: unless-stopped
     ports:
-      - "${N8N_PORT:-5678}:${N8N_PORT:-5678}"
+      - "127.0.0.1:${N8N_PORT:-5678}:${N8N_PORT:-5678}"
     environment:
       - N8N_HOST=${N8N_HOST:-localhost}
       - N8N_PORT=${N8N_PORT:-5678}
@@ -18,7 +18,7 @@ services:
       - NODE_EXTRA_CA_CERTS=/home/node/.n8n/corporate-ca.pem
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - N8N_RUNNERS_MODE=internal
-      - N8N_RUNNERS_TASK_REQUEST_TIMEOUT=60
+      - N8N_RUNNERS_TASK_REQUEST_TIMEOUT=660
       - NODE_FUNCTION_ALLOW_BUILTIN=fs,path,crypto,os,child_process,url,util,events,buffer,http,https,process
       - NODE_FUNCTION_ALLOW_EXTERNAL=dotenv
       - AGENT_WORKSPACE_DIR=/workspace
@@ -33,21 +33,35 @@ services:
     container_name: agent-skills-discord-bot
     profiles: ["discord"]
     restart: unless-stopped
-    working_dir: /workspace
+    working_dir: /app
     command: ["node", "scripts/discord-support/index.js"]
     environment:
       - NODE_ENV=production
       - TZ=${TZ:-Asia/Ho_Chi_Minh}
-      - NODE_EXTRA_CA_CERTS=/home/node/.n8n/corporate-ca.pem
-    env_file:
-      - .env
+      - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:-}
+      - DISCORD_GUILD_ID=${DISCORD_GUILD_ID:-}
+      - DISCORD_FORUM_CHANNEL_ID=${DISCORD_FORUM_CHANNEL_ID:-}
+      - DISCORD_HELP_CHANNEL_ID=${DISCORD_HELP_CHANNEL_ID:-}
+      - DISCORD_STAFF_ROLE_IDS=${DISCORD_STAFF_ROLE_IDS:-}
+      - DISCORD_STAFF_USER_IDS=${DISCORD_STAFF_USER_IDS:-}
+      - DISCORD_REPLY_ENABLED=${DISCORD_REPLY_ENABLED:-true}
+      - SLACK_SUPPORT_WEBHOOK_URL=${SLACK_SUPPORT_WEBHOOK_URL:-}
+      - SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN:-}
+      - SLACK_SUPPORT_CHANNEL_ID=${SLACK_SUPPORT_CHANNEL_ID:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_FLASH_MODEL=${GEMINI_FLASH_MODEL:-gemini-flash-lite-latest}
+      - DISCORD_DB_PATH=/app/.discord-data/discord-support.db
+      - NODE_EXTRA_CA_CERTS=${DISCORD_EXTRA_CA_CERTS:-/app/.discord-data/corporate-ca.pem}
     volumes:
-      - ./.n8n-data:/home/node/.n8n
-      - .:/workspace
+      - ./package.json:/app/package.json:ro
+      - ./scripts/discord-support:/app/scripts/discord-support:ro
+      - ./scripts/lib:/app/scripts/lib:ro
+      - ./config:/app/config:ro
+      - ./references:/app/references:ro
+      - ./node_modules/dotenv:/app/node_modules/dotenv:ro
+      - ./.discord-data:/app/.discord-data
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-
-

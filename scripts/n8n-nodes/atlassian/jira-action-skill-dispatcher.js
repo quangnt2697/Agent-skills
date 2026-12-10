@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const firstInput = (typeof $input !== 'undefined' && typeof $input.first === 'function') ? $input.first() : null;
@@ -52,6 +53,40 @@ function toCleanUserText(raw) {
 
 const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
 const skillLabel = SKILL_LABELS[skill] || 'Thao tác công việc';
+const webhookSecret = ($env && $env.N8N_WEBHOOK_SECRET) || '';
+
+// Xác thực chữ ký HMAC (hoặc header x-n8n-webhook-secret) khi N8N_WEBHOOK_SECRET được cấu hình
+if (webhookSecret) {
+  const reqHeaders = rawFirst.headers || {};
+  const headerSecret = String(reqHeaders['x-n8n-webhook-secret'] || '').trim();
+  const sig = String(query.sig || rawFirst.sig || '').trim();
+  const expectedSig = crypto.createHmac('sha256', String(webhookSecret)).update(`${skill}:${issueKey}`).digest('hex').slice(0, 24);
+  const sigOk = sig.length === expectedSig.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig));
+  const hdrOk = headerSecret.length === String(webhookSecret).trim().length &&
+    crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(String(webhookSecret).trim()));
+  if (!sigOk && !hdrOk) {
+    return [{
+      json: {
+        success: false,
+        isError: true,
+        skill,
+        issueKey,
+        error: 'Unauthorized: invalid webhook signature',
+        slackNotifyPayload: {
+          text: `⚠️ *Từ chối thực thi*\nLý do: Thiếu chữ ký xác thực hợp lệ cho yêu cầu *${issueKey}*.`,
+          ...(threadTs ? { thread_ts: threadTs } : {})
+        }
+      }
+    }];
+  }
+}
+
+function buildActionLink(targetSkill, targetKey, labelText) {
+  const sigPart = webhookSecret
+    ? `&sig=${crypto.createHmac('sha256', String(webhookSecret)).update(`${targetSkill}:${targetKey}`).digest('hex').slice(0, 24)}`
+    : '';
+  return `<${webhookBase}?skill=${targetSkill}&issueKey=${targetKey}${threadQuery}${sigPart}|${labelText}>`;
+}
 
 if (!skill || !issueKey || !Object.hasOwn(SKILL_LABELS, skill) || !ISSUE_KEY_RE.test(issueKey)) {
   const errorMsg = 'Thông tin mã công việc hoặc thao tác cần thực hiện không hợp lệ.';
@@ -151,11 +186,14 @@ async function fetchJiraIssueDirect(key) {
     'Accept': 'application/json'
   };
 
+  // Truyền URL & Authorization headers qua stdin để tránh lộ token trong process.argv (ps aux)
   const inlineScript = `
+    const fs = require('fs');
+    const cfg = JSON.parse(fs.readFileSync(0, 'utf8'));
     (async () => {
-      const res = await fetch(${JSON.stringify(url)}, {
+      const res = await fetch(cfg.url, {
         method: 'GET',
-        headers: ${JSON.stringify(headers)}
+        headers: cfg.headers
       });
       const txt = await res.text();
       if (!res.ok) {
@@ -168,7 +206,12 @@ async function fetchJiraIssueDirect(key) {
       process.exit(1);
     });
   `;
-  const sub = spawnSync('node', ['-e', inlineScript], { env: childNodeEnv, encoding: 'utf8', timeout: 25000 });
+  const sub = spawnSync('node', ['-e', inlineScript], {
+    input: JSON.stringify({ url, headers }),
+    env: childNodeEnv,
+    encoding: 'utf8',
+    timeout: 25000
+  });
   if (sub.status !== 0) {
     throw new Error(`Không thể lấy dữ liệu Jira cho ${key}: ${sub.stderr || sub.stdout || 'exit ' + sub.status}`);
   }
@@ -248,26 +291,45 @@ function dispatchToAgentCliOrHostQueue(skillName, key, extraNote = '') {
   const queueDir = path.resolve(wsDir, '.n8n-data');
   if (!fs.existsSync(queueDir)) fs.mkdirSync(queueDir, { recursive: true });
   const queueFile = path.resolve(queueDir, 'skill-queue.json');
-  let queue = [];
-  if (fs.existsSync(queueFile)) {
+  const lockDir = `${queueFile}.lock`;
+  let locked = false;
+  for (let i = 0; i < 20; i++) {
     try {
-      queue = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
-      if (!Array.isArray(queue)) queue = [];
+      fs.mkdirSync(lockDir);
+      locked = true;
+      break;
     } catch (_) {
-      queue = [];
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
   }
-  queue.push({
-    id: `${key}-${skillName}-${Date.now()}`,
-    skill: skillName,
-    promptCmd,
-    issueKey: key,
-    summary: taskSummary || '',
-    threadTs: threadTs || null,
-    requestedAt: new Date().toISOString(),
-    status: 'pending'
-  });
-  fs.writeFileSync(queueFile, JSON.stringify(queue, null, 2), 'utf8');
+  try {
+    let queue = [];
+    if (fs.existsSync(queueFile)) {
+      try {
+        queue = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
+        if (!Array.isArray(queue)) queue = [];
+      } catch (_) {
+        queue = [];
+      }
+    }
+    queue.push({
+      id: `${key}-${skillName}-${Date.now()}`,
+      skill: skillName,
+      promptCmd,
+      issueKey: key,
+      summary: taskSummary || '',
+      threadTs: threadTs || null,
+      requestedAt: new Date().toISOString(),
+      status: 'pending'
+    });
+    const tmpQueueFile = `${queueFile}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpQueueFile, JSON.stringify(queue, null, 2), 'utf8');
+    fs.renameSync(tmpQueueFile, queueFile);
+  } finally {
+    if (locked) {
+      try { fs.rmdirSync(lockDir); } catch (_) {}
+    }
+  }
 
   const issueTraceDir = path.resolve(wsDir, 'workspace', 'issues', key, 'trace');
   if (!fs.existsSync(issueTraceDir)) fs.mkdirSync(issueTraceDir, { recursive: true });
@@ -291,7 +353,7 @@ try {
     // 1. PRE-FLIGHT & THỰC THI PYTEST CHO QA-RUN-TEST
     const testDir = path.resolve(wsDir, 'workspace', 'issues', issueKey, 'test');
     if (!fs.existsSync(testDir)) {
-      nextActionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
+      nextActionLinks.push(buildActionLink('qa-test-design', issueKey, '🧪 Thiết kế test'));
       throw new Error(`Chưa có dữ liệu kiểm thử cho công việc ${issueKey}. Vui lòng chọn Thiết kế test trước.`);
     }
     const resultDir = path.resolve(testDir, 'result');
@@ -313,8 +375,8 @@ try {
         executionSuccess = true;
         executionMessage = `Toàn bộ kịch bản kiểm thử của *${issueKey}* đã vượt qua thành công ✅.`;
       } else {
-        nextActionLinks.push(`<${webhookBase}?skill=qa-auto-design&issueKey=${issueKey}${threadQuery}|🤖 Tạo kịch bản tự động>`);
-        nextActionLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${issueKey}${threadQuery}|▶️ Thực thi test>`);
+        nextActionLinks.push(buildActionLink('qa-auto-design', issueKey, '🤖 Tạo kịch bản tự động'));
+        nextActionLinks.push(buildActionLink('qa-run-test', issueKey, '▶️ Thực thi test'));
         throw new Error(toCleanUserText(pyRes.stderr || pyRes.stdout || 'Có kịch bản kiểm thử chưa đạt yêu cầu.').slice(-350));
       }
     } else {
@@ -328,14 +390,14 @@ try {
     const testDir = path.resolve(wsDir, 'workspace', 'issues', issueKey, 'test');
     const hasFeature = fs.existsSync(testDir) && fs.readdirSync(testDir).some(f => f.endsWith('.feature'));
     if (!hasFeature) {
-      nextActionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
+      nextActionLinks.push(buildActionLink('qa-test-design', issueKey, '🧪 Thiết kế test'));
       throw new Error(`Chưa có kịch bản kiểm thử cho công việc ${issueKey}. Vui lòng chọn Thiết kế test trước.`);
     }
     const cliRes = dispatchToAgentCliOrHostQueue(skill, issueKey);
     executionSuccess = cliRes.ok;
     executionMessage = cliRes.msg || '';
     executionError = cliRes.err || null;
-    nextActionLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${issueKey}${threadQuery}|▶️ Thực thi test>`);
+    nextActionLinks.push(buildActionLink('qa-run-test', issueKey, '▶️ Thực thi test'));
   } else if (skill === 'ba-push-jira') {
     // 3. PUSH SPEC ĐÃ DUYỆT LÊN JIRA (Khi user bấm Duyệt & Push từ Slack)
     const specDir = path.resolve(wsDir, 'workspace', 'issues', issueKey, 'spec');
@@ -344,7 +406,7 @@ try {
     const finalPath = path.resolve(specDir, 'final.md');
     const targetSpec = [refinedPath, draftPath, finalPath].find(p => fs.existsSync(p));
     if (!targetSpec) {
-      nextActionLinks.push(`<${webhookBase}?skill=ba-refine&issueKey=${issueKey}${threadQuery}|✏️ Refine task>`);
+      nextActionLinks.push(buildActionLink('ba-refine', issueKey, '✏️ Refine task'));
       throw new Error(`Chưa có tài liệu phân tích cho công việc ${issueKey}. Vui lòng chọn Refine task trước.`);
     }
     const pushScript = path.resolve(wsDir, 'plugins/ba-po/skills/ba-refine/assets/jira-push-spec.js');
@@ -358,7 +420,7 @@ try {
       if (pushRes.status === 0) {
         executionSuccess = true;
         executionMessage = `Đã cập nhật nội dung phân tích lên mô tả công việc *${issueKey}* trên Jira ✅.`;
-        nextActionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
+        nextActionLinks.push(buildActionLink('qa-test-design', issueKey, '🧪 Thiết kế test'));
       } else {
         throw new Error(toCleanUserText(pushRes.stderr || pushRes.stdout || 'Không thể cập nhật nội dung lên Jira.').slice(-350));
       }
@@ -421,11 +483,11 @@ try {
     }
 
     if (skill === 'ba-refine') {
-      nextActionLinks.push(`<${webhookBase}?skill=ba-push-jira&issueKey=${issueKey}${threadQuery}|📤 Duyệt & cập nhật Jira>`);
-      nextActionLinks.push(`<${webhookBase}?skill=qa-test-design&issueKey=${issueKey}${threadQuery}|🧪 Thiết kế test>`);
+      nextActionLinks.push(buildActionLink('ba-push-jira', issueKey, '📤 Duyệt & cập nhật Jira'));
+      nextActionLinks.push(buildActionLink('qa-test-design', issueKey, '🧪 Thiết kế test'));
     } else if (skill === 'qa-test-design') {
-      nextActionLinks.push(`<${webhookBase}?skill=qa-auto-design&issueKey=${issueKey}${threadQuery}|🤖 Tạo kịch bản tự động>`);
-      nextActionLinks.push(`<${webhookBase}?skill=qa-run-test&issueKey=${issueKey}${threadQuery}|▶️ Thực thi test>`);
+      nextActionLinks.push(buildActionLink('qa-auto-design', issueKey, '🤖 Tạo kịch bản tự động'));
+      nextActionLinks.push(buildActionLink('qa-run-test', issueKey, '▶️ Thực thi test'));
     }
 
     const prepNote = `Đã đồng bộ nội dung mới nhất từ Jira cho *${issueKey}*.`;

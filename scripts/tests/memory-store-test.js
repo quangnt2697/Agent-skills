@@ -69,6 +69,19 @@ test('memory-store: 3-tier FTS5 progressive disclosure (add -> searchIndex -> ti
     const banner = formatSessionIndex({ branch: 'feature/order', limit: 5, dbPath });
     assert.ok(banner.includes('Memory Index'));
     assert.ok(banner.includes(`#${r1.id}`));
+
+    // Nhiều checkpoint liên tiếp không được phép đẩy lesson/decision ra khỏi index
+    for (let i = 0; i < 6; i++) {
+      addObservation({
+        type: 'checkpoint',
+        branch: 'feature/order',
+        title: `Auto-checkpoint #${i}`
+      }, { dbPath });
+    }
+    const bannerAfterCheckpoints = formatSessionIndex({ branch: 'feature/order', limit: 5, dbPath });
+    assert.ok(bannerAfterCheckpoints.includes(`#${r1.id}`), 'lesson phải được giữ lại trong Memory Index');
+    assert.ok(bannerAfterCheckpoints.includes(`#${r2.id}`), 'decision phải được giữ lại trong Memory Index');
+    assert.equal((bannerAfterCheckpoints.match(/\[checkpoint\]/g) || []).length, 1, 'chỉ giữ tối đa 1 checkpoint gần nhất');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

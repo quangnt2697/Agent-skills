@@ -46,6 +46,9 @@ Quy trình chuẩn 5 bước (SOP) để khởi tạo một Plugin mới, địn
 ### [guides/definition-of-done.md](guides/definition-of-done.md)
 Tiêu chuẩn Hoàn thành (Definition of Done) cố định toàn dự án đối với mọi bản bàn giao: Tính đúng đắn, Chất lượng mã nguồn, Tính tích hợp, Tài liệu hóa và Sẵn sàng triển khai.
 
+### [guides/discord-support-bot.md](guides/discord-support-bot.md)
+Hướng dẫn vận hành **Discord Support Bot** (tự động ghi nhận câu hỏi trên `#help` & `forum-discussion`, lọc an toàn 2 chiều, nạp Knowledge Base SQLite FTS5 và chuyển thông báo sang Slack).
+
 ---
 
 ## 🏛️ 2. Tài Liệu Kiến Trúc & Ranh Giới Nghiệp Vụ (`docs/architecture/`)
@@ -87,7 +90,7 @@ Tiêu chuẩn Hoàn thành (Definition of Done) cố định toàn dự án đ�
 
 - [../AGENTS.md](../AGENTS.md) — Luật cốt lõi (Core Rules), Vai trò và Quy trình Pipeline của toàn bộ Workspace.
 - [../CATALOG.md](../CATALOG.md) — Bảng tra cứu nhanh toàn diện 31 Skills, 30 Slash Commands, 6 Personas và bộ lệnh CLI.
-- [../LEARNING-ROADMAP.md](../LEARNING-ROADMAP.md) — Lộ trình làm chủ hệ thống theo từng cột mốc (15 phút, 1 ngày, 1 tuần).
+- [../LEARNING-ROADMAP.md](../LEARNING-ROADMAP.md) — Lộ trình làm chủ hệ thống theo từng cột mốc (15 phút, 1 giờ, nửa ngày, Làm chủ chuyên sâu).
 - [../CLAUDE.md](../CLAUDE.md) — Chỉ dẫn dự án và các bất biến kiến trúc dành cho Agent.
 - [../CONTRIBUTING.md](../CONTRIBUTING.md) — Hướng dẫn đóng góp và 10 cổng kiểm định tự động (`npm test`).
 - [../README.md](../README.md) — Tổng quan kho lưu trữ và bắt đầu nhanh.

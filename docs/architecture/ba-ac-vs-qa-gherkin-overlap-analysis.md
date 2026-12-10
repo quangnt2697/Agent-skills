@@ -134,7 +134,7 @@ Feature: Kiểm thử đặt lệnh giới hạn (LO) đa sàn theo quy định 
    ├── Xuất spec/refined.md (hoặc spec/final.md):
    │     • Business Rules: [BR-01], [BR-02]...
    │     • Clean Business Gherkin: Happy / Validation / Edge (không @tags, không data cứng)
-   └── Xuất spec/testability-manifest.json (danh sách phần tử UI Delta ① ② ③ + selector gợi ý)
+   └── Xuất spec/testability-manifest.json (danh sách phần tử UI `data-change="added|modified"` + selector gợi ý)
                      │
                      ▼ (Handoff qua workspace/issues/{issueKey}/spec/)
 [QA/SDET: /qa-test-design]

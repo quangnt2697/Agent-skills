@@ -152,7 +152,7 @@ Trước khi tạo mới một subagent tùy chỉnh, hãy kiểm tra xem các s
 
 ### Khởi Tạo Nhiều Subagents Song Song
 
-Để thực thi Mẫu số 3 (Phân nhánh song song) thực sự chạy đồng thời, agent chính **bắt buộc phải phát ra nhiều lệnh gọi công cụ Agent/Subagent trong cùng một lượt phản hồi duy nhất**. Nếu gọi ở các lượt kế tiếp nhau, hệ thống sẽ chạy tuần tự. Ví dụ trong lệnh `/e2e-delivery`, sau khi có `spec/final.md`, cả hai nhánh DEV track và QA test-design track đều được phát lệnh trong cùng một lượt để chạy song song trên hai thư mục tách biệt (`tech/` và `test/`).
+Để thực thi Mẫu số 3 (Phân nhánh song song) thực sự chạy đồng thời, agent chính **bắt buộc phải phát ra nhiều lệnh gọi công cụ Agent/Subagent trong cùng một lượt phản hồi duy nhất**. Nếu gọi ở các lượt kế tiếp nhau, hệ thống sẽ chạy tuần tự. Ví dụ trong chuỗi kiểm thử/đánh giá đa chiều, các luồng độc lập như `QA test-design` và `CR/Security Audit` có thể được phát lệnh trong cùng một lượt để chạy song song trên các thư mục tách biệt (`test/` và `trace/`).
 
 ---
 

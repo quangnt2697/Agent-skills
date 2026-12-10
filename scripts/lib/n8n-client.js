@@ -9,6 +9,7 @@
  * Khởi động n8n bằng: `npm run n8n:up` (hoặc `npm run n8n`)
  */
 
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,13 +43,19 @@ export async function callN8nWebhook(webhookPath, payload = {}, timeoutMs = DEFA
     : `${N8N_BASE_URL}/webhook/${cleanPath}`;
 
   // Mỗi request có AbortController + timer riêng để lần gọi sau không bị trừ thời gian của lần trước
+  const webhookSecret = (process.env.N8N_WEBHOOK_SECRET || '').trim();
+  const baseHeaders = {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    ...(webhookSecret ? { 'x-n8n-webhook-secret': webhookSecret } : {})
+  };
   const post = async (targetUrl) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(targetUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        headers: baseHeaders,
         body: JSON.stringify(payload),
         signal: controller.signal
       });
@@ -382,7 +389,7 @@ export async function pollMyJiraTasks(payload = {}, options = {}) {
 }
 
 /**
- * Fast-Path: Kích hoạt Agent Skill qua action webhook (từ Slack link click hoặc CLI)
+ * Fast-Path: Kích hoạt Agent Skill qua action webhook GET (khớp workflow jira-my-tasks-notifier.json)
  * @param {string} skill Tên skill (VD: 'ba-spec', 'qa-auto-design')
  * @param {string} issueKey Mã Jira issue (VD: 'G3PTP-17396')
  * @param {object} [extraParams] Tham số bổ sung
@@ -391,7 +398,47 @@ export async function pollMyJiraTasks(payload = {}, options = {}) {
  */
 export async function triggerAgentSkill(skill, issueKey, extraParams = {}, options = {}) {
   const timeoutMs = options.timeoutMs || 30000;
-  return await callN8nWebhook('agent-trigger-skill', { skill, issueKey, ...extraParams }, timeoutMs);
+  const qs = new URLSearchParams({ skill, issueKey });
+  for (const [k, v] of Object.entries(extraParams || {})) {
+    if (v !== undefined && v !== null) qs.set(k, String(v));
+  }
+  const secret = (process.env.N8N_WEBHOOK_SECRET || '').trim();
+  if (secret) {
+    qs.set('sig', crypto.createHmac('sha256', secret).update(`${skill}:${issueKey}`).digest('hex').slice(0, 24));
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${N8N_BASE_URL}/webhook/agent-trigger-skill?${qs.toString()}`, {
+      method: 'GET',
+      headers: secret ? { 'x-n8n-webhook-secret': secret } : {},
+      signal: controller.signal
+    });
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { ok: res.ok, status: res.status, html: text };
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fast-Path: Phân giải đường dẫn workspace cục bộ qua n8n (`workspace-resolve`).
+ */
+export async function resolveWorkspacePath(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 15000;
+  return await callN8nWebhook('workspace-resolve', params, timeoutMs);
+}
+
+/**
+ * Fast-Path: Chạy đối chiếu KRX MDDS Core trên Production qua n8n (`db-recon-core`).
+ */
+export async function runCoreDbRecon(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 120000;
+  return await callN8nWebhook('db-recon-core', params, timeoutMs);
 }
 
 /**
@@ -422,7 +469,7 @@ export async function lintDomainGherkin(gherkinOrParams, options = {}) {
 }
 
 /**
- * Fast-Path: Kéo ảnh render frame từ Figma làm giao diện chuẩn đối chiếu
+ * Kéo ảnh render frame từ Figma làm giao diện chuẩn đối chiếu (gọi trực tiếp Figma Client).
  * @param {string} fileKeyOrUrl Link Figma hoặc File Key
  * @param {string} nodeId ID của Node/Frame
  * @param {string} outputPath Đường dẫn lưu ảnh
@@ -430,13 +477,8 @@ export async function lintDomainGherkin(gherkinOrParams, options = {}) {
  * @returns {Promise<object>}
  */
 export async function downloadFigmaFrame(fileKeyOrUrl, nodeId, outputPath, options = {}) {
-  try {
-    const payload = { fileKeyOrUrl, nodeId, outputPath, ...options };
-    return await callN8nWebhook('ui-design-mockup', payload, 30000);
-  } catch (err) {
-    const { exportFigmaImage } = await import('./figma-client.js');
-    return await exportFigmaImage(fileKeyOrUrl, nodeId, outputPath, options);
-  }
+  const { exportFigmaImage } = await import('./figma-client.js');
+  return await exportFigmaImage(fileKeyOrUrl, nodeId, outputPath, options);
 }
 
 /**
