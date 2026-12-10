@@ -114,18 +114,6 @@ export const mappings = [
     scriptFile: 'scripts/n8n-nodes/sm/sm-analyze-standup.js'
   },
   {
-    workflowFile: 'n8n-workflows/data-recon/db-mdds-recon-watchdog.json',
-    nodeName: 'Prepare Watchdog Query',
-    nodeId: '3',
-    scriptFile: 'scripts/n8n-nodes/db/watchdog-prepare-query.js'
-  },
-  {
-    workflowFile: 'n8n-workflows/data-recon/db-mdds-recon-watchdog.json',
-    nodeName: 'Verify Health & Parity',
-    nodeId: '5',
-    scriptFile: 'scripts/n8n-nodes/db/watchdog-verify-health.js'
-  },
-  {
     workflowFile: 'n8n-workflows/data-recon/securities-fixture-generator.json',
     nodeName: 'Securities Fixture Engine',
     nodeId: 'code-fixture-engine',
@@ -166,18 +154,6 @@ export const mappings = [
     nodeName: 'Filter Board G31 & Ready to Test',
     nodeId: 'code-filter-ready',
     scriptFile: 'scripts/n8n-nodes/qa/jira-ready-to-test-filter.js'
-  },
-  {
-    workflowFile: 'n8n-workflows/data-recon/db-mdds-recon-core.json',
-    nodeName: 'Run Core Recon Engine',
-    nodeId: 'node-runner',
-    scriptFile: 'scripts/n8n-nodes/db/db-recon-core-runner.js'
-  },
-  {
-    workflowFile: 'n8n-workflows/data-recon/db-mdds-recon-core.json',
-    nodeName: 'Format 4 Separate Messages',
-    nodeId: 'node-format',
-    scriptFile: 'scripts/n8n-nodes/db/db-recon-core-format.js'
   },
   {
     workflowFile: 'n8n-workflows/data-recon/securities-domain-engine.json',

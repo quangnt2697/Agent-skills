@@ -135,7 +135,7 @@ sequenceDiagram
 | **Mài giũa ý tưởng & Dựng mockup Prod-Twin** | `/ba-refine` + `ba-design-mockup` + `validate-ba-refine.js` | [`docs/architecture/ba-workflow-detail.md`](docs/architecture/ba-workflow-detail.md) |
 | **Tự động hóa kiểm thử API chứng khoán** | `/qa-test-design` + `/qa-auto-design` + `sdk-map.json` | [`references/securities-domain-rules.md`](references/securities-domain-rules.md) |
 | **Kiểm tra và audit bảo mật mã nguồn** | `/security-audit` + `/cr-review` | [`plugins/code-reviewer/skills/security-code-audit/`](plugins/code-reviewer/skills/security-code-audit/) |
-| **Đối chiếu dữ liệu thị trường KRX** | `/db-recon` + TimescaleDB Production v3 | [`plugins/fintech-data/skills/db-timescale-reconciler/`](plugins/fintech-data/skills/db-timescale-reconciler/) |
+| **Đối chiếu dữ liệu thị trường KRX** | `/db-recon` + TimescaleDB UAT v3 | [`plugins/fintech-data/skills/db-timescale-reconciler/`](plugins/fintech-data/skills/db-timescale-reconciler/) |
 | **Đồng bộ mã nguồn nhóm microservices** | `/sync` (`npm run sync`) | [`scripts/sync/repo-sync.js`](scripts/sync/repo-sync.js) |
 | **Đẩy kịch bản BDD lên Squash TM** | `/qa-squash-push` | [`plugins/qa/skills/qa-squash-push/`](plugins/qa/skills/qa-squash-push/) |
 | **Điều hành Daily Standup & Báo cáo** | `/sm-daily-standup` + n8n Webhook | [`plugins/scrum-master/skills/sm-daily-standup/`](plugins/scrum-master/skills/sm-daily-standup/) |

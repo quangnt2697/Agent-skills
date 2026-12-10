@@ -60,7 +60,7 @@ npm run chatgpt:export # Xuất 7 file tri thức vào dist/chatgpt/ để nạp
 *(Tùy chọn trên Antigravity IDE: có thể cài thêm 3 Marketplace plugins `Chrome DevTools`, `Figma`, `Atlassian TWG` để tối ưu UI/Figma/cross-search; không cần cài plugin `n8n` vì dự án dùng `n8n-client.js` local — xem [Installation Guide](docs/guides/installation-guide.md#21-google-antigravity-ide--gemini-cli)).*
 
 ### Cách 2: Cài đặt tự động toàn diện trên macOS (Gồm cả n8n Fast-Path + Host Bridge + 3 Agents)
-Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), Colima, Docker CLI, Docker Compose, `agent-browser` CLI**, tạo `.env`, đồng bộ chứng chỉ CA doanh nghiệp, khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`) + container `n8n` (nạp sẵn 19 workflows) và cài đặt kỹ năng cho **cả Antigravity, Claude Code và Codex**:
+Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), Colima, Docker CLI, Docker Compose, `agent-browser` CLI**, tạo `.env`, đồng bộ chứng chỉ CA doanh nghiệp, khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`) + container `n8n` (nạp sẵn 17 workflows) và cài đặt kỹ năng cho **cả Antigravity, Claude Code và Codex**:
 ```bash
 git clone https://github.com/quangnt2697/Agent-skills.git
 cd Agent-skills
@@ -216,7 +216,7 @@ plugins/qa/
 
 | Command                | Chức năng                                                                 |
 |------------------------|---------------------------------------------------------------------------|
-| `/db-recon [date]`     | Đối chiếu dữ liệu thị trường KRX MDDS trên TimescaleDB Production (11 topics) |
+| `/db-recon [date]`     | Đối chiếu dữ liệu thị trường KRX MDDS trên TimescaleDB UAT (11 topics) |
 
 ### E2E Pipeline (`plugins/core`)
 

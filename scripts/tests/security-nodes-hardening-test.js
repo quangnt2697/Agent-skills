@@ -14,25 +14,30 @@ import { triggerAgentSkill } from '../lib/n8n-client.js';
 const require = createRequire(import.meta.url);
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
-test('db-recon-core-runner: rejects non-YYYY-MM-DD date injection & enforces webhook secret', async () => {
-  const code = fs.readFileSync(path.resolve('scripts/n8n-nodes/db/db-recon-core-runner.js'), 'utf8');
-  const fn = new AsyncFunction('require', '$input', '$', '$env', code);
+test('db-client & metabase-prepare-query: luôn khóa cứng môi trường UAT (không dùng Metabase Production)', async () => {
+  const { getMetabaseConfig } = await import('../lib/db-client.js');
+  const origEnv = process.env.METABASE_ENV;
+  try {
+    process.env.METABASE_ENV = 'prod';
+    const cfg = getMetabaseConfig();
+    assert.equal(cfg.isProd, false);
+  } finally {
+    if (origEnv === undefined) delete process.env.METABASE_ENV;
+    else process.env.METABASE_ENV = origEnv;
+  }
 
-  const badDate = await fn(
+  const code = fs.readFileSync(path.resolve('scripts/n8n-nodes/db/metabase-prepare-query.js'), 'utf8');
+  const fn = new Function('require', '$input', '$', '$env', code);
+  const res = fn(
     require,
-    { first: () => ({ json: { body: { date: '2026-12-10"; touch /tmp/pwn #' } } }) },
-    () => ({ first: () => ({ json: { body: {} } }) }),
-    { AGENT_WORKSPACE_DIR: process.cwd() }
+    { first: () => ({ json: { query: 'SELECT 1', environment: 'prod', database: 'timescale' } }) },
+    () => ({ first: () => null }),
+    { METABASE_UAT_URL: 'https://mb-uat.example.com', METABASE_UAT_API_TOKEN: 'mb_uat_tok', METABASE_UAT_DB_TIMESCALE_ID: '12' }
   );
-  assert.match(badDate[0].json.outcome.error, /Định dạng date không hợp lệ/);
-
-  const unauth = await fn(
-    require,
-    { first: () => ({ json: { body: { date: '2026-12-10' }, headers: {} } }) },
-    (nodeName) => ({ first: () => (nodeName.includes('Webhook') ? { json: { body: {} } } : null) }),
-    { AGENT_WORKSPACE_DIR: process.cwd(), N8N_WEBHOOK_SECRET: 'super-secret' }
-  );
-  assert.match(unauth[0].json.outcome.error, /Unauthorized/);
+  assert.equal(res[0].json.isError, false);
+  assert.equal(res[0].json.environment, 'UAT');
+  assert.equal(res[0].json.metabaseUrl, 'https://mb-uat.example.com');
+  assert.equal(res[0].json.databaseId, 12);
 });
 
 test('squash-push-engine: rejects invalid issueKey before invoking bash', async () => {

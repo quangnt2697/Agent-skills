@@ -249,10 +249,10 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Quét UI Design System** | `npm run scan:ui-components` | Quét UI components từ web/mobile trading sang dictionary |
 | **Quản Lý Máy Ảo Colima** | `npm run colima:start` / `:status` / `:stop` | Khởi động/kiểm tra/dừng máy ảo Colima (2 CPU, 2GB RAM) |
 | **Quản Lý Host Runner Bridge** | `npm run bridge:start` / `:status` / `:stop` | Khởi động, kiểm tra hoặc dừng Host Runner Bridge (`127.0.0.1:5680`) |
-| **Quản Lý Container n8n** | `npm run n8n:up` / `:down` / `:logs` | Bật Host Bridge + container `agent-skills-n8n` kèm 19 workflows, dừng hoặc xem log |
+| **Quản Lý Container n8n** | `npm run n8n:up` / `:down` / `:logs` | Bật Host Bridge + container `agent-skills-n8n` kèm 17 workflows, dừng hoặc xem log |
 | **Xuất Workflows n8n Phân Loại**| `npm run n8n:export` | Xuất và tự động phân loại workflows về đúng 4 thư mục con |
-| **Làm Sạch & Nạp Lại Workflows**| `npm run n8n:clean` | Xóa sạch workflow cũ trong SQLite và nạp lại 19 workflows chuẩn |
-| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 37 node scripts từ `scripts/n8n-nodes/` vào JSON |
+| **Làm Sạch & Nạp Lại Workflows**| `npm run n8n:clean` | Xóa sạch workflow cũ trong SQLite và nạp lại 17 workflows chuẩn |
+| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 33 node scripts từ `scripts/n8n-nodes/` vào JSON |
 | **Git Worktree Isolation** | `bash scripts/lib/qa-worktree.sh create {key}` | Cách ly môi trường chạy test E2E Playwright để không làm bẩn working tree |
 
 

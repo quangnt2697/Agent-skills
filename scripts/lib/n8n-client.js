@@ -434,14 +434,6 @@ export async function resolveWorkspacePath(params = {}, options = {}) {
 }
 
 /**
- * Fast-Path: Chạy đối chiếu KRX MDDS Core trên Production qua n8n (`db-recon-core`).
- */
-export async function runCoreDbRecon(params = {}, options = {}) {
-  const timeoutMs = options.timeoutMs || 120000;
-  return await callN8nWebhook('db-recon-core', params, timeoutMs);
-}
-
-/**
  * Fast-Path: Lấy ma trận loại lệnh hợp lệ và bảng Examples tham số hóa đa sàn (WF-18)
  * Tra cứu theo sàn, phiên, và cờ trạng thái SI (CR/RES filter).
  * @param {object} params { marketId, boardId, eventId, symbol, adminStatus, sanctionStatus, methodStatus }

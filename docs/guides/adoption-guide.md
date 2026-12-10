@@ -71,7 +71,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 - **Kỹ năng cốt lõi:** `db-timescale-reconciler`, `repo-group-sync`, `meta-cross-validation`, `meta-context`, `meta-session-checkpoint`, `meta-continuous-learning`, `meta-using-agent-skills`.
 - **Quy trình chuẩn:**
   1. Trước khi phân tích spec, bóc tách UI hoặc viết test, chạy `/sync` (`npm run sync`) để cập nhật mã nguồn mới nhất của toàn bộ các repo microservices trong nhóm.
-  2. Khi cần kiểm tra chất lượng dữ liệu thị trường KRX MDDS trên TimescaleDB Production/UAT, chạy `/db-recon` để quét sai lệch số lượng bản ghi (count parity), trôi giá/khối lượng (value drift), dữ liệu trễ và khoảng trống nến OHLC trên 11 topics nghiệp vụ.
+  2. Khi cần kiểm tra chất lượng dữ liệu thị trường KRX MDDS trên TimescaleDB UAT, chạy `/db-recon` để quét sai lệch số lượng bản ghi (count parity), trôi giá/khối lượng (value drift), dữ liệu trễ và khoảng trống nến OHLC trên 11 topics nghiệp vụ.
   3. Sử dụng `meta-cross-validation` (`node plugins/core/skills/meta-cross-validation/assets/trace-check.js {issueKey}`) để thẩm định ma trận truy vết giữa `spec/final.md` và `test/` (xuất `trace/matrix.md` và `trace/gaps.md`).
 
 ---

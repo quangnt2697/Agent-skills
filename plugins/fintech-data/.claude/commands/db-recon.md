@@ -1,11 +1,11 @@
 ---
-description: "Quét và đối chiếu độ lệch dữ liệu TimescaleDB Production giữa các bảng V3, V2 và Raw cho 11 topic MDDS"
+description: "Quét và đối chiếu độ lệch dữ liệu TimescaleDB UAT giữa các bảng V3, V2 và Raw cho 11 topic MDDS"
 ---
 
-/db-recon kích hoạt quy trình quét và đối chiếu độ lệch dữ liệu (Data Reconciliation & Parity Check) trên TimescaleDB Production (${METABASE_PROD_DB_TIMESCALE_ID}).
+/db-recon kích hoạt quy trình quét và đối chiếu độ lệch dữ liệu (Data Reconciliation & Parity Check) trên TimescaleDB UAT (${METABASE_UAT_DB_TIMESCALE_ID}).
 
 ## 1. Phạm Vi Áp Dụng
-- **Database:** TimescaleDB Production (DB ID: `${METABASE_PROD_DB_TIMESCALE_ID}`) qua Metabase Production (`${METABASE_PROD_URL}`).
+- **Database:** TimescaleDB UAT (DB ID: `${METABASE_UAT_DB_TIMESCALE_ID}`) qua Metabase UAT (`${METABASE_UAT_URL}`).
 - **Phạm vi topic:** 11 topic MDDS theo kiến trúc KRX (Ticks, Trade Extra, TopPrice, Expected Price, OHLC, Indices, Board Events, Symbol Board Events, Foreign Trading, Security Definition, Circuit Breaker / VI).
 - **Tuyệt đối loại trừ:** 100% các bảng OpenAPI (chỉ tập trung vào TimescaleDB).
 - **An toàn tuyệt đối:** 100% Read-Only (chỉ cho phép SELECT/WITH, cấm DDL/DML/LOCK).
@@ -15,21 +15,21 @@ Agent hoặc người dùng có thể thực thi thông qua CLI script `node ${A
 
 ```bash
 # Xem danh sách tất cả các query đối chiếu có sẵn
-npm run db:recon:prod -- --list
+npm run db:recon -- --list
 
 # Chạy Dashboard tổng quan đối chiếu 11 topic cho ngày giao dịch gần nhất
-npm run db:recon:prod -- master-dashboard --date YYYY-MM-DD
+npm run db:recon -- master-dashboard --date YYYY-MM-DD
 
 # Chạy đối chiếu theo từng topic cụ thể
-npm run db:recon:prod -- recon-ticks --date YYYY-MM-DD --symbol SSI
-npm run db:recon:prod -- recon-topprice --date YYYY-MM-DD --symbol SSI
-npm run db:recon:prod -- recon-expected-price --date YYYY-MM-DD
-npm run db:recon:prod -- recon-ohlc --date YYYY-MM-DD --symbol HPG
-npm run db:recon:prod -- recon-foreign-trading --date YYYY-MM-DD
-npm run db:recon:prod -- recon-missing-symbols --date YYYY-MM-DD
+npm run db:recon -- recon-ticks --date YYYY-MM-DD --symbol SSI
+npm run db:recon -- recon-topprice --date YYYY-MM-DD --symbol SSI
+npm run db:recon -- recon-expected-price --date YYYY-MM-DD
+npm run db:recon -- recon-ohlc --date YYYY-MM-DD --symbol HPG
+npm run db:recon -- recon-foreign-trading --date YYYY-MM-DD
+npm run db:recon -- recon-missing-symbols --date YYYY-MM-DD
 
-# Chạy bộ 4 câu query đối chiếu lõi (Core Suite: Ticks, TopPrices, Ticks Extra)
-npm run db:recon:core -- --date YYYY-MM-DD
+# Chạy bộ 4 câu query đối chiếu lõi (Core Suite trên UAT)
+npm run db:recon -- --suite=core --date YYYY-MM-DD
 ```
 
 ## 3. Quy Trình Phân Tích Độ Lệch

@@ -2,21 +2,17 @@
 /**
  * TimescaleDB MDDS Reconciliation Runner (`scripts/db/db-recon.js`)
  *
- * Thực thi các câu query đối chiếu (Reconciliation & Parity Check) trên TimescaleDB
- * (UAT: DB ID $METABASE_UAT_DB_TIMESCALE_ID / Prod: DB ID $METABASE_PROD_DB_TIMESCALE_ID)
- * qua Metabase API. Môi trường được chọn tự động theo biến METABASE_ENV hoặc cờ --env.
+ * Thực thi các câu query đối chiếu (Reconciliation & Parity Check) trên TimescaleDB UAT
+ * (DB ID: $METABASE_UAT_DB_TIMESCALE_ID) qua Metabase UAT API (Read-Only).
  *
  * Cách dùng:
  *   node scripts/db/db-recon.js                           # Chạy Master Dashboard cho ngày hiện tại (UAT)
- *   node scripts/db/db-recon.js --env=prod --suite=core   # Chạy 4 bài đối chiếu Core (Production)
- *   node scripts/db/db-recon.js --env=prod --suite=full   # Chạy Full Suite
+ *   node scripts/db/db-recon.js --suite=core              # Chạy 4 bài đối chiếu Core trên UAT
  *   node scripts/db/db-recon.js recon-ticks               # Chạy đối chiếu Ticks V3 vs V2
  *   node scripts/db/db-recon.js recon-ticks --symbol FPT  # Lọc theo mã FPT
  *   node scripts/db/db-recon.js --date 2026-09-08         # Lọc theo ngày cụ thể
  *   node scripts/db/db-recon.js --list                    # Liệt kê toàn bộ các câu query khả dụng
  *   npm run db:recon                                      # Lệnh npm tiện ích UAT
- *   npm run db:recon:prod                                 # Lệnh npm tiện ích Prod
- *   npm run db:recon:core                                 # Lệnh npm tiện ích Core Suite
  */
 
 import fs from 'node:fs';
@@ -147,9 +143,7 @@ async function runQuery(queryId, cliArgs = {}) {
 
     const config = getMetabaseConfig();
     const targetUrl = config.baseUrl;
-    const dbId = config.isProd
-        ? parseInt(process.env.METABASE_PROD_DB_TIMESCALE_ID || '', 10)
-        : parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
+    const dbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
 
     console.log(`\n==============================================================`);
     console.log(`🔍 TIMESCALEDB RECONCILIATION RUNNER`);
@@ -175,8 +169,7 @@ async function runQuery(queryId, cliArgs = {}) {
     } catch (err) {
         console.error(`❌ Thực thi thất bại: ${formatErrorMessage(err)}`);
         if (err.message.includes('Xác thực Metabase thất bại')) {
-            console.log(`\n👉 Gợi ý: Hãy chạy lệnh sau để mở trình duyệt đăng nhập SSO và làm mới Session Token:`);
-            console.log(`   npm run metabase:login\n`);
+            console.log(`\n👉 Gợi ý: Kiểm tra lại METABASE_UAT_URL và METABASE_UAT_API_TOKEN trong file .env.\n`);
         }
         process.exit(1);
     }
@@ -256,17 +249,12 @@ async function main() {
         return;
     }
 
-    if (cliArgs.uat) {
-        process.env.METABASE_ENV = 'uat';
-    } else if (cliArgs.prod) {
-        process.env.METABASE_ENV = 'prod';
-    } else if (cliArgs.env) {
-        process.env.METABASE_ENV = cliArgs.env;
-    }
+    // Khóa cứng môi trường UAT
+    process.env.METABASE_ENV = 'uat';
 
-    // Nếu chọn suite=core hoặc lệnh npm run db:recon:core
+    // Nếu chọn suite=core
     if (cliArgs.suite === 'core') {
-        const env = cliArgs.env || process.env.METABASE_ENV || 'prod';
+        const env = 'uat';
         const dateStr = cliArgs.date || todayVN();
         console.log(`\n==============================================================`);
         console.log(`🔍 TIMESCALEDB MDDS CORE RECONCILIATION RUNNER (4 QUERIES)`);

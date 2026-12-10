@@ -123,7 +123,7 @@ npm run n8n:setup
 > ```
 
 **Bước 1.5 — Kiểm tra xem cài đặt đã thành công 100% chưa:**
-1. **Kiểm tra giao diện Web của n8n & Host Runner Bridge:** Mở trình duyệt truy cập `http://localhost:5678` (thấy **19 workflows** ở trạng thái **Active**) và chạy `npm run bridge:status` (xác nhận Host Runner Bridge đang chạy trên cổng `5680`).
+1. **Kiểm tra giao diện Web của n8n & Host Runner Bridge:** Mở trình duyệt truy cập `http://localhost:5678` (thấy **17 workflows** ở trạng thái **Active**) và chạy `npm run bridge:status` (xác nhận Host Runner Bridge đang chạy trên cổng `5680`).
 2. **Chạy bộ kiểm định tự động của dự án:**
    ```bash
    npm test
