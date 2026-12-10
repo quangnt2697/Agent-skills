@@ -67,18 +67,39 @@ if (!dbPath) {
 
 console.log(`📁 Sử dụng n8n database: ${dbPath}`);
 
-// Tuỳ chọn --clean: Xoá sạch các bản ghi workflow cũ (giữ nguyên credentials) trước khi import lại
+// Tuỳ chọn --clean: Xoá sạch các bản ghi workflow cũ (giữ nguyên credentials & project) trước khi import lại
 if (isClean) {
   console.log('🧹 Đang dọn dẹp toàn bộ workflows cũ trong SQLite (giữ nguyên Credentials)...');
   if (isDockerRunning) {
     execSync('docker stop agent-skills-n8n', { stdio: 'ignore' });
   }
   const cleanDb = new DatabaseSync(dbPath);
-  for (const table of ['workflows_tags', 'shared_workflow', 'workflow_history', 'workflow_statistics', 'workflow_dependency', 'workflow_entity']) {
+  cleanDb.exec('PRAGMA foreign_keys = OFF;');
+  for (const table of [
+    'execution_data',
+    'execution_entity',
+    'webhook_entity',
+    'workflow_publish_history',
+    'workflow_published_version',
+    'insights_metadata',
+    'processed_data',
+    'workflows_tags',
+    'shared_workflow',
+    'workflow_history',
+    'workflow_statistics',
+    'workflow_dependency',
+    'workflow_entity'
+  ]) {
     try {
       cleanDb.exec(`DELETE FROM ${table};`);
     } catch (_) {}
   }
+  const remaining = cleanDb.prepare('SELECT COUNT(*) AS c FROM workflow_entity').get();
+  if (remaining.c > 0) {
+    cleanDb.close();
+    throw new Error(`Không thể xóa sạch workflow_entity (còn ${remaining.c} bản ghi).`);
+  }
+  cleanDb.exec('PRAGMA foreign_keys = ON;');
   cleanDb.close();
   console.log('✅ Đã xóa sạch các workflow cũ!');
   if (isDockerRunning) {
@@ -119,6 +140,16 @@ try {
 
   const db = new DatabaseSync(dbPath);
   const res = db.prepare('UPDATE workflow_entity SET active = 1, activeVersionId = versionId').run();
+  // Đảm bảo mỗi workflow đều có owner trong shared_workflow (tránh lỗi permission khi import/edit trên UI)
+  try {
+    const personalProj = db.prepare("SELECT id FROM project WHERE type = 'personal' LIMIT 1").get();
+    if (personalProj?.id) {
+      db.prepare(`
+        INSERT OR IGNORE INTO shared_workflow (workflowId, projectId, role)
+        SELECT id, ?, 'workflow:owner' FROM workflow_entity
+      `).run(personalProj.id);
+    }
+  } catch (_) {}
   // Đồng bộ workflow_history với workflow_entity để n8n v2 thực thi đúng code mới nhất của activeVersionId
   db.prepare(`
     UPDATE workflow_history
