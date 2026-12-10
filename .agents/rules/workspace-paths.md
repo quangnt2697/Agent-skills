@@ -9,8 +9,7 @@
 
 ## 2. Test Data Chỉ Dùng Metabase UAT
 - ✅ Đọc dữ liệu chứng khoán từ `$METABASE_UAT_DB_TIMESCALE_ID` (`METABASE_ENV=uat`, ưu tiên bảng v3).
-- ❌ Cấm dùng `$METABASE_PROD_DB_TIMESCALE_ID` trong QA skills, cấm hardcode giá/mã vi phạm biên độ.
-- Production DB chỉ dùng riêng cho `scripts/db/db-recon-prod.js`, `scripts/db/db-recon-core.js` (`npm run db:recon:prod`).
+- ❌ Cấm hardcode giá/mã vi phạm biên độ; mọi truy vấn Metabase đều READ-ONLY & UAT-only.
 
 ## 3. Neo Root Repo & Tạo Thư Mục Trước Khi Ghi
 ```bash

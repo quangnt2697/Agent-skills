@@ -3,7 +3,7 @@
   "trigger": {
     "positive": [
       {
-        "prompt": "Quét và đối chiếu độ lệch dữ liệu TimescaleDB Production giữa các bảng v3 v2 và raw",
+        "prompt": "Quét và đối chiếu độ lệch dữ liệu TimescaleDB UAT giữa các bảng v3 v2 và raw",
         "top_k": 1
       },
       {

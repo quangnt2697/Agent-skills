@@ -6,9 +6,8 @@
  * Chứa: loadEnv, Metabase API fetch, sanitizeQuery, applyLimit,
  *        METABASE_DB_MAP, resolveDatabaseId, getDatabaseName.
  *
- * NGUYÊN TẮC BẤT BIẾN: READ-ONLY. Chỉ kết nối UAT theo mặc định.
+ * NGUYÊN TẮC BẤT BIẾN: READ-ONLY & UAT-ONLY. Chỉ kết nối Metabase UAT.
  * Không export bất kỳ hàm ghi dữ liệu nào lên DB.
- * Production chỉ được dùng bởi scripts/db/db-recon-prod.js và db-recon-core.js
  */
 
 import fs from 'node:fs';
@@ -45,51 +44,32 @@ const METABASE_DB_MAP = {
 
 function isMetabaseMode() {
     return Boolean(
+        process.env.METABASE_UAT_URL ||
         process.env.METABASE_URL ||
+        process.env.METABASE_UAT_API_TOKEN ||
         process.env.METABASE_API_TOKEN ||
-        process.env.METABASE_SESSION_TOKEN ||
-        process.env.METABASE_PROD_URL ||
-        process.env.METABASE_PROD_SESSION_TOKEN
+        process.env.METABASE_UAT_SESSION_TOKEN ||
+        process.env.METABASE_SESSION_TOKEN
     );
 }
 
 /**
- * Phân giải cấu hình Metabase đang hoạt động (UAT vs Production)
+ * Phân giải cấu hình Metabase UAT (UAT-only, Read-only)
  */
 function getMetabaseConfig() {
-    const envVal = (process.env.METABASE_ENV || '').toLowerCase();
-    const isExplicitProd = envVal === 'prod' || envVal === 'production';
-    const prodUrl = process.env.METABASE_PROD_URL || '';
-    const currentUrl = process.env.METABASE_URL || '';
-    const isUrlProd = Boolean(prodUrl && currentUrl && currentUrl.replace(/\/+$/, '') === prodUrl.replace(/\/+$/, ''));
-    const isProd = isExplicitProd || isUrlProd;
-
-    let baseUrl;
-    let token;
-
-    if (isProd) {
-        baseUrl = (isExplicitProd ? process.env.METABASE_PROD_URL : null) || process.env.METABASE_URL || process.env.METABASE_PROD_URL || '';
-        token = process.env.METABASE_PROD_SESSION_TOKEN || process.env.METABASE_SESSION_TOKEN || process.env.METABASE_PROD_API_TOKEN || process.env.METABASE_API_TOKEN;
-    } else {
-        baseUrl = process.env.METABASE_UAT_URL || process.env.METABASE_URL || '';
-        token = process.env.METABASE_UAT_API_TOKEN || process.env.METABASE_UAT_SESSION_TOKEN || process.env.METABASE_API_TOKEN || process.env.METABASE_SESSION_TOKEN;
-    }
+    const baseUrl = process.env.METABASE_UAT_URL || process.env.METABASE_URL || '';
+    const token = process.env.METABASE_UAT_API_TOKEN || process.env.METABASE_UAT_SESSION_TOKEN || process.env.METABASE_API_TOKEN || process.env.METABASE_SESSION_TOKEN || '';
 
     return {
-        isProd,
-        baseUrl: (baseUrl || '').replace(/\/+$/, ''),
-        token: token || ''
+        isProd: false,
+        baseUrl: baseUrl.replace(/\/+$/, ''),
+        token
     };
 }
 
 function resolveDatabaseId(dbIdentifier) {
-    const { isProd } = getMetabaseConfig();
-    const timescaleId = isProd
-        ? parseInt(process.env.METABASE_PROD_DB_TIMESCALE_ID || '', 10)
-        : parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
-    const openapiId = isProd
-        ? parseInt(process.env.METABASE_PROD_DB_OPENAPI_ID || '', 10)
-        : parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10);
+    const timescaleId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
+    const openapiId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10);
     const openapiSandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10);
 
     const activeDbMap = {
@@ -114,13 +94,11 @@ function resolveDatabaseId(dbIdentifier) {
 function getDatabaseName(dbId) {
     const parsed = parseInt(dbId, 10);
     const uatTimescale = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
-    const prodTimescale = parseInt(process.env.METABASE_PROD_DB_TIMESCALE_ID || '', 10);
     const uatOpenApi = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10);
-    const prodOpenApi = parseInt(process.env.METABASE_PROD_DB_OPENAPI_ID || '', 10);
     const sandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10);
 
-    if ((uatTimescale && parsed === uatTimescale) || (prodTimescale && parsed === prodTimescale)) return 'timescale';
-    if ((uatOpenApi && parsed === uatOpenApi) || (prodOpenApi && parsed === prodOpenApi)) return 'openapi';
+    if (uatTimescale && parsed === uatTimescale) return 'timescale';
+    if (uatOpenApi && parsed === uatOpenApi) return 'openapi';
     if (sandboxId && parsed === sandboxId) return 'openapi-sandbox';
     return `db-${dbId}`;
 }

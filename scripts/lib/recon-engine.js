@@ -337,7 +337,7 @@ export async function withRecoveryRetry(fn, retries = 2) {
 /**
  * Thực thi một câu query đối chiếu lõi
  */
-export async function executeSingleCoreQuery(queryKey, dateStr, { env = 'prod', statementTimeout = 180000 } = {}) {
+export async function executeSingleCoreQuery(queryKey, dateStr, { env = 'uat', statementTimeout = 180000 } = {}) {
   const qDef = CORE_QUERIES[queryKey];
   if (!qDef) throw new Error(`Query key không hợp lệ: ${queryKey}`);
 
@@ -348,10 +348,7 @@ export async function executeSingleCoreQuery(queryKey, dateStr, { env = 'prod', 
   }
 
   const finalSql = applyLimit(check.cleanSql, 100);
-  const isProd = env === 'prod' || env === 'production';
-  const dbId = isProd
-    ? parseInt(process.env.METABASE_PROD_DB_TIMESCALE_ID || '', 10)
-    : parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
+  const dbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
 
   const start = Date.now();
   const result = await metabaseFetch('/api/dataset', {
@@ -403,7 +400,7 @@ export async function executeSingleCoreQuery(queryKey, dateStr, { env = 'prod', 
 /**
  * Thực thi toàn bộ bộ 4 câu query Core Reconciliation
  */
-export async function runCoreReconciliation({ date, env = 'prod', statementTimeout = 180000 } = {}) {
+export async function runCoreReconciliation({ date, env = 'uat', statementTimeout = 180000 } = {}) {
   const targetDate = date || todayVN();
   const results = {};
   const errors = {};
@@ -494,10 +491,9 @@ export function formatCoreReport(outcome) {
 }
 
 /**
- * Kiểm tra đối chiếu chéo trước giờ mở phiên: UAT vs PROD (Pre-Market Environment Sync Check)
+ * Kiểm tra trạng thái giá tham chiếu/trần/sàn trước giờ mở phiên trên TimescaleDB UAT.
  */
 export async function checkPreMarketSync({ statementTimeout = 60000 } = {}) {
-  const prodDbId = parseInt(process.env.METABASE_PROD_DB_TIMESCALE_ID || '', 10);
   const uatDbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
 
   const querySql = `
@@ -511,12 +507,6 @@ export async function checkPreMarketSync({ statementTimeout = 60000 } = {}) {
     ORDER BY market_id;
   `;
 
-  const prodResult = await metabaseFetch('/api/dataset', {
-    method: 'POST',
-    timeout: statementTimeout,
-    body: JSON.stringify({ database: prodDbId, type: 'native', native: { query: querySql } })
-  });
-
   const uatResult = await metabaseFetch('/api/dataset', {
     method: 'POST',
     timeout: statementTimeout,
@@ -525,7 +515,6 @@ export async function checkPreMarketSync({ statementTimeout = 60000 } = {}) {
 
   return {
     timestamp: new Date().toISOString(),
-    prod: prodResult?.data?.rows || [],
     uat: uatResult?.data?.rows || []
   };
 }
