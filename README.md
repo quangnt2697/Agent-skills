@@ -65,7 +65,7 @@ Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=20), 
 git clone https://github.com/quangnt2697/Agent-skills.git
 cd Agent-skills
 npm run setup:mac     # Tự động cài Colima + Docker + agent-browser + n8n + Host Bridge + 3 Agents
-npm test              # Kiểm tra toàn bộ hệ thống (10 gates + 278 unit tests + 159 evals)
+npm test              # Kiểm tra toàn bộ hệ thống (10 gates + toàn bộ unit tests + skill evals)
 ```
 
 ### Cách 3: Cài đặt từng bước tường minh (Step-by-Step kèm n8n)
@@ -192,7 +192,7 @@ plugins/qa/
 | `/qa-auto-design {issueKey}`            | Sinh automation test code (Playwright/Pytest)          |
 | `/qa-run-test {issueKey}`               | Chạy tests + xuất báo cáo                              |
 | `/qa-code2spec {path}`                  | Reverse engineer code → spec                           |
-| `/qa-squash-push`                       | Push kết quả test lên Squash TM                        |
+| `/qa-squash-push`                       | Đẩy kịch bản BDD Gherkin (`.feature`) lên Squash TM   |
 
 ### Code Reviewer, Security & WebPerf Commands (`plugins/code-reviewer`)
 
@@ -208,15 +208,21 @@ plugins/qa/
 | Command                    | Chức năng                                              |
 |----------------------------|--------------------------------------------------------|
 | `/sm-sprint-planning`      | Lập kế hoạch Sprint, tính velocity, kéo backlog        |
-| `/sm-daily-standup`        | Báo cáo tiến độ hằng ngày, phân tích tải công việc DEV |
+| `/sm-daily-standup`        | Báo cáo tiến độ hằng ngày, phân tích tải công việc team |
 | `/sm-impediment-triage`    | Phát hiện và xử lý ticket bị kẹt/treo                  |
 | `/sm-sprint-retrospective` | Tổng kết Sprint, rút kinh nghiệm và đề xuất cải tiến   |
+
+### Fintech Data Commands (`plugins/fintech-data`)
+
+| Command                | Chức năng                                                                 |
+|------------------------|---------------------------------------------------------------------------|
+| `/db-recon [date]`     | Đối chiếu dữ liệu thị trường KRX MDDS trên TimescaleDB Production (11 topics) |
 
 ### E2E Pipeline (`plugins/core`)
 
 | Command                    | Chức năng                                       |
 |----------------------------|-------------------------------------------------|
-| `/e2e-delivery {issueKey}` | **Full SDLC pipeline** (BA → DEV → QA → Review) |
+| `/e2e-delivery {issueKey}` | **Full SDLC pipeline** (BA → QA → Review) |
 
 ### Meta / Session / Sync Commands (`plugins/core`)
 
@@ -388,7 +394,7 @@ MIT License — Xem [LICENSE](LICENSE)
 Forked from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) và tùy chỉnh cho:
 - Domain: Tài chính - Chứng khoán - Ngân hàng
 - Language: Tiếng Việt cho tất cả artifacts
-- Workflow: BA/PO → QA → DEV pipeline với full traceability
+- Workflow: BA/PO → QA → Review pipeline với full traceability
 
 ---
 

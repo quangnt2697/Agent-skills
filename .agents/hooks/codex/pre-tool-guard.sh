@@ -17,66 +17,61 @@ if [[ -z "$INPUT" ]]; then
   exit 0
 fi
 
-# Tách thông tin bằng node (không phụ thuộc jq, hỗ trợ tool_input dạng string JSON và apply_patch đa file)
-PARSED="$(INPUT_JSON="$INPUT" node -e '
+# Parse + chạy kiểm tra trong 1 tiến trình Node duy nhất (tránh spawn 4x node -e mỗi tool call)
+exec env ROOT_DIR="$ROOT_DIR" INPUT_JSON="$INPUT" node -e '
+  const { spawnSync } = require("node:child_process");
+  const path = require("node:path");
+
+  const rootDir = process.env.ROOT_DIR || process.cwd();
   let d = {};
-  try { d = JSON.parse(process.env.INPUT_JSON || "{}"); } catch {}
+  try { d = JSON.parse(process.env.INPUT_JSON || "{}"); } catch { process.exit(0); }
+
   let ti = d.tool_input ?? d.input ?? d.arguments ?? {};
   if (typeof ti === "string") {
     try { ti = JSON.parse(ti); } catch { ti = { patch: ti }; }
   }
-  const cmd = ti.command || ti.cmd || d.command || "";
+
+  const cmd = String(ti.command || ti.cmd || d.command || "");
   const filePaths = [];
   if (ti.file_path) filePaths.push(String(ti.file_path).trim());
   else if (ti.path) filePaths.push(String(ti.path).trim());
-  const content = ti.content || ti.new_string || ti.patch || (typeof d.tool_input === "string" ? d.tool_input : "") || "";
-  if (typeof content === "string") {
+
+  const content = String(
+    ti.content || ti.new_string || ti.patch || (typeof d.tool_input === "string" ? d.tool_input : "") || ""
+  );
+  if (content) {
     for (const m of content.matchAll(/^\*\*\* (?:Add|Update|Delete) File:\s*(.+)$/gm)) {
       const fp = m[1].trim();
       if (fp && !filePaths.includes(fp)) filePaths.push(fp);
     }
   }
-  process.stdout.write(JSON.stringify({ cmd, filePaths, content }));
-' 2>/dev/null || echo '{"cmd":"","filePaths":[],"content":""}')"
 
-CMD="$(node -e "const o=JSON.parse(process.argv[1]);process.stdout.write(o.cmd||'')" "$PARSED")"
-CONTENT="$(node -e "const o=JSON.parse(process.argv[1]);process.stdout.write(o.content||'')" "$PARSED")"
-FILE_PATHS_NL="$(node -e "const o=JSON.parse(process.argv[1]);process.stdout.write((o.filePaths||[]).join('\n'))" "$PARSED")"
+  const runCore = (script, args) => {
+    const res = spawnSync("bash", [path.join(rootDir, ".agents/hooks/core", script), ...args], {
+      encoding: "utf8",
+      cwd: rootDir,
+    });
+    if (res.status !== 0) {
+      const msg = (res.stderr || res.stdout || "").trim();
+      if (msg) process.stderr.write(msg + "\n");
+      process.exit(2);
+    }
+  };
 
-if [[ -n "$CMD" ]]; then
-  if echo "$CMD" | grep -qE "git[[:space:]]+commit"; then
-    if ! ERR_MSG=$(bash "$ROOT_DIR/.agents/hooks/core/check-branch.sh" 2>&1); then
-      echo "$ERR_MSG" >&2
-      exit 2
-    fi
-  fi
-  if echo "$CMD" | grep -qE "git[[:space:]]+reset[[:space:]]+--hard|git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f|git[[:space:]]+push[[:space:]]+.*(--force|-f)|(pip|pip3)[[:space:]]+install|npm[[:space:]]+(i|install)\b|rm[[:space:]]+-rf[[:space:]]+(/|~|\.\.)"; then
-    echo "⚠️ [AUTONOMY GUARD] Lệnh nhạy cảm/nguy hiểm bị chặn trên hook Codex: '$CMD'." >&2
-    exit 2
-  fi
-  if ! ERR_MSG=$(bash "$ROOT_DIR/.agents/hooks/core/check-qa-log.sh" "$CMD" 2>&1); then
-    echo "$ERR_MSG" >&2
-    exit 2
-  fi
-fi
+  if (cmd) {
+    if (/git\s+commit/.test(cmd)) runCore("check-branch.sh", []);
+    if (/git\s+reset\s+--hard|git\s+clean\s+-[a-zA-Z]*f|git\s+push\s+.*(--force|-f)|(pip|pip3)\s+install|npm\s+(?:i|install)\b|rm\s+-rf\s+(?:\/|~|\.\.)/.test(cmd)) {
+      process.stderr.write(`⚠️ [AUTONOMY GUARD] Lệnh nhạy cảm/nguy hiểm bị chặn trên hook Codex: '\''${cmd}'\''.\n`);
+      process.exit(2);
+    }
+    runCore("check-qa-log.sh", [cmd]);
+  }
 
-FIRST_FILE=""
-if [[ -n "$FILE_PATHS_NL" ]]; then
-  while IFS= read -r FP; do
-    [[ -z "$FP" ]] && continue
-    [[ -z "$FIRST_FILE" ]] && FIRST_FILE="$FP"
-    if ! ERR_MSG=$(bash "$ROOT_DIR/.agents/hooks/core/check-workspace-path.sh" "$FP" 2>&1); then
-      echo "$ERR_MSG" >&2
-      exit 2
-    fi
-  done <<< "$FILE_PATHS_NL"
-fi
+  for (const fp of filePaths) {
+    if (fp) runCore("check-workspace-path.sh", [fp]);
+  }
 
-if [[ -n "$CONTENT" ]]; then
-  if ! ERR_MSG=$(bash "$ROOT_DIR/.agents/hooks/core/check-secrets.sh" "$FIRST_FILE" "$CONTENT" 2>&1); then
-    echo "$ERR_MSG" >&2
-    exit 2
-  fi
-fi
-
-exit 0
+  if (content) {
+    runCore("check-secrets.sh", [filePaths[0] || "", content]);
+  }
+'

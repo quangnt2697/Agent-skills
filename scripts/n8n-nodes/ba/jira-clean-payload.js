@@ -458,14 +458,16 @@ try {
     const nodeSyncHttp = ({ method = 'GET', targetUrl, headers = {}, body = null, outFile = null, timeoutMs = 12000 }) => {
       try {
         const { spawnSync } = require('child_process');
+        // Truyền headers/body qua stdin để tránh lộ Authorization token trong process.argv (ps aux)
         const inlineCode = `
           const fs = require('fs');
-          const [m, u, hJson, b, out, tMs] = process.argv.slice(1);
+          const [m, u, out, tMs] = process.argv.slice(1);
+          const stdinCfg = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), Number(tMs) || 12000);
           (async () => {
-            const opts = { method: m, headers: JSON.parse(hJson || '{}'), signal: ctrl.signal };
-            if (b) opts.body = b;
+            const opts = { method: m, headers: stdinCfg.headers || {}, signal: ctrl.signal };
+            if (stdinCfg.body) opts.body = stdinCfg.body;
             const res = await fetch(u, opts);
             if (!res.ok) process.exit(1);
             if (out) {
@@ -478,8 +480,14 @@ try {
         `;
         const r = spawnSync('node', [
           '-e', inlineCode,
-          method, targetUrl, JSON.stringify(headers), body || '', outFile || '', String(timeoutMs)
-        ], { env: childEnv, encoding: 'utf8', timeout: timeoutMs + 3000, maxBuffer: 16 * 1024 * 1024 });
+          method, targetUrl, outFile || '', String(timeoutMs)
+        ], {
+          input: JSON.stringify({ headers, body: body || '' }),
+          env: childEnv,
+          encoding: 'utf8',
+          timeout: timeoutMs + 3000,
+          maxBuffer: 16 * 1024 * 1024
+        });
         return r.status === 0 ? (outFile ? true : (r.stdout || '')) : null;
       } catch (_) {
         return null;

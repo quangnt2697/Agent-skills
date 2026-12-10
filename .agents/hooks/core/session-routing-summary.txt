@@ -1,0 +1,7 @@
+[agent-skills] Định tuyến nhanh (đọc chi tiết khi cần tại plugins/core/skills/meta-using-agent-skills/SKILL.md):
+- BA/PO: /ba-interview (ý tưởng) | /ba-spec /ba-refine (spec Jira) | /ba-user-stories | /ba-gap-analysis | /ba-prioritize | /flowchart | ba-design-mockup
+- QA/SDET: /qa-code2spec | /qa-test-design | /qa-auto-design | /qa-run-test | /qa-squash-push | /qa-full-pipeline | /e2e-delivery
+- Review/Sec/Perf: /cr-review | /cr-code-simplify | /security-audit | /webperf-audit
+- Scrum & Ops: /sm-sprint-planning | /sm-daily-standup | /sm-impediment-triage | /sm-sprint-retrospective | /sync | /db-recon
+- Core/Meta: /save-checkpoint | /load-checkpoint | /learn | meta-cross-validation | meta-context
+<SUBAGENT-STOP>Nếu là subagent thực thi tác vụ hẹp, bỏ qua bảng định tuyến này và tập trung 100% vào prompt được giao.</SUBAGENT-STOP>

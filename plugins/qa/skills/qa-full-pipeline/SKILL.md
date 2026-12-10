@@ -36,7 +36,7 @@ metadata:
 - `/qa-full-pipeline {issueKey}`: Chạy tự động xuyên suốt từ Phase 0 đến Phase 4 (tuân thủ Autonomy Contract).
 - `/qa-full-pipeline {issueKey} --step`: Dừng lại sau mỗi phase để người dùng duyệt kết quả.
 - `/qa-full-pipeline {issueKey} --resume=phase2`: Tiếp tục chạy từ một phase cụ thể nếu trước đó bị gián đoạn.
-- `/qa-full-pipeline {issueKey} --no-automation`: Chỉ Phase 0-1 (dùng cho QA track chạy song song trong `e2e-delivery`).
+- `/qa-full-pipeline {issueKey} --no-automation`: Chỉ chạy Phase 0-1 (dừng ở `checklist.md` & `.feature`).
 - `/qa-full-pipeline {issueKey} --no-squash`: Không đẩy Squash TM.
 
 ## ⚡ Quy Tắc Output File (Output File Rules — Bắt buộc tuân thủ)

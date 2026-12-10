@@ -46,6 +46,18 @@ console.log(JSON.stringify(files));
 FILE_COUNT="$(echo "$WORKSPACE_SNAPSHOT" | jq 'length' 2>/dev/null || echo "0")"
 
 if [[ -n "$CHANGED_FILES" || "$FILE_COUNT" -gt 0 ]]; then
+  # Chống spam auto-save.json và memory.db khi trạng thái workspace không đổi giữa các lượt Stop
+  SNAPSHOT_HASH="$(printf '%s\n%s\n%s' "$CURRENT_BRANCH" "$CHANGED_FILES" "$WORKSPACE_SNAPSHOT" | shasum -a 256 2>/dev/null | awk '{print $1}' || sha256sum 2>/dev/null | awk '{print $1}' || echo "")"
+  HASH_FILE="$CHECKPOINT_DIR/.last-snapshot-hash"
+  PREV_HASH=""
+  if [[ -f "$HASH_FILE" ]]; then
+    PREV_HASH="$(cat "$HASH_FILE" 2>/dev/null || true)"
+  fi
+
+  if [[ -n "$SNAPSHOT_HASH" && "$SNAPSHOT_HASH" == "$PREV_HASH" && -f "$CHECKPOINT_DIR/auto-save.json" ]]; then
+    exit 0
+  fi
+
   # Tạo file auto-save.json an toàn qua jq (chống injection ký tự đặc biệt trong tên branch/file)
   jq -n \
     --arg timestamp "$TIMESTAMP" \
@@ -61,6 +73,9 @@ if [[ -n "$CHANGED_FILES" || "$FILE_COUNT" -gt 0 ]]; then
       changed_workspace_files: ($snapshot | map(.path)),
       workspace_files_snapshot: $snapshot
     }' > "$CHECKPOINT_DIR/auto-save.json"
+  if [[ -n "$SNAPSHOT_HASH" ]]; then
+    printf '%s' "$SNAPSHOT_HASH" > "$HASH_FILE"
+  fi
   echo "[agent-skills hooks] Đã tự động lưu snapshot phiên vào $CHECKPOINT_DIR/auto-save.json ($FILE_COUNT files)" >&2
 
   # Ghi observation gọn vào SQLite FTS5 memory store (non-blocking, không bao giờ làm lỗi hook)

@@ -232,6 +232,12 @@ export const mappings = [
     nodeName: '4. Format Response',
     nodeId: 'format-response',
     scriptFile: 'scripts/n8n-nodes/qa/web-ui-format-response.js'
+  },
+  {
+    workflowFile: 'n8n-workflows/data-recon/local-workspace-resolver.json',
+    nodeName: 'Resolve Workspace Path',
+    nodeId: '3',
+    scriptFile: 'scripts/n8n-nodes/ops/local-workspace-resolver.js'
   }
 ];
 

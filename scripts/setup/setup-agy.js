@@ -196,19 +196,37 @@ if (!isUnlink) {
     }
   }
 
-  // Đồng bộ AGENTS.md sang ~/.gemini/config/AGENTS.md (Áp dụng Global cho Antigravity IDE)
+// Nội dung tóm tắt toàn cục gọn (~2.5 KB) để tránh nạp trùng 20 KB AGENTS.md khi mở chính repo agent-skills
+function buildLeanGlobalAgentsMd() {
+  return `# Luật Toàn Cục — Agent Skills (Global Antigravity / Gemini CLI)
+
+> Bản rút gọn toàn cục (tránh trùng lặp với \`AGENTS.md\` gốc khi làm việc trong repo \`agent-skills\`).
+> Chi tiết đầy đủ nằm tại \`~/.gemini/config/rules/\` và \`~/.gemini/config/references/\`.
+
+## 1. Vai Trò & Phạm Vi
+- Đảm nhận 6 persona: **BA/PO**, **QA/SDET**, **Scrum Master**, **Code Reviewer**, **Security Auditor**, **Web Performance Auditor**.
+- Tuân thủ Permission Tiers (\`rules/autonomy-contract.md\`), Grounding (\`rules/grounding-contract.md\`), và Action-First (\`rules/action-first-adhd.md\`).
+- Không copy-paste code diff ra chat cho tác vụ MUTATION; dùng Tool Call trực tiếp.
+- Mặc định **Single-Task Hard Stop** sau khi hoàn thành artifact mục tiêu (trừ khi chạy Orchestrator hoặc \`--auto\`).
+
+## 2. Đường Dẫn, Dữ Liệu & Công Cụ Bắt Buộc
+- **Workspace Output:** Mọi artifact phải nằm dưới \`workspace/issues/{issueKey}/\`, \`workspace/sprints/{sprintId}/\` hoặc \`workspace/adhoc/{slug}/\` (\`rules/workspace-paths.md\`). Cấm tạo \`reports/\`, \`docs/\`, \`output/\` ở gốc dự án.
+- **Dữ liệu chứng khoán:** Đọc từ Metabase UAT / TimescaleDB (\`\${METABASE_UAT_DB_TIMESCALE_ID}\`, ưu tiên v3); cấm bịa mã/giá vi phạm biên độ. Tra cứu nghiệp vụ tại \`~/.gemini/config/references/securities-domain-rules.md\`.
+- **QA API/WS:** Bắt buộc đọc \`sdk-map.json\` của \`qa-auto-design\` trước khi viết code test mới.
+- **Web UI / Playwright:** ỦY QUYỀN qua \`scripts/lib/n8n-client.js\` (Host Runner Bridge); cấm tự chạy Chromium trong shell sandbox. (Ngoại lệ: dùng plugin Chrome DevTools cho CWV/a11y/cookie/memory; dùng \`ba-design-flowchart/assets/export.py\` để render diagram HTML tĩnh).
+- **n8n-First:** Ưu tiên \`scripts/lib/n8n-client.js\` cho Jira/Confluence/Standup; nếu n8n offline → báo \`npm run n8n\` và DỪNG.
+- **Git & Confidence:** Không commit trực tiếp vào \`main\`/\`master\` (\`rules/git-workflow.md\`); luôn kèm \`## 📊 Confidence Assessment\` (\`rules/confidence-level.md\`).
+`;
+}
+
+// Đồng bộ AGENTS.md sang ~/.gemini/config/AGENTS.md (bản rút gọn toàn cục để tránh duplicate token bloat)
   if (fs.existsSync(sourceAgentsMd)) {
     try {
       fs.rmSync(targetAgentsMd, { recursive: true, force: true });
-      if (isSymlink) {
-        fs.symlinkSync(sourceAgentsMd, targetAgentsMd, 'file');
-        console.log(`  ✅ Đã liên kết symlink luật hệ thống: AGENTS.md -> ~/.gemini/config/AGENTS.md`);
-      } else {
-        fs.copyFileSync(sourceAgentsMd, targetAgentsMd);
-        console.log(`  ✅ Đã đồng bộ luật hệ thống toàn cục: AGENTS.md -> ~/.gemini/config/AGENTS.md`);
-      }
+      fs.writeFileSync(targetAgentsMd, buildLeanGlobalAgentsMd(), 'utf8');
+      console.log('  ✅ Đã ghi luật toàn cục rút gọn: ~/.gemini/config/AGENTS.md (tránh nạp trùng 20 KB)');
     } catch (err) {
-      console.warn(`  ⚠️ Cảnh báo khi liên kết/sao chép AGENTS.md: ${err.message}`);
+      console.warn(`  ⚠️ Cảnh báo khi ghi ~/.gemini/config/AGENTS.md: ${err.message}`);
     }
   }
 

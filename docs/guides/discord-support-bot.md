@@ -102,6 +102,12 @@ npm run discord:bot
 npm run discord:up      # Khởi động container agent-skills-discord-bot (restart: unless-stopped)
 npm run discord:logs    # Xem log realtime
 npm run discord:down    # Tạm dừng container
+
+# 4. Nạp & tra cứu Knowledge Base (Phase 2)
+npm run discord:kb:ingest      # Quét references/ & config/kb/docs/ vào SQLite FTS5
+npm run discord:kb:confluence  # Quét tài liệu Confluence đã cấu hình
+npm run discord:kb:scan        # Quét lịch sử Q&A trên Discord
+npm run discord:kb:ask         # Test hỏi đáp trực tiếp trên KB
 ```
 
 Khi thấy log:

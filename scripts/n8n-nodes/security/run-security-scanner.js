@@ -29,9 +29,17 @@ const allowedRoots = [
 ].filter(Boolean);
 
 const requestedPath = body.projectPath ? path.resolve(String(body.projectPath)) : defaultRoot;
-const isInsideAllowed = allowedRoots.some(
-  (root) => requestedPath === root || requestedPath.startsWith(root + path.sep)
-);
+let resolvedRealPath = requestedPath;
+try {
+  if (fs.existsSync(requestedPath)) resolvedRealPath = fs.realpathSync(requestedPath);
+} catch (_) {}
+const isInsideAllowed = allowedRoots.some((root) => {
+  let r = path.resolve(root);
+  try {
+    if (fs.existsSync(r)) r = fs.realpathSync(r);
+  } catch (_) {}
+  return resolvedRealPath === r || resolvedRealPath.startsWith(r + path.sep);
+});
 
 let auditOutput = '';
 if (!isInsideAllowed || !fs.existsSync(requestedPath) || !fs.statSync(requestedPath).isDirectory()) {

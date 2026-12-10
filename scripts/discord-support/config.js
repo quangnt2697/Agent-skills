@@ -79,10 +79,15 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
     .map(resolveSlackRef)
     .filter(Boolean);
 
+  const defaultDiscordDb = path.join(rootDir, '.discord-data', 'discord-support.db');
+  const legacyDiscordDb = path.join(rootDir, '.n8n-data', 'discord-support.db');
+  const resolvedDbPath = String(env.DISCORD_DB_PATH || '').trim()
+    || (!fs.existsSync(defaultDiscordDb) && fs.existsSync(legacyDiscordDb) ? legacyDiscordDb : defaultDiscordDb);
+
   return {
     rootDir,
     configSource: path.relative(rootDir, cfgPath),
-    dbPath: path.join(rootDir, '.n8n-data', 'discord-support.db'),
+    dbPath: resolvedDbPath,
     discord: {
       botToken: String(env.DISCORD_BOT_TOKEN || '').trim(),
       guildId: String(env.DISCORD_GUILD_ID || '').trim(),

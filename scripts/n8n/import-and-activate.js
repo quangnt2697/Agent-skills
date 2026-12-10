@@ -11,7 +11,7 @@
  */
 
 import { DatabaseSync } from 'node:sqlite';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -103,7 +103,7 @@ if (isDockerRunning) {
 
   for (const sub of subDirs) {
     try {
-      execSync(`docker exec agent-skills-n8n n8n import:workflow --separate --input="/workspace/n8n-workflows/${sub}"`, { stdio: 'inherit' });
+      execFileSync('docker', ['exec', 'agent-skills-n8n', 'n8n', 'import:workflow', '--separate', `--input=/workspace/n8n-workflows/${sub}`], { stdio: 'inherit' });
     } catch (err) {
       console.warn(`⚠️ Import ${sub} có cảnh báo:`, err.message);
     }
@@ -140,7 +140,7 @@ try {
         execSync('sleep 1');
       }
     }
-    console.log(`🎉 Hoàn tất! n8n đã sẵn sàng tại ${n8nBaseUrl} (18/18 workflows active)`);
+    console.log(`🎉 Hoàn tất! n8n đã sẵn sàng tại ${n8nBaseUrl} (${res.changes} workflows active)`);
   }
 } catch (err) {
   console.error('❌ Lỗi kích hoạt SQLite workflows:', err.message);

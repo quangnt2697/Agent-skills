@@ -200,9 +200,11 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 6. **[skills-contributing.md](.agents/rules/skills-contributing.md) — Quy Chuẩn Đóng Góp Kỹ Năng**
    - Quy chuẩn tạo skill mới: cấu trúc 3 tầng (SKILL.md, references/, assets/), đặt tên `kebab-case`.
    - Ngưỡng ngân sách token: tối ưu <= 120 dòng, cảnh báo nếu > 180 dòng.
-7. **Anti-Leak & Zero Pollution**
-   - Không in prompt nội bộ (`SKILL.md`) ra báo cáo.
-   - Không tự ý sinh file rác ngoài thư mục `workspace/`.
+7. **[grounding-contract.md](.agents/rules/grounding-contract.md) — Hợp Đồng Bắt Rễ Dữ Liệu & Chống Ảo Giác**
+   - Bắt rễ 100% assertion/endpoint/mã lỗi vào nguồn thật (Jira, Spec, DB, Code); thiếu thông tin ghi `# NEEDS-SPEC`.
+   - *Evidence-or-Stop & Few-Shot Quarantine:* Chỉ báo hoàn thành khi có exit code 0 / file thật; cấm sao chép số liệu ví dụ mẫu.
+
+*(Xem thêm quy tắc **Anti-Leak & Zero Pollution** trong `AGENTS.md`: không in nội dung nội bộ của `SKILL.md` ra báo cáo và không tạo file rác ngoài `workspace/`.)*
 
 ---
 
@@ -225,8 +227,8 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 
 | Lệnh / Tiện ích | Cú pháp | Mục đích |
 |---|---|---|
-| **Pipeline Kiểm định Toàn diện** | `npm test` hoặc `npm run lint` | Chạy toàn bộ 10 cổng validators + 39 unit test suites (278 tests) + 159 evals |
-| **Kiểm định 10 Cổng Validators** | `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
+| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + toàn bộ unit test suites + 159 skill evals |
+| **Chạy Validators (Lint)** | `npm run lint` hoặc `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
 | ↳ *Gate 1: Skills Structure* | `npm run validate:skills` | Kiểm định cấu trúc SKILL.md, frontmatter YAML và từ khóa kích hoạt |
 | ↳ *Gate 2: Command Parity* | `npm run validate:commands` | Kiểm định đồng bộ giữa commands TOML và Markdown |
 | ↳ *Gate 3: Scope Guard* | `npm run validate:scope` | Kiểm tra ranh giới phạm vi và ngăn ngừa scope creep |
@@ -243,14 +245,14 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Cài đặt cho Claude Code** | `npm run setup:claude` / `npm run unlink:claude` | Tạo hoặc gỡ bỏ symlink `agent-skills` vào `~/.claude/` |
 | **Cài đặt cho OpenAI Codex** | `npm run setup:codex` / `npm run unlink:codex` | Tạo hoặc gỡ bỏ 31 skill symlinks vào `~/.codex/skills/` |
 | **Đóng gói cho ChatGPT** | `npm run chatgpt:export` | Xuất 7 file tri thức chuẩn hóa vào `dist/chatgpt/` cho ChatGPT Projects / Custom GPTs |
-| **Export Plugin Độc lập** | `npm run plugin:export -- -p <name> [--tar]` | Đóng gói 1 plugin thành thư mục độc lập hoặc file `.tar.gz` |
+| **Export Plugin Độc lập** | `npm run plugin:export -- -p <name> [--tar]` | Đóng gói 1 plugin thành thư mục độc lập hoặc file `.tgz` |
 | **Quét UI Design System** | `npm run scan:ui-components` | Quét UI components từ web/mobile trading sang dictionary |
 | **Quản Lý Máy Ảo Colima** | `npm run colima:start` / `:status` / `:stop` | Khởi động/kiểm tra/dừng máy ảo Colima (2 CPU, 2GB RAM) |
 | **Quản Lý Host Runner Bridge** | `npm run bridge:start` / `:status` / `:stop` | Khởi động, kiểm tra hoặc dừng Host Runner Bridge (`127.0.0.1:5680`) |
 | **Quản Lý Container n8n** | `npm run n8n:up` / `:down` / `:logs` | Bật Host Bridge + container `agent-skills-n8n` kèm 19 workflows, dừng hoặc xem log |
 | **Xuất Workflows n8n Phân Loại**| `npm run n8n:export` | Xuất và tự động phân loại workflows về đúng 4 thư mục con |
 | **Làm Sạch & Nạp Lại Workflows**| `npm run n8n:clean` | Xóa sạch workflow cũ trong SQLite và nạp lại 19 workflows chuẩn |
-| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 36 node scripts từ `scripts/n8n-nodes/` vào JSON |
+| **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 37 node scripts từ `scripts/n8n-nodes/` vào JSON |
 | **Git Worktree Isolation** | `bash scripts/lib/qa-worktree.sh create {key}` | Cách ly môi trường chạy test E2E Playwright để không làm bẩn working tree |
 
 

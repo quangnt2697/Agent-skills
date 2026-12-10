@@ -21,10 +21,7 @@ const REPO_KNOWLEDGE_FILES = [
   { relPath: 'references/securities/05-market-data-mdds.md', title: 'Dữ liệu thị trường Real-time (MDDS / KRX)' },
   { relPath: 'references/securities/01-market-structure.md', title: 'Cấu trúc thị trường & Sàn HOSE/HNX/UPCOM' },
   { relPath: 'references/securities/04-volatility-and-halts.md', title: 'Biên độ giá & Tạm ngừng giao dịch (Halt)' },
-  { relPath: 'references/securities-domain-rules.md', title: 'Quy tắc nghiệp vụ Chứng khoán & Giá' },
-  { relPath: 'plugins/qa/skills/qa-auto-design/references/sdk-map.json', title: 'OpenAPI & MarketData Python SDK Map' },
-  { relPath: 'workspace/issues/G3PTP-15771/spec/final.md', title: 'Hướng dẫn OpenAPI Sandbox (G3PTP-15771)' },
-  { relPath: 'workspace/issues/G3PTP-17734/spec/final.md', title: 'Rà soát dữ liệu giá OHLC Cơ sở / Index / Phái sinh (G3PTP-17734)' }
+  { relPath: 'references/securities-domain-rules.md', title: 'Quy tắc nghiệp vụ Chứng khoán & Giá' }
 ];
 
 const SUPPORTED_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.csv', '.docx', '.xlsx', '.pdf']);
@@ -190,6 +187,10 @@ export async function extractDocumentText(filePath, { geminiCfg, rootDir } = {})
         } catch (err) {
           console.warn(`[kb-ingest] PDFKit lỗi ${path.basename(filePath)}:`, err.message);
         }
+      }
+      if (String(process.env.DISCORD_KB_ALLOW_GEMINI_PDF || '').toLowerCase() !== 'true') {
+        console.warn(`[kb-ingest] Bỏ qua PDF chưa trích xuất cục bộ (đặt DISCORD_KB_ALLOW_GEMINI_PDF=true nếu cho phép gửi PDF lên Gemini): ${path.basename(filePath)}`);
+        return '';
       }
       try {
         return await extractPdfViaGemini(filePath, geminiCfg, rootDir);

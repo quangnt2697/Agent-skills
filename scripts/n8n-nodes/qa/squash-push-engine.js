@@ -1,23 +1,25 @@
-const { exec, spawnSync } = require('child_process');
+const { execFile, spawnSync } = require('child_process');
 const util = require('util');
 const fs = require('fs');
 const path = require('path');
-const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
+
+const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
 
 const input = $input.first();
 const resolveRes = input.json || {};
 const context = $('Extract & Prepare Input').first()?.json || {};
-const issueKey = context.issueKey || resolveRes.issueKey || '';
+const issueKey = String(context.issueKey || resolveRes.issueKey || '').trim().toUpperCase();
 const project = context.project || resolveRes.project || '';
 const triggerSource = context._triggerSource || context.triggerSource || 'internal';
 const userName = context.userName || 'User';
 
-if (!issueKey) {
+if (!issueKey || !ISSUE_KEY_RE.test(issueKey)) {
   return [{
     json: {
       success: false,
       isError: true,
-      reportText: '🚨 **[Squash Push Lỗi]** Không tìm thấy mã `issueKey` trong yêu cầu.\n> Cú pháp: `/agent [project] push-squash <issueKey>`',
+      reportText: '🚨 **[Squash Push Lỗi]** Mã `issueKey` thiếu hoặc không hợp lệ.\n> Cú pháp: `/agent [project] push-squash <issueKey>`',
       _triggerSource: triggerSource,
       userName
     }
@@ -188,10 +190,8 @@ if (!hasLocalShellDeps) {
   }
 }
 
-const cmd = `bash "${scriptPath}" "${issueKey}" "${namejira || issueKey}" "${absFeatureFile}"`;
-
 try {
-  const result = await execAsync(cmd, {
+  const result = await execFileAsync('bash', [scriptPath, issueKey, namejira || issueKey, absFeatureFile], {
     cwd: projectRoot,
     timeout: 180000,
     encoding: 'utf-8',

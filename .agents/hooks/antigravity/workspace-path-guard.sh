@@ -26,6 +26,7 @@ CONTENT="$(echo "$INPUT" | jq -r '
   .toolCall.args.Replacement //
   .toolCall.args.CodeContent //
   .toolCall.args.ReplacementContent //
+  (if (.toolCall.args.ReplacementChunks | type) == "array" then (.toolCall.args.ReplacementChunks | map(.ReplacementContent // empty) | join("\n")) else empty end) //
   .toolCall.args.content //
   .toolCall.args.new_string //
   empty' 2>/dev/null || echo "")"

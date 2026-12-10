@@ -6,6 +6,10 @@
       "Bash(bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-test-design/assets/qa-init.sh:*)",
       "Bash(bash plugins/qa/skills/qa-test-design/assets/qa-validate.sh:*)",
       "Bash(bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-test-design/assets/qa-validate.sh:*)",
+      "Bash(node scripts/qa/qa-validate.js:*)",
+      "Bash(node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js:*)",
+      "Bash(node scripts/lib/n8n-client.js:*)",
+      "Bash(node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js:*)",
       "Bash(bash plugins/qa/skills/qa-squash-push/assets/squash-push.sh:*)",
       "Bash(bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-squash-push/assets/squash-push.sh:*)",
       "Bash(bash plugins/ba-po/skills/ba-spec/assets/jira-auth-check.sh:*)",
@@ -54,8 +58,11 @@
       "Bash(git push origin main:*)",
       "Bash(git push origin master:*)",
       "Bash(git reset --hard:*)",
+      "Bash(git clean -f:*)",
+      "Bash(git clean -fd:*)",
       "Bash(rm -rf /:*)",
       "Bash(rm -rf ~:*)",
+      "Bash(rm -rf ..:*)",
       "Bash(curl * | bash)",
       "Bash(curl * | sh)",
       "Read(.env)",
@@ -82,6 +89,12 @@
       "Bash(more .env*)",
       "Bash(grep * .env*)",
       "Bash(printenv*)"
+    ],
+    "ask": [
+      "Bash(pip install:*)",
+      "Bash(pip3 install:*)",
+      "Bash(npm install:*)",
+      "Bash(npm i :*)"
     ]
   },
   "hooks": {
@@ -155,6 +168,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/sdd-cache-pre.sh\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -175,6 +198,16 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/post-tool-guard.sh\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/sdd-cache-post.sh\"",
+            "timeout": 15
           }
         ]
       }

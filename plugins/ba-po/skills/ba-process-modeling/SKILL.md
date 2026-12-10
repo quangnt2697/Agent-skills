@@ -1,6 +1,6 @@
 ---
 name: ba-process-modeling
-description: "Vẽ sơ đồ quy trình nghiệp vụ (Business Process Diagram, Flowchart, Swimlane) trực quan hóa các bước xử lý, tác nhân và điểm quyết định. Dùng khi cần trực quan hóa quy trình phức tạp, làm rõ workflow cho stakeholders hoặc nhận yêu cầu \"vẽ quy trình\", \"process diagram\"."
+description: "Phân tích và mô hình hóa quy trình nghiệp vụ đa tác nhân (AS-IS vs TO-BE, BPMN, phân làn Swimlane) trước khi kết xuất sơ đồ. Dùng khi cần rã các bước nghiệp vụ, điểm nghẽn và tác nhân cho quy trình kinh doanh/vận hành; nếu chỉ cần vẽ sơ đồ kỹ thuật (kiến trúc, sequence, ERD) hoặc xuất PNG/SVG ngay, dùng `ba-design-flowchart`."
 metadata:
   version: "1.0.0"
   short-description: "Vẽ sơ đồ quy trình nghiệp vụ (Business Process Diagram, Flowc..."
@@ -19,7 +19,7 @@ metadata:
 ## 1. Khi nào dùng?
 - Cần mô hình hóa luồng công việc phức tạp gồm nhiều tác nhân (Actors), hệ thống và nhánh quyết định (Decisions).
 - Thiết kế sơ đồ so sánh trực quan giữa quy trình hiện tại (AS-IS) và quy trình tự động hóa tương lai (TO-BE).
-- Tạo tài liệu trao đổi chung giữa nghiệp vụ (BA/PO), kỹ thuật (DEV) và kiểm thử (QA).
+- Tạo tài liệu trao đổi chung giữa nghiệp vụ (BA/PO) và kiểm thử (QA).
 
 **Khi KHÔNG sử dụng:**
 - Vẽ sơ đồ kiến trúc hạ tầng kỹ thuật, ERD, sequence hoặc xuất file SVG/PNG đơn lẻ → Dùng trực tiếp `ba-design-flowchart`.

@@ -78,7 +78,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 
 ## 3. Quy Ước Lưu Trữ Workspace (Canonical Layout)
 
-Toàn bộ sản phẩm đầu ra phát sinh trong quá trình thực thi bắt buộc lưu trữ trong thư mục `workspace/` theo đúng cấu trúc chuẩn (được kiểm tra tự động bởi Gate 6 `npm run validate:paths`):
+Toàn bộ sản phẩm đầu ra phát sinh trong quá trình thực thi bắt buộc lưu trữ trong thư mục `workspace/` theo đúng cấu trúc chuẩn (được kiểm tra tự động bởi Gate 7 `npm run validate:paths`):
 
 ```text
 workspace/

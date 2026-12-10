@@ -47,7 +47,7 @@
         "Proper test structure (setup, teardown, fixtures)",
         "No hardcoded credentials or secrets",
         "Code passes syntax validation",
-        "Output saved to workspace/{issueKey}/test/steps/",
+        "Output saved to workspace/issues/{issueKey}/test/steps/",
         "Confidence level based on coverage and quality"
       ]
     },

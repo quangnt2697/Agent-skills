@@ -20,7 +20,7 @@ Cách khắc phục: BẮT BUỘC thực hiện trên nhánh tính năng (featur
    git checkout -b feature/<tên-nhánh>
 ================================================================================
 EOF
-  exit 1
+  exit 2
 fi
 
 exit 0

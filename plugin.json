@@ -1,7 +1,7 @@
 {
   "name": "agent-skills",
   "version": "1.0.0",
-  "description": "Bộ sưu tập kỹ năng cấp sản xuất cho AI coding agents — BA, DEV, QA, Scrum Master, Code Reviewer, Security Auditor, Web Performance Auditor.",
+  "description": "Bộ sưu tập kỹ năng cấp sản xuất cho AI coding agents — BA/PO, QA/SDET, Scrum Master, Code Reviewer, Security Auditor, Web Performance Auditor.",
   "author": {
     "name": "QuangNT"
   },
