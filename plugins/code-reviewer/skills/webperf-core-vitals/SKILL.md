@@ -44,12 +44,12 @@ metadata:
 4. **Metrics bổ trợ:** FCP < 1.8s, TTI < 3.8s, TBT < 200ms.
 
 ### 4 Bước Thực Thi
-1. **Measurement (Chrome DevTools Plugin ưu tiên · Host Bridge Fallback):**
-   - **Ưu tiên trên Antigravity IDE (có plugin `chrome-devtools-plugin`):** Đo trực tiếp qua Chrome DevTools MCP (`lighthouse_audit`, `performance_start_trace` / `performance_stop_trace`, `performance_analyze_insight`) kết hợp skill `debug-optimize-lcp` và `a11y-debugging`.
-   - **Fallback trên CLI / Codex hoặc khi không có MCP:** Chạy lệnh đo qua Host Runner Bridge (ưu tiên `agent-browser vitals` + `errors`, tự động fallback Playwright headless; **CẤM** tự mở Chromium trực tiếp trong shell sandbox):
+1. **Measurement (Host Runner Bridge mặc định an toàn khi khóa Full Access · Chrome DevTools Plugin bổ trợ):**
+   - **Mặc định an toàn (chạy ngoài OS Sandbox, không bị chặn mở Chrome):** Chạy lệnh đo qua Host Runner Bridge (ưu tiên `agent-browser vitals` + `errors`, tự động fallback Playwright headless; **CẤM** tự mở Chromium trực tiếp trong shell sandbox):
      ```bash
      node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js measureWebVitals "<URL>" '{"issueKey":"{issueKey}"}'
      ```
+   - **Bổ trợ chuyên sâu trên Antigravity IDE (khi `chrome-devtools-plugin` được phép kết nối Chrome/CDP):** Đo trace chi tiết qua Chrome DevTools MCP (`lighthouse_audit`, `performance_start_trace` / `performance_stop_trace`, `performance_analyze_insight`) kết hợp skill `debug-optimize-lcp` và `a11y-debugging`. Nếu MCP báo lỗi không mở được Chrome → chuyển ngay sang `measureWebVitals` ở trên.
    *Kết quả đo thực lưu tại `workspace/issues/{issueKey}/trace/webperf-metrics.json` (hoặc `workspace/adhoc/webperf/trace/webperf-metrics.json`).*
 2. **Analysis:** Phân tích 4 trục: Performance (LCP/INP/CLS/TTFB/Resource size), Accessibility (`a11y-debugging` hoặc `agent-browser a11y`), Best Practices (console/page errors), SEO.
 3. **Prioritization:** Phân cấp ưu tiên: 🔴 Critical (Fail CWV) → 🟠 High (<50) → 🟡 Medium (50-89) → 🟢 Low (90-100).

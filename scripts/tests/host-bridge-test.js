@@ -250,6 +250,34 @@ test('host-bridge: Host-header DNS rebinding guard, /agent-browser validation, a
     });
     assert.equal(badSess.status, 400);
 
+    const badNet = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'network', session: 'STK-1', subcommand: 'exec' })
+    });
+    assert.equal(badNet.status, 400);
+
+    const badHarPath = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'network', session: 'STK-1', subcommand: 'har', harAction: 'stop', outputPath: '/etc/evil.har' })
+    });
+    assert.equal(badHarPath.status, 403);
+
+    const badTracePath = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'trace', session: 'STK-1', subcommand: 'stop', outputPath: '/etc/evil.zip' })
+    });
+    assert.equal(badTracePath.status, 403);
+
+    const badSet = await fetch(`${baseUrl}/agent-browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ action: 'set', session: 'STK-1', setting: 'offline', value: 'maybe' })
+    });
+    assert.equal(badSet.status, 400);
+
     // /web-vitals: reject non-http URL
     const badUrl = await fetch(`${baseUrl}/web-vitals`, {
       method: 'POST',
@@ -270,6 +298,64 @@ test('host-bridge: Host-header DNS rebinding guard, /agent-browser validation, a
     assert.equal(vitals.vitals.title, 'WebPerf Smoke');
     assert.equal(typeof vitals.vitals.cls, 'number');
     assert.ok(fs.existsSync(path.join(tmp, 'workspace', 'issues', 'WP-1', 'trace', 'webperf-metrics.json')));
+
+    // /render-html: reject invalid kind and path traversal
+    const badKind = await fetch(`${baseUrl}/render-html`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ srcPath: 'a.html', outPath: 'a.png', kind: 'shell' })
+    });
+    assert.equal(badKind.status, 400);
+
+    const badRenderPath = await fetch(`${baseUrl}/render-html`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ srcPath: '/etc/passwd', outPath: '/tmp/out.png', kind: 'diagram' })
+    });
+    assert.equal(badRenderPath.status, 403);
+
+    // /render-html: real diagram render
+    const diagDir = path.join(tmp, 'workspace', 'issues', 'WP-1', 'spec', 'diagrams');
+    fs.mkdirSync(diagDir, { recursive: true });
+    const diagHtml = path.join(diagDir, 'smoke.html');
+    const diagPng = path.join(diagDir, 'smoke.png');
+    fs.writeFileSync(diagHtml, '<!doctype html><html><body><svg viewBox="0 0 400 200" width="400" height="200"><rect width="400" height="200" fill="#eee"/><text x="20" y="100">OK</text></svg></body></html>', 'utf8');
+    const renderRes = await fetch(`${baseUrl}/render-html`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ srcPath: diagHtml, outPath: diagPng, kind: 'diagram', scale: 1 })
+    });
+    assert.equal(renderRes.status, 200);
+    const rendered = await renderRes.json();
+    assert.equal(rendered.success, true, rendered.error);
+    assert.ok(fs.existsSync(diagPng));
+
+    // /capture-asis-dom: reject SSRF/non-http and path traversal
+    const badAsisUrl = await fetch(`${baseUrl}/capture-asis-dom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ url: 'file:///etc/passwd', outputDir: diagDir })
+    });
+    assert.equal(badAsisUrl.status, 400);
+
+    const badAsisOut = await fetch(`${baseUrl}/capture-asis-dom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ url: `http://127.0.0.1:${webPort}`, outputDir: '/etc/evil-asis' })
+    });
+    assert.equal(badAsisOut.status, 403);
+
+    // /capture-asis-dom: real capture against local smoke server
+    const asisRes = await fetch(`${baseUrl}/capture-asis-dom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-bridge-token': token },
+      body: JSON.stringify({ url: `http://127.0.0.1:${webPort}`, outputDir: diagDir, login: false })
+    });
+    assert.equal(asisRes.status, 200);
+    const asis = await asisRes.json();
+    assert.equal(asis.success, true, asis.error);
+    assert.ok(fs.existsSync(path.join(diagDir, 'asis-baseline.png')));
+    assert.ok(fs.existsSync(path.join(diagDir, 'asis-snapshot.html')));
   } finally {
     await new Promise((r) => webApp.close(r));
     await new Promise((r) => bridgeServer.close(r));

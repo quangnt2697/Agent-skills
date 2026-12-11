@@ -64,6 +64,7 @@ exec env ROOT_DIR="$ROOT_DIR" INPUT_JSON="$INPUT" node -e '
       process.stderr.write(`⚠️ [AUTONOMY GUARD] Lệnh nhạy cảm/nguy hiểm bị chặn trên hook Codex: '\''${cmd}'\''.\n`);
       process.exit(2);
     }
+    runCore("check-browser-sandbox.sh", [cmd]);
     runCore("check-qa-log.sh", [cmd]);
   }
 

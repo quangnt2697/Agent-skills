@@ -185,6 +185,7 @@ function updateConfigToml(configPath, { remove = false, includeHooksAndAgents = 
     const setSec = parsed.sections.find(s => s.name === 'shell_environment_policy.set');
     if (setSec) {
       removeSectionKey(setSec, ENV_KEY);
+      removeSectionKey(setSec, 'HOST_BRIDGE_TOKEN');
       if (!hasAnyKeyValue(setSec)) {
         parsed.sections = parsed.sections.filter(s => s !== setSec);
       }
@@ -220,6 +221,15 @@ function updateConfigToml(configPath, { remove = false, includeHooksAndAgents = 
 
   const setSec = ensureSection(parsed.sections, 'shell_environment_policy.set');
   upsertSectionKey(setSec, ENV_KEY, JSON.stringify(projectRoot), false);
+
+  // Bơm HOST_BRIDGE_TOKEN nếu đã tồn tại để Agent mở ở repo khác (ngoài agent-skills) vẫn gọi được Host Bridge
+  const bridgeTokenPath = path.join(projectRoot, '.n8n-data', 'host-bridge-token');
+  if (fs.existsSync(bridgeTokenPath)) {
+    const bridgeToken = fs.readFileSync(bridgeTokenPath, 'utf8').trim();
+    if (bridgeToken.length >= 32) {
+      upsertSectionKey(setSec, 'HOST_BRIDGE_TOKEN', JSON.stringify(bridgeToken), false);
+    }
+  }
 
   // Bật network_access trong sandbox workspace-write để Agent gọi được localhost:5678 (n8n) & 127.0.0.1:5680 (Host Bridge)
   // giúp chạy Playwright tự động trên Host mà không cần xin nâng lên quyền danger-full-access ("Full access")

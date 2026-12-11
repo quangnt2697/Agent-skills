@@ -9,61 +9,58 @@ Tài liệu này hướng dẫn chi tiết quy trình khảo sát thực tế (R
 
 ## 1. Web UI Recon (Quy Trình Khảo Sát DOM Thật & Semantic Locators)
 
-Đối với các task kiểm thử Web UI (`🌐 WEB`), Agent **BẮT BUỘC** thực hiện quy trình trinh sát trên trình duyệt thật thông qua n8n Fast-Path `discoverWebUILocators` hoặc kiểm tra DOM thật trước khi viết Page Object Model (POM):
+Đối với các task kiểm thử Web UI (`🌐 WEB`), Agent **BẮT BUỘC** thực hiện quy trình trinh sát trên trình duyệt thật thông qua **Host Runner Bridge** (`scripts/lib/n8n-client.js`) chạy ngoài OS Sandbox (**CẤM** tự khởi chạy Chromium/Playwright trong shell sandbox):
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ 1. Khởi động & Điều hướng (playwright_navigate)              │
-│    - Mở DASHBOARD_URL / WEB_BASE_URL                        │
-│    - Tự động đăng nhập nếu yêu cầu auth                     │
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 2. Quan sát trực quan (playwright_screenshot)               │
-│    - Chụp ảnh snapshot nhận diện modal/pop-up che khuất     │
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 3. Soi DOM thật (playwright_get_dom & inspect_element)       │
-│    - Lấy HTML của vùng chức năng                            │
-│    - Soi tag, role, aria-label, placeholder, visibility     │
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 4. Thử nghiệm tương tác (playwright_click & fill)           │
-│    - Click / nhập thử dữ liệu để xác nhận không bị disabled │
-└──────────────────────────────┬──────────────────────────────┘
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 5. Chốt Semantic Locators đưa vào Page Object (POM)         │
-│    - get_by_role, get_by_label, get_by_placeholder         │
-│    - CẤM XPath tuyệt đối (/html/body/...)                   │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 1. Khởi động, Đăng nhập & Dump Locators (discoverWebUILocators)          │
+│    node scripts/lib/n8n-client.js discoverWebUILocators {KEY} {page}    │
+│    (hoặc inspectWebPage "<URL>" '{"issueKey":"{KEY}"}' nếu không login) │
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 2. Quan sát trực quan (read_file trên ảnh screenshot)                    │
+│    Đọc `test/result/screenshots/*-after-login.png` nhận diện modal/DOM  │
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 3. Tương tác & Soi A11y Tree nhiều bước (runAgentBrowser)                │
+│    node scripts/lib/n8n-client.js runAgentBrowser '{"action":"snapshot"}'│
+│    Hỗ trợ: open, snapshot, click, fill, screenshot, diff, console       │
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 4. Chốt Semantic Locators đưa vào Page Object (POM)                      │
+│    - get_by_role, get_by_label, get_by_placeholder, get_by_test_id      │
+│    - CẤM XPath tuyệt đối (/html/body/...)                               │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Chi tiết từng bước thao tác:
 
-1. **Khởi động & Điều hướng (`playwright_navigate`):**
-   - Đọc URL mục tiêu từ file `.env` (`DASHBOARD_URL` hoặc `WEB_BASE_URL`).
-   - Gọi tool điều hướng tới trang cần kiểm thử.
-   - *Xử lý đăng nhập:* Nếu trang yêu cầu xác thực, gọi ngay helper đăng nhập (ví dụ: `playwright_login_dashboard` hoặc `playwright_login_trading`) để duy trì session làm việc.
+1. **Khởi động, Điều hướng & Tự động đăng nhập (`discoverWebUILocators` / `inspectWebPage`):**
+   - Với màn hình cần đăng nhập theo `.env` (`WEB_BASE_URL`, `TRADING_USERNAME`, `TRADING_PASSWORD`):
+     ```bash
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js discoverWebUILocators {issueKey} {targetPage}
+     ```
+   - Với URL công khai hoặc URL chỉ định sẵn (`skipLogin=true`):
+     ```bash
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js inspectWebPage "<URL>" '{"issueKey":"{issueKey}"}'
+     ```
+   - Kết quả tự động ghi `workspace/issues/{issueKey}/test/fixtures/locators.json` và chụp ảnh tại `test/result/screenshots/`.
 
-2. **Quan sát tổng thể (`playwright_screenshot`):**
-   - Chụp ảnh màn hình (`name="recon_initial"`) để quan sát bố cục trực quan.
-   - Nhận diện các lớp overlay, banner quảng cáo, dialog điều khoản hoặc notification pop-up có thể che khuất các phần tử tương tác.
+2. **Quan sát tổng thể (`read_file` trên ảnh screenshot):**
+   - Đọc ảnh `*-after-login.png` vừa chụp để nhận diện lớp overlay, banner, dialog hoặc pop-up che khuất phần tử tương tác.
 
-3. **Soi DOM thật (`playwright_get_dom` & `playwright_inspect_element`):**
-   - Gọi `playwright_get_dom(selector=...)` để lấy cây HTML chính xác của container chứa tính năng.
-   - Gọi `playwright_inspect_element(selector=...)` để kiểm tra chi tiết:
-     + Thẻ HTML (`button`, `input`, `select`, `div`).
-     + Accessibility Role (`role="button"`, `role="combobox"`).
-     + Các thuộc tính định danh: `aria-label`, `placeholder`, `data-testid`, `name`, `id`.
-     + Trạng thái: `disabled`, `readonly`, bounding box và độ hiển thị (`visible`).
+3. **Tương tác nhiều bước & Soi A11y/DOM (`runAgentBrowser`):**
+   - Khi cần mở modal, chuyển tab, click/fill thử trước khi viết POM:
+     ```bash
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js runAgentBrowser '{"action":"open","session":"{issueKey}","url":"<URL>"}'
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js runAgentBrowser '{"action":"snapshot","session":"{issueKey}"}'
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js runAgentBrowser '{"action":"click","session":"{issueKey}","target":"@e1"}'
+     ```
 
-4. **Thử nghiệm tương tác trước (`playwright_click` & `playwright_fill`):**
-   - Thử click hoặc fill dữ liệu mẫu qua trình duyệt để đảm bảo phần tử nhận sự kiện bình thường, không bị chặn bởi animation hoặc z-index layer.
-
-5. **Chốt Semantic Locators đưa vào Page Object (POM):**
+4. **Chốt Semantic Locators đưa vào Page Object (POM):**
    - Ưu tiên số 1: `page.get_by_role("button", name="...")`
    - Ưu tiên số 2: `page.get_by_label("...")`
    - Ưu tiên số 3: `page.get_by_placeholder("...")`

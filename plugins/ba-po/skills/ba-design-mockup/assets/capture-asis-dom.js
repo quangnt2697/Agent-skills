@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '..', '..', '..', '..', '..');
 
 const args = process.argv.slice(2);
 let targetUrl = process.env.WEB_BASE_URL || '';
@@ -30,12 +31,41 @@ for (let i = 0; i < args.length; i++) {
 }
 
 (async () => {
+  // Ưu tiên ủy quyền qua Host Runner Bridge (chạy Playwright ngoài OS Sandbox, không cần Full Access)
+  if (process.env.FORCE_LOCAL_PLAYWRIGHT !== '1' && targetUrl) {
+    try {
+      const { captureAsisDomViaBridge } = await import(path.join(repoRoot, 'scripts', 'lib', 'n8n-client.js'));
+      const bridgeRes = await captureAsisDomViaBridge({
+        url: targetUrl,
+        outputDir,
+        login: shouldLogin
+      });
+      if (bridgeRes && bridgeRes.success) {
+        console.log(`✅ Đã chụp Live DOM Snapshot (via Host Runner Bridge):`);
+        console.log(`   - Ảnh gốc: ${bridgeRes.baselinePng}`);
+        console.log(`   - HTML Snapshot: ${bridgeRes.snapshotHtml}`);
+        process.exit(0);
+      }
+      if (bridgeRes && bridgeRes.error) {
+        console.warn(`⚠️ Không thể kết nối tới Live URL qua Host Bridge (${bridgeRes.error}). Tiếp tục quy trình với Production Shells.`);
+        process.exit(0);
+      }
+    } catch (bridgeErr) {
+      const msg = String(bridgeErr?.message || '');
+      const isBridgeUnreachable = /fetch failed|ECONNREFUSED|ECONNRESET|ETIMEDOUT|aborted/i.test(msg);
+      if (!isBridgeUnreachable) {
+        console.warn(`⚠️ Lỗi Host Bridge (${msg}). Tiếp tục quy trình với Production Shells.`);
+        process.exit(0);
+      }
+    }
+  }
+
   let chromium;
   try {
     const pw = await import('playwright');
     chromium = pw.chromium;
   } catch (_) {
-    console.warn('⚠️ Không tìm thấy thư viện playwright. Bỏ qua Live DOM capture, fallback sang Tầng 2 (AST & Production Shells).');
+    console.warn('⚠️ Không tìm thấy thư viện playwright và Host Runner Bridge không khả dụng. Bỏ qua Live DOM capture, fallback sang Tầng 2 (AST & Production Shells).');
     process.exit(0);
   }
 
@@ -46,7 +76,12 @@ for (let i = 0; i < args.length; i++) {
 
   console.log(`🌐 Đang mở trình duyệt chụp Live DOM từ: ${targetUrl}`);
 
-  const browser = await chromium.launch({ headless: true });
+  const chromePath = process.env.CHROME_BIN || (fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: chromePath,
+    args: ['--no-sandbox', '--disable-dev-shm-usage']
+  });
   const context = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2.0

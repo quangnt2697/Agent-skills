@@ -29,7 +29,9 @@ import {
 } from './host-bridge/runner-handlers.js';
 import {
   handleAgentBrowser,
+  handleCaptureAsisDom,
   handleDiscoverWebLocators,
+  handleRenderHtml,
   handleWebVitals,
   resolveAgentBrowserBin
 } from './host-bridge/playwright-handlers.js';
@@ -46,7 +48,9 @@ export {
   resolveAgentBrowserBin,
   handleDiscoverWebLocators,
   handleAgentBrowser,
-  handleWebVitals
+  handleWebVitals,
+  handleRenderHtml,
+  handleCaptureAsisDom
 };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -183,7 +187,7 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
           pid: process.pid,
           rootDir,
           ...cachedHealthProbe,
-          endpoints: ['/health', '/run-pytest', '/squash-push', '/discover-web-locators', '/agent-browser', '/web-vitals', '/repo-sync']
+          endpoints: ['/health', '/run-pytest', '/squash-push', '/discover-web-locators', '/agent-browser', '/web-vitals', '/render-html', '/capture-asis-dom', '/repo-sync']
         });
         return;
       }
@@ -206,6 +210,8 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
         '/discover-web-locators': handleDiscoverWebLocators,
         '/agent-browser': handleAgentBrowser,
         '/web-vitals': handleWebVitals,
+        '/render-html': handleRenderHtml,
+        '/capture-asis-dom': handleCaptureAsisDom,
         '/repo-sync': handleRepoSync
       };
       const handler = routes[req.url];

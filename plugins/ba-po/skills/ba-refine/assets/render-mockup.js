@@ -14,6 +14,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '..', '..', '..', '..', '..');
 
 const args = process.argv.slice(2);
 if (args.length < 2) {
@@ -25,15 +30,6 @@ const [srcPath, outPath, mode = 'fit', scaleArg = '2', stateArg = 'all'] = args;
 const scale = parseFloat(scaleArg) || 2.0;
 
 (async () => {
-  let chromium;
-  try {
-    const pw = await import('playwright');
-    chromium = pw.chromium;
-  } catch (e) {
-    console.error("Lỗi: Không tìm thấy thư viện Playwright. Cài đặt bằng: npm install playwright");
-    process.exit(1);
-  }
-
   const resolvedSrc = path.resolve(srcPath);
   const resolvedOut = path.resolve(outPath);
   const outDir = path.dirname(resolvedOut);
@@ -43,10 +39,53 @@ const scale = parseFloat(scaleArg) || 2.0;
     process.exit(1);
   }
 
+  // Ưu tiên ủy quyền qua Host Runner Bridge (chạy Playwright ngoài OS Sandbox, không cần Full Access)
+  if (process.env.FORCE_LOCAL_PLAYWRIGHT !== '1') {
+    try {
+      const { renderHtmlViaBridge } = await import(path.join(repoRoot, 'scripts', 'lib', 'n8n-client.js'));
+      const bridgeRes = await renderHtmlViaBridge({
+        srcPath: resolvedSrc,
+        outPath: resolvedOut,
+        kind: 'mockup',
+        mode,
+        scale,
+        state: stateArg
+      });
+      if (bridgeRes && bridgeRes.success) {
+        console.log(JSON.stringify(bridgeRes, null, 2));
+        process.exit(0);
+      }
+      if (bridgeRes && bridgeRes.error) {
+        console.error(JSON.stringify({ error: bridgeRes.error, executedVia: bridgeRes.executedVia || 'host-bridge' }));
+        process.exit(1);
+      }
+    } catch (bridgeErr) {
+      const msg = String(bridgeErr?.message || '');
+      const isBridgeUnreachable = /fetch failed|ECONNREFUSED|ECONNRESET|ETIMEDOUT|aborted/i.test(msg);
+      if (!isBridgeUnreachable) {
+        console.error(JSON.stringify({ error: msg, executedVia: 'host-bridge' }));
+        process.exit(1);
+      }
+    }
+  }
+
+  let chromium;
+  try {
+    const pw = await import('playwright');
+    chromium = pw.chromium;
+  } catch (e) {
+    console.error("Lỗi: Không tìm thấy thư viện Playwright và Host Runner Bridge không khả dụng. Chạy `npm run bridge:start` trên máy host.");
+    process.exit(1);
+  }
+
   fs.mkdirSync(outDir, { recursive: true });
 
   const chromePath = process.env.CHROME_BIN || (fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
-  const browser = await chromium.launch({ headless: true, executablePath: chromePath });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: chromePath,
+    args: ['--no-sandbox', '--disable-dev-shm-usage']
+  });
 
   // Thiết lập viewport: Web bắt buộc tối thiểu Full HD (1920x1080)
   const viewport = mode === 'mobile'

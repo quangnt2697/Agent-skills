@@ -4,7 +4,7 @@
 # Cung cấp:
 # 1. CLI options & credentials cho Web Trading Dashboard
 # 2. Playwright Desktop Fixtures (Full HD 1920x1080, ignore_https_errors)
-# 3. browser_type_launch_args: Cấu hình headless=False mặc định & hỗ trợ Cốc Cốc, Chrome, Edge
+# 3. browser_type_launch_args: Cấu hình headless=True mặc định (chạy qua Host Bridge không cần GUI) & hỗ trợ Cốc Cốc, Chrome, Edge
 # 4. authenticated_page: Tự động đăng nhập Fail-Fast chống False-Positive
 # 5. locators: Tự động nạp bảng locator từ test/fixtures/locators.json
 # ==========================================================
@@ -132,7 +132,7 @@ def browser_context_args(browser_context_args):
 def browser_type_launch_args(browser_type_launch_args, request):
     """
     Cấu hình Playwright browser launcher:
-    1. Chế độ headless=False (mặc định mở trình duyệt trực quan để theo dõi thao tác).
+    1. Chế độ headless=True mặc định (chạy tự động qua Host Runner Bridge không cần quyền GUI; truyền --headed hoặc HEADLESS=false khi debug trực quan).
     2. Hỗ trợ chọn browser tương ứng:
        - Cốc Cốc: Chỉ định executable_path qua get_coccoc_executable_path()
        - Chrome / Edge: Khởi chạy qua channel="chrome" / "msedge"
