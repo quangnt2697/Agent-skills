@@ -537,6 +537,26 @@ export async function measureWebVitals(url, options = {}) {
   return await callHostBridge('/web-vitals', { url, ...options }, timeoutMs);
 }
 
+/**
+ * Fast-Path: Render HTML (mockup hoặc flowchart diagram) sang PNG qua Host Bridge (ngoài OS Sandbox).
+ * @param {object} params { srcPath, outPath, kind: 'mockup'|'diagram', mode, scale, state, viewportWidth, viewportHeight, transparent, issueKey, project }
+ * @param {object} [options] { timeoutMs }
+ */
+export async function renderHtmlViaBridge(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 90000;
+  return await callHostBridge('/render-html', params, timeoutMs);
+}
+
+/**
+ * Fast-Path: Chụp Live DOM AS-IS (asis-baseline.png + asis-snapshot.html) qua Host Bridge (ngoài OS Sandbox).
+ * @param {object} params { url, outputDir, login, issueKey, project }
+ * @param {object} [options] { timeoutMs }
+ */
+export async function captureAsisDomViaBridge(params = {}, options = {}) {
+  const timeoutMs = options.timeoutMs || 90000;
+  return await callHostBridge('/capture-asis-dom', params, timeoutMs);
+}
+
 // ── CLI ENTRYPOINT (Chống sai lệch kiến trúc) ──────────────────────────────
 // Cho phép gọi trực tiếp script này từ Bash thay vì chỉ làm JS Module
 // Dùng pathToFileURL để đảm bảo portable trên Windows (path separator khác nhau)
@@ -633,6 +653,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         case 'measureWebVitals':
           // Usage: node n8n-client.js measureWebVitals https://example.com '{"issueKey":"STK-201"}'
           result = await measureWebVitals(args[1], JSON.parse(args[2] || '{}'));
+          break;
+        case 'renderHtmlViaBridge':
+          // Usage: node n8n-client.js renderHtmlViaBridge '{"srcPath":"...","outPath":"...","kind":"mockup"}'
+          result = await renderHtmlViaBridge(JSON.parse(args[1] || '{}'));
+          break;
+        case 'captureAsisDomViaBridge':
+          // Usage: node n8n-client.js captureAsisDomViaBridge '{"url":"https://...","outputDir":"..."}'
+          result = await captureAsisDomViaBridge(JSON.parse(args[1] || '{}'));
           break;
         default:
           console.error(`Unknown action: ${action}`);

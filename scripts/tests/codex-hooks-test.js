@@ -95,6 +95,28 @@ test('Codex PreToolUse Hook Adapter Contract', async (t) => {
     assert.match(res.stderr, /LỖI WORKSPACE PATH/);
   });
 
+  await t.test('blocks direct Chrome/agent-browser and workspace pytest execution in sandbox', () => {
+    const abRes = runGuard({
+      tool_name: 'exec_command',
+      tool_input: { command: 'agent-browser snapshot' },
+    });
+    assert.equal(abRes.status, 2);
+    assert.match(abRes.stderr, /SANDBOX BROWSER GUARD/);
+
+    const wsPytestRes = runGuard({
+      tool_name: 'exec_command',
+      tool_input: { command: 'pytest workspace/issues/STK-1/test/steps/ > workspace/issues/STK-1/test/result/test-output.log 2>&1' },
+    });
+    assert.equal(wsPytestRes.status, 2);
+    assert.match(wsPytestRes.stderr, /SANDBOX BROWSER GUARD/);
+
+    const collectOk = runGuard({
+      tool_name: 'exec_command',
+      tool_input: { command: 'pytest workspace/issues/STK-1/test/steps/ --collect-only' },
+    });
+    assert.equal(collectOk.status, 0, collectOk.stderr);
+  });
+
   await t.test('parses stringified tool_input JSON arguments', () => {
     const res = runGuard({
       tool_name: 'exec_command',

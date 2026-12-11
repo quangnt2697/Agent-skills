@@ -106,6 +106,36 @@ test('Antigravity PreToolUse Hooks Contract', async (t) => {
     assert.match(res.reason, /QA LOG EXEMPTION/);
   });
 
+  await t.test('branch-guard blocks direct Chrome/Playwright/agent-browser and workspace pytest in sandbox', () => {
+    const chromeRes = runHook(branchGuard, {
+      toolCall: { name: 'run_command', args: { CommandLine: 'open -a "Google Chrome" https://example.com' } }
+    });
+    assert.strictEqual(chromeRes.decision, 'deny');
+    assert.match(chromeRes.reason, /SANDBOX BROWSER GUARD/);
+
+    const abRes = runHook(branchGuard, {
+      toolCall: { name: 'run_command', args: { CommandLine: 'agent-browser open https://example.com' } }
+    });
+    assert.strictEqual(abRes.decision, 'deny');
+    assert.match(abRes.reason, /SANDBOX BROWSER GUARD/);
+
+    const wsPytestRes = runHook(branchGuard, {
+      toolCall: { name: 'run_command', args: { CommandLine: 'pytest workspace/issues/STK-1/test/steps/ > out.log 2>&1' } }
+    });
+    assert.strictEqual(wsPytestRes.decision, 'deny');
+    assert.match(wsPytestRes.reason, /SANDBOX BROWSER GUARD/);
+
+    const collectOk = runHook(branchGuard, {
+      toolCall: { name: 'run_command', args: { CommandLine: 'pytest workspace/issues/STK-1/test/steps/ --collect-only' } }
+    });
+    assert.strictEqual(collectOk.decision, 'allow');
+
+    const bridgeOk = runHook(branchGuard, {
+      toolCall: { name: 'run_command', args: { CommandLine: 'node scripts/lib/n8n-client.js runAgentBrowser \'{"action":"snapshot"}\'' } }
+    });
+    assert.strictEqual(bridgeOk.decision, 'allow');
+  });
+
   await t.test('branch-guard allows benign command', () => {
     const res = runHook(branchGuard, {
       toolCall: {

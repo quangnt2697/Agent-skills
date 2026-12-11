@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import pathlib
 import argparse
+import urllib.request
+import urllib.error
 
 STYLE_IMPORT_XML = """    <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');</style>"""
 
@@ -95,7 +97,7 @@ import { pathToFileURL } from 'node:url';
 const [pwPath, srcUrl, outFile, vpW, vpH, sc, omitBg] = process.argv.slice(1);
 const { chromium } = await import(pathToFileURL(pwPath).href);
 const chromePath = process.env.CHROME_BIN || (fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
-const browser = await chromium.launch({ headless: true, executablePath: chromePath });
+const browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const page = await browser.newPage({ viewport: { width: Number(vpW), height: Number(vpH) }, deviceScaleFactor: Number(sc) });
   await page.goto(srcUrl, { waitUntil: 'networkidle' });
@@ -133,8 +135,56 @@ try {
     print(f"✅ Đã xuất PNG sắc nét qua Node Playwright ({vp_w}x{vp_h} @{scale}x): {out_path} ({out_path.stat().st_size} bytes)")
     return True
 
+def _export_png_via_host_bridge(src_path: pathlib.Path, out_path: pathlib.Path, vp_w: int, vp_h: int, scale: float, transparent: bool):
+    """Ưu tiên ủy quyền render PNG sang Host Runner Bridge (chạy Playwright ngoài OS Sandbox)."""
+    if os.environ.get("FORCE_LOCAL_PLAYWRIGHT") == "1":
+        return None
+    repo_root = pathlib.Path(__file__).resolve().parents[5]
+    bridge_port = os.environ.get("HOST_BRIDGE_PORT", "5680")
+    bridge_url = os.environ.get("HOST_BRIDGE_URL", f"http://127.0.0.1:{bridge_port}").rstrip("/")
+    token = os.environ.get("HOST_BRIDGE_TOKEN", "").strip()
+    if not token:
+        token_file = repo_root / ".n8n-data" / "host-bridge-token"
+        if token_file.exists():
+            try:
+                token = token_file.read_text(encoding="utf-8").strip()
+            except Exception:
+                token = ""
+
+    payload = json.dumps({
+        "srcPath": str(src_path.resolve()),
+        "outPath": str(out_path.resolve()),
+        "kind": "diagram",
+        "viewportWidth": vp_w,
+        "viewportHeight": vp_h,
+        "scale": scale,
+        "transparent": transparent,
+    }).encode("utf-8")
+
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if token:
+        headers["x-bridge-token"] = token
+
+    req = urllib.request.Request(f"{bridge_url}/render-html", data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("success"):
+                size = out_path.stat().st_size if out_path.exists() else data.get("bytes", 0)
+                print(f"✅ Đã xuất PNG sắc nét qua Host Runner Bridge ({vp_w}x{vp_h} @{scale}x): {out_path} ({size} bytes)")
+                return True
+            print(f"❌ Host Bridge render-html lỗi: {data.get('error', 'Unknown error')}")
+            return False
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="ignore")
+        print(f"❌ Host Bridge HTTP {err.code}: {raw[:200]}")
+        return False
+    except Exception:
+        return None
+
+
 def export_png(src_path: pathlib.Path, out_path: pathlib.Path, scale: float = 2.0, transparent: bool = True) -> bool:
-    """Render và chụp ảnh PNG qua Playwright với Viewport tối thiểu Full HD (1920x1080)."""
+    """Render và chụp ảnh PNG qua Host Runner Bridge (fallback Playwright cục bộ) với Viewport tối thiểu Full HD (1920x1080)."""
     # Đọc viewBox của SVG trong HTML để tính kích thước viewport tối ưu
     content = src_path.read_text(encoding='utf-8')
     vb_match = re.search(r'<svg\b[^>]*viewBox=["\']\s*[\d.-]+\s+[\d.-]+\s+([\d.-]+)\s+([\d.-]+)\s*["\']', content, re.IGNORECASE)
@@ -145,6 +195,10 @@ def export_png(src_path: pathlib.Path, out_path: pathlib.Path, scale: float = 2.
     # Viewport tối thiểu 1920x1080 (Full HD), mở rộng nếu diagram lớn hơn
     vp_w = max(1920, int(vb_w + 120))
     vp_h = max(1080, int(vb_h + 120))
+
+    bridge_result = _export_png_via_host_bridge(src_path, out_path, vp_w, vp_h, scale, transparent)
+    if bridge_result is not None:
+        return bridge_result
 
     try:
         from playwright.sync_api import sync_playwright

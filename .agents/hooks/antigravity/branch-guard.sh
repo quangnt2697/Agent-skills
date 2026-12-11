@@ -40,7 +40,14 @@ if echo "$CMD" | grep -qE "git[[:space:]]+reset[[:space:]]+--hard|git[[:space:]]
   exit 0
 fi
 
-# 3. Chặn lệnh test không ghi log ra file
+# 3. Chặn mở Chrome/Playwright/agent-browser hoặc chạy pytest workspace trực tiếp trong shell sandbox
+BROWSER_ERR=""
+if ! BROWSER_ERR="$(bash "$REPO_ROOT/.agents/hooks/core/check-browser-sandbox.sh" "$CMD" 2>&1 >/dev/null)"; then
+  jq -n --arg reason "$BROWSER_ERR" '{"decision": "deny", "reason": $reason}'
+  exit 0
+fi
+
+# 4. Chặn lệnh test không ghi log ra file
 if echo "$CMD" | grep -qE "(pytest|behave)"; then
   LOG_ERR=""
   if ! LOG_ERR="$(bash "$REPO_ROOT/.agents/hooks/core/check-qa-log.sh" "$CMD" 2>&1 >/dev/null)"; then
