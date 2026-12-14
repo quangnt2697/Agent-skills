@@ -143,7 +143,7 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
     assert.ok(raw.includes('&lt;https://phishing.test|đây&gt;'));
     assert.ok(raw.includes('<@U111>'));
 
-    // Ch\u01b0a ph\u00e2n c\u00f4ng: ch\u1ec9 <!channel> do h\u1ec7 th\u1ed1ng sinh ra, n\u1ed9i dung \u0111\u1ed9c h\u1ea1i v\u1eabn b\u1ecb escape
+    // Chưa phân công: tuyệt đối KHÔNG ping <!channel>, nội dung độc hại vẫn bị escape
     const unassigned = buildSlackSupportPayload({
       channelType: 'forum',
       authorName: 'attacker <!everyone>',
@@ -152,10 +152,10 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       discordUrl: 'https://discord.com/channels/1/2/3',
       assignedSlackUserId: ''
     });
-    // Header l\u00e0 plain_text (Slack kh\u00f4ng parse mention) n\u00ean an to\u00e0n; ch\u1ec9 c\u1ea7n ki\u1ec3m c\u00e1c ph\u1ea7n mrkdwn + text d\u1ef1 ph\u00f2ng
+    // Header là plain_text (Slack không parse mention) nên an toàn; các phần mrkdwn + text dự phòng không bao giờ chứa <!channel>
     assert.equal(unassigned.blocks[0].text.type, 'plain_text');
     const unassignedRaw = JSON.stringify({ text: unassigned.text, blocks: unassigned.blocks.slice(1) });
-    assert.equal(unassignedRaw.split('<!channel>').length - 1, 2); // 1 trong info + 1 trong text d\u1ef1 ph\u00f2ng
+    assert.equal(unassignedRaw.includes('<!channel>'), false);
     assert.equal(unassignedRaw.includes('<!everyone>'), false);
     assert.equal(unassignedRaw.includes('<!here>'), false);
     assert.equal(unassignedRaw.includes('<https://evil.test|Click>'), false);
@@ -185,9 +185,9 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
     assert.equal(payloadNoKb.blocks[0].text.text, '🆕 DISCORD: Nhu cầu mua dữ liệu lịch sử 3 bước giá');
     assert.ok(payloadNoKb.blocks[1].text.text.includes('Bên mình cần gói dữ liệu'));
     assert.equal(payloadNoKb.blocks[1].text.text.includes('Nhu cầu mua dữ liệu lịch sử'), false);
-    // Chưa phân công → tag toàn kênh, cả ở thông tin thêm lẫn thông báo đẩy
-    assert.equal(payloadNoKb.blocks[2].text.text, '📍 *Forum*   ·   👉 <!channel>');
-    assert.ok(payloadNoKb.text.startsWith('<!channel>'));
+    // Chưa có người riêng → ghi "Đội ngũ hỗ trợ DNSE", tuyệt đối KHÔNG tag <!channel>
+    assert.equal(payloadNoKb.blocks[2].text.text, '📍 *Forum*   ·   👉 Đội ngũ hỗ trợ DNSE');
+    assert.equal(payloadNoKb.text.includes('<!channel>'), false);
     const noKbStr = JSON.stringify(payloadNoKb);
     assert.equal(noKbStr.includes('SUP-001'), false);
     assert.equal(noKbStr.includes('khachhang01') && noKbStr.includes('Khách hàng'), false);
@@ -1278,5 +1278,171 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     const t5 = await scheduler.tick();
     assert.deepEqual(t5, { dailyTriggered: false, weeklyTriggered: false });
     assert.equal(weeklyRuns, 1);
+  });
+
+  it('Forum follow-up: bắn Slack khi KH hỏi tiếp trong thread Forum (kể cả thread cũ), bỏ qua lời cảm ơn & staff reply', async () => {
+    const dbPath = makeTempDb();
+    const slackSentList = [];
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: {
+        botToken: 'tok',
+        guildId: 'g1',
+        forumChannelId: 'forum-1',
+        helpChannelId: 'help-1',
+        staffRoleIds: new Set(['role-staff']),
+        staffUserIds: new Set(),
+        replyEnabled: false
+      },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      kb: { enabled: false },
+      acknowledgement: {},
+      filters: {},
+      routing: [{ category: 'openapi-trading', label: 'OpenAPI', keywords: ['oco', 'sandbox', 'lo'], slackUserIds: ['U_LINH'] }],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: []
+    }, {
+      botUserId: 'bot-1',
+      getChannelInfo: async (_tok, cid) => {
+        if (cid === 'thread-old-1') {
+          return { id: 'thread-old-1', type: 11, parent_id: 'forum-1', name: '1 số thắc mắc xin hỗ trợ' };
+        }
+        return null;
+      },
+      getGuildMember: async (_tok, _gid, uid) => (uid === 'staff-1' ? { roles: ['role-staff'] } : { roles: [] }),
+      sendSafeDiscordMessage: async () => ({ id: 'x' }),
+      sendSlackMessage: async (p) => { slackSentList.push(p); return { ok: true }; }
+    });
+
+    // 1. Starter message của thread trùng id=channel_id -> bỏ qua ở MESSAGE_CREATE
+    const starterDup = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'thread-old-1',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'thread-old-1',
+      content: 'Câu hỏi mở đầu',
+      author: { id: 'cust-1', username: 'MrBon', bot: false }
+    });
+    assert.equal(starterDup, undefined);
+
+    // 2. Khách hỏi tiếp trong thread cũ chưa từng được lưu trước đó -> vẫn resolve qua API & bắn Slack
+    const followupRes = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-followup-1',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'thread-old-1',
+      content: 'Cảm ơn bạn đã giải thích rõ về OCO. Trên Sandbox lệnh LO không khớp như nào vậy?',
+      author: { id: 'cust-1', username: 'MrBon', bot: false }
+    });
+    assert.equal(followupRes.slackSent, true);
+    assert.equal(slackSentList.length, 1);
+    assert.ok(slackSentList[0].blocks[0].text.text.includes('💬 DISCORD: Hỏi tiếp trong: 1 số thắc mắc xin hỗ trợ'));
+    assert.equal(slackSentList[0].blocks[1].accessory.url, 'https://discord.com/channels/g1/thread-old-1/msg-followup-1');
+
+    // 3. Khách chỉ cảm ơn -> KHÔNG bị tiêu đề thread đánh lừa, bỏ qua hoàn toàn
+    const thankRes = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-followup-thanks',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'thread-old-1',
+      content: 'Cảm ơn team ạ',
+      author: { id: 'cust-1', username: 'MrBon', bot: false }
+    });
+    assert.equal(thankRes.skipped, 'exclamation');
+    assert.equal(slackSentList.length, 1);
+
+    // 4. Staff trả lời trong thread -> bỏ qua
+    const staffRes = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-followup-staff',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'thread-old-1',
+      content: 'Môi trường sandbox chưa tối ưu hoàn toàn đâu ạ, có gì anh nhắn thêm nhé?',
+      author: { id: 'staff-1', username: 'LinhPham', bot: false }
+    });
+    assert.equal(staffRes, undefined);
+    assert.equal(slackSentList.length, 1);
+
+    // 5. Khách hỏi thêm câu thứ 2 cùng thread -> KHÔNG bị chặn bởi duplicate_thread
+    const followupRes2 = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-followup-2',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'thread-old-1',
+      content: 'Cho mình hỏi thêm lệnh STOP trên production kích hoạt ra sao?',
+      author: { id: 'cust-1', username: 'MrBon', bot: false }
+    });
+    assert.equal(followupRes2.slackSent, true);
+    assert.equal(slackSentList.length, 2);
+  });
+
+  it('Slack routing fallback: không ping <!channel>, câu hỏi chưa rõ chủ đề hoặc kênh Forum mới ping cả nhóm phụ trách chính', async () => {
+    const dbPath = makeTempDb();
+    const slackSentList = [];
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: {
+        botToken: 'tok',
+        guildId: 'g1',
+        forumChannelId: 'forum-1',
+        helpChannelId: 'help-1',
+        staffRoleIds: new Set(),
+        staffUserIds: new Set(),
+        replyEnabled: false
+      },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: '' },
+      kb: { enabled: false },
+      acknowledgement: {},
+      filters: {},
+      routing: [
+        { category: 'performance-sla', label: 'Perf', keywords: ['rate limit'], slackUserIds: ['U_HYHY'] },
+        { category: 'openapi-trading', label: 'Trading', keywords: ['openapi'], slackUserIds: ['U_LINH', 'U_ECH'] },
+        { category: 'market-data', label: 'Market', keywords: ['ohlc'], slackUserIds: ['U_HA'] }
+      ],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: ['U_HYHY', 'U_LINH', 'U_HA', 'U_ECH'],
+      allPrimarySlackUserIds: ['U_HYHY', 'U_LINH', 'U_HA', 'U_ECH']
+    }, {
+      botUserId: 'bot-1',
+      sendSafeDiscordMessage: async () => ({ id: 'x' }),
+      sendSlackMessage: async (p) => { slackSentList.push(p); return { ok: true }; }
+    });
+
+    // 1. Câu hỏi chung không khớp từ khóa riêng -> ping cả 4 người, KHÔNG ping <!channel>
+    const generalRes = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-general-1',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'help-1',
+      content: 'Mình mới tìm hiểu hệ thống bên bạn, có tài liệu tổng quan không ạ?',
+      author: { id: 'cust-g', username: 'khach', bot: false }
+    });
+    assert.deepEqual(generalRes.assignedSlackUserIds, ['U_HYHY', 'U_LINH', 'U_HA', 'U_ECH']);
+    const p1 = JSON.stringify(slackSentList[0]);
+    assert.equal(p1.includes('<!channel>'), false);
+    assert.ok(p1.includes('<@U_HYHY>') && p1.includes('<@U_LINH>') && p1.includes('<@U_HA>') && p1.includes('<@U_ECH>'));
+
+    // 2. Tạo kênh Forum mới -> ping cả 4 người, KHÔNG ping <!channel>
+    await handler.handleDispatch('CHANNEL_CREATE', {
+      id: 'forum-brand-new',
+      type: 15,
+      guild_id: 'g1',
+      name: 'forum-qa-chung',
+      topic: 'Thảo luận chung'
+    });
+    const p2 = JSON.stringify(slackSentList[1]);
+    assert.equal(p2.includes('<!channel>'), false);
+    assert.ok(p2.includes('<@U_HYHY>') && p2.includes('<@U_LINH>') && p2.includes('<@U_HA>') && p2.includes('<@U_ECH>'));
+
+    // 3. Câu hỏi khớp đúng chủ đề Market Data (chỉ có 1 người phụ trách riêng là U_HA) -> chỉ ping U_HA
+    const specificRes = await handler.handleDispatch('MESSAGE_CREATE', {
+      id: 'msg-ohlc-1',
+      type: 0,
+      guild_id: 'g1',
+      channel_id: 'help-1',
+      content: 'Nến ohlc khung 1 phút bị thiếu phiên?',
+      author: { id: 'cust-m', username: 'khach2', bot: false }
+    });
+    assert.deepEqual(specificRes.assignedSlackUserIds, ['U_HA']);
   });
 });

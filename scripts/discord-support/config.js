@@ -78,6 +78,11 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
   const fallbackFromAssignees = (Array.isArray(fileCfg.fallbackAssignees) ? fileCfg.fallbackAssignees : [])
     .map(resolveSlackRef)
     .filter(Boolean);
+  const allRoutingSlackUserIds = [...new Set(resolvedRouting.flatMap((r) => r.slackUserIds).filter(Boolean))];
+  const resolvedFallbackIds = explicitFallback.length > 0
+    ? explicitFallback
+    : (fallbackFromAssignees.length > 0 ? fallbackFromAssignees : allRoutingSlackUserIds);
+  const allPrimarySlackUserIds = [...new Set([...resolvedFallbackIds, ...allRoutingSlackUserIds])];
 
   const defaultDiscordDb = path.join(rootDir, '.discord-data', 'discord-support.db');
   const legacyDiscordDb = path.join(rootDir, '.n8n-data', 'discord-support.db');
@@ -133,7 +138,8 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
     },
     routing: resolvedRouting,
     defaultSlackUserId: resolveSlackRef(fileCfg.defaultSlackUserId),
-    fallbackRoundRobinSlackUserIds: explicitFallback.length > 0 ? explicitFallback : fallbackFromAssignees
+    fallbackRoundRobinSlackUserIds: resolvedFallbackIds,
+    allPrimarySlackUserIds
   };
 }
 
