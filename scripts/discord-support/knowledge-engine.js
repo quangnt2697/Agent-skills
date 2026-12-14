@@ -13,7 +13,7 @@ import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
 import { classifyKbScope } from './kb-scope.js';
-import { searchKb } from './kb-store.js';
+import { searchKb, searchKbTemplates } from './kb-store.js';
 import { sanitizeCustomerMessage } from './safety-guard.js';
 
 function postJsonWithOptionalCa(urlStr, bodyObj, { rootDir, timeoutMs = 7000 } = {}) {
@@ -71,14 +71,14 @@ function resolveModelCandidates(primaryModel) {
   return [...new Set(ordered)];
 }
 
-async function callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl }) {
+export async function callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl, maxOutputTokens = 700, temperature = 0.1 }) {
   const candidates = resolveModelCandidates(model);
-  const perAttemptTimeout = Math.min(timeoutMs, 6500);
+  const perAttemptTimeout = Math.min(timeoutMs, 15000);
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 700
+      temperature,
+      maxOutputTokens
     }
   };
 
@@ -174,19 +174,39 @@ export async function suggestAnswerForQuestion({
   const whitelistInfo = analyzeWhitelistRequest(cleanQuestion);
   const questionScope = classifyKbScope(cleanQuestion, cleanQuestion, { sourceType: 'customer-query' });
   const hits = searchKb(dbPath, cleanQuestion, { limit, scopeTags: questionScope.scopeTags });
+  const matchedTemplates = searchKbTemplates(dbPath, cleanQuestion, { limit: 2, scopeTags: questionScope.scopeTags });
+  const strongTemplate = matchedTemplates.find((t) => t.isStrongMatch) || null;
 
   // Giữ scopeTags theo chính câu hỏi (tránh gom dư tất cả tag phụ từ các tài liệu tổng hợp)
   const matchedScopeTags = questionScope.scopeTags.length > 0
     ? questionScope.scopeTags
-    : [...new Set(hits.slice(0, 2).map((h) => h.scopeTags?.[0] || h.scopeTag).filter(Boolean))];
+    : [...new Set([
+        ...matchedTemplates.map((t) => t.scopeTag),
+        ...hits.slice(0, 2).map((h) => h.scopeTags?.[0] || h.scopeTag)
+      ].filter(Boolean))];
 
-  if (!hits || hits.length === 0) {
+  const buildTemplateFallback = () => {
+    if (whitelistInfo.isWhitelistRequest) return buildWhitelistSuggestedReply(whitelistInfo);
+    if (!strongTemplate) return '';
+    const safe = sanitizeCustomerMessage(strongTemplate.replyTemplate, { fallbackOnTechnicalError: true });
+    if (safe.safeText.includes('Đội ngũ kỹ thuật DNSE sẽ kiểm tra')) return '';
+    return safe.safeText;
+  };
+
+  if ((!hits || hits.length === 0) && matchedTemplates.length === 0) {
     const fallbackWl = whitelistInfo.isWhitelistRequest ? buildWhitelistSuggestedReply(whitelistInfo) : '';
     return { suggestedAnswer: fallbackWl, kbSources: [], matchedScopeTags, hits: 0 };
   }
 
   const seenSources = new Set();
   const kbSources = [];
+  for (const t of matchedTemplates) {
+    const title = `Mẫu đề xuất: ${t.title}`;
+    const key = `${title}|`;
+    if (seenSources.has(key)) continue;
+    seenSources.add(key);
+    kbSources.push({ title, url: '', sourceType: 'reply-template' });
+  }
   for (const h of hits) {
     const title = String(h.title || '').trim();
     if (!title) continue;
@@ -199,13 +219,25 @@ export async function suggestAnswerForQuestion({
   }
   const validApiKey = apiKey && !/^your_.*_here$/i.test(apiKey);
   if (!validApiKey) {
-    const fallbackWl = whitelistInfo.isWhitelistRequest ? buildWhitelistSuggestedReply(whitelistInfo) : '';
-    return { suggestedAnswer: fallbackWl, kbSources: fallbackWl ? kbSources : [], matchedScopeTags, hits: hits.length };
+    const fallbackText = buildTemplateFallback();
+    return { suggestedAnswer: fallbackText, kbSources: fallbackText ? kbSources : [], matchedScopeTags, hits: hits.length };
   }
 
   const contextBlock = hits
     .map((h, i) => `[Tài liệu ${i + 1}: ${h.title} | layer=${h.docLayer || 'official_spec'} | scope=${h.scopeTag}]\n${h.content.slice(0, 1500)}`)
     .join('\n\n---\n\n');
+
+  const templateGuidanceBlock = matchedTemplates.length > 0
+    ? [
+        '',
+        'MẪU ĐỀ XUẤT TRẢ LỜI CHUẨN (ƯU TIÊN THAM KHẢO NẾU KHỚP NGỮ CẢNH):',
+        ...matchedTemplates.map((t, idx) => [
+          `[Mẫu ${idx + 1}: ${t.title} | scope=${t.scopeTag}]`,
+          t.requiredFields.length > 0 ? `- Thông tin cần yêu cầu khách cung cấp nếu chưa có: ${t.requiredFields.join(', ')}` : '',
+          `- Nội dung mẫu:\n${t.replyTemplate}`
+        ].filter(Boolean).join('\n'))
+      ].join('\n')
+    : '';
 
   const whitelistPolicyBlock = whitelistInfo.isWhitelistRequest
     ? [
@@ -228,17 +260,19 @@ export async function suggestAnswerForQuestion({
     '3. Tuyệt đối KHÔNG tiết lộ URL nội bộ, UAT, token, password, email cá nhân hay thông tin vận hành nội bộ.',
     '4. Độ dài tối đa ~10 dòng, ưu tiên gạch đầu dòng rõ ràng hoặc code snippet ngắn nếu có trong tài liệu (không đặt backtick ` sát dấu ngoặc `(` hoặc `)`).',
     whitelistPolicyBlock,
+    templateGuidanceBlock,
     '',
     `CÂU HỎI KHÁCH HÀNG:\n${cleanQuestion}`,
     '',
-    `TÀI LIỆU THAM KHẢO:\n${contextBlock}`
+    `TÀI LIỆU THAM KHẢO:\n${contextBlock || '(Không có tài liệu bổ sung ngoài mẫu chuẩn)'}`
   ].join('\n');
 
   try {
     const rawDraft = await callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl });
     if (!rawDraft || /^NO_MATCH\b/i.test(rawDraft.trim())) {
-      if (whitelistInfo.isWhitelistRequest) {
-        return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+      const fallbackText = buildTemplateFallback();
+      if (fallbackText) {
+        return { suggestedAnswer: fallbackText, kbSources, matchedScopeTags, hits: hits.length };
       }
       return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
@@ -246,8 +280,9 @@ export async function suggestAnswerForQuestion({
     const sanitized = sanitizeCustomerMessage(rawDraft, { fallbackOnTechnicalError: true });
     // Nếu dính stack trace hoặc lỗi kỹ thuật bị fallback toàn văn -> hủy đề xuất thay vì gửi câu chung chung
     if (sanitized.safeText.includes('Đội ngũ kỹ thuật DNSE sẽ kiểm tra')) {
-      if (whitelistInfo.isWhitelistRequest) {
-        return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+      const fallbackText = buildTemplateFallback();
+      if (fallbackText) {
+        return { suggestedAnswer: fallbackText, kbSources, matchedScopeTags, hits: hits.length };
       }
       return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
     }
@@ -268,8 +303,9 @@ export async function suggestAnswerForQuestion({
     };
   } catch (err) {
     console.warn('[knowledge-engine] Không thể tổng hợp đề xuất Gemini Flash:', err.message);
-    if (whitelistInfo.isWhitelistRequest) {
-      return { suggestedAnswer: buildWhitelistSuggestedReply(whitelistInfo), kbSources, matchedScopeTags, hits: hits.length };
+    const fallbackText = buildTemplateFallback();
+    if (fallbackText) {
+      return { suggestedAnswer: fallbackText, kbSources, matchedScopeTags, hits: hits.length };
     }
     return { suggestedAnswer: '', kbSources: [], matchedScopeTags, hits: hits.length };
   }

@@ -467,7 +467,18 @@ describe('slack delivery — không để miss tin khi gửi lỗi tạm thời'
 });
 
 import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from '../discord-support/kb-scope.js';
-import { buildFtsOrQuery, getKbStats, searchKb, upsertKbDocument, upsertKbQa } from '../discord-support/kb-store.js';
+import {
+  buildFtsOrQuery,
+  getKbStats,
+  getSyncState,
+  listKbTemplates,
+  searchKb,
+  searchKbTemplates,
+  setSyncState,
+  upsertKbDocument,
+  upsertKbQa,
+  upsertKbTemplate
+} from '../discord-support/kb-store.js';
 import { chunkText } from '../discord-support/kb-ingest-docs.js';
 import { confluenceStorageToMarkdown } from '../discord-support/kb-scan-confluence.js';
 import { scanDiscordHistoryToKb } from '../discord-support/kb-scan-discord.js';
@@ -1042,5 +1053,230 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     assert.ok(replyComplete.includes('064C9QYX26'));
     assert.ok(replyComplete.includes('160.251.123.16'));
     assert.equal(replyComplete.includes('bổ sung'), false);
+  });
+});
+
+import { synthesizeWeeklyTemplates } from '../discord-support/kb-synthesize-templates.js';
+import { createKbScheduler } from '../discord-support/scheduler.js';
+
+describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer', () => {
+  it('Giai đoạn 1: scanDiscordHistoryToKb --incremental lưu watermark & dừng sớm sau mốc cũ', async () => {
+    const dbPath = makeTempDb();
+    const cfg = {
+      dbPath,
+      discord: {
+        botToken: 'tok',
+        guildId: 'g1',
+        forumChannelId: 'forum-1',
+        helpChannelId: 'help-1',
+        staffRoleIds: new Set(['role-staff']),
+        staffUserIds: new Set(['staff-1'])
+      }
+    };
+
+    const nowIso = new Date().toISOString();
+    const oldIso = new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString();
+    let helpFetchCalls = 0;
+
+    const firstRes = await scanDiscordHistoryToKb(cfg, {
+      incremental: true,
+      overlapHelpMessages: 1,
+      getGuildActiveThreads: async () => ({ threads: [] }),
+      getForumArchivedThreads: async () => ({
+        threads: [
+          { id: 'th-recent', parent_id: 'forum-1', name: 'Lỗi HMAC signature 401', thread_metadata: { archive_timestamp: nowIso } },
+          { id: 'th-old', parent_id: 'forum-1', name: 'Lỗi cũ 10 ngày trước', thread_metadata: { archive_timestamp: oldIso } }
+        ],
+        has_more: false
+      }),
+      getChannelMessages: async (_t, channelId, _limit, beforeId) => {
+        if (channelId === 'th-recent') {
+          return [
+            { id: '202', content: 'Bạn kiểm tra lại header X-Signature theo HMAC-SHA256 nhé.', author: { id: 'staff-1', username: 'linh' } },
+            { id: '201', content: 'Mình bị lỗi 401 chữ ký HMAC', author: { id: 'u1', username: 'khach' } }
+          ];
+        }
+        if (channelId === 'help-1') {
+          helpFetchCalls += 1;
+          if (!beforeId) {
+            return [
+              { id: '1005', content: 'Lỗi 400 do sai format price.', author: { id: 'staff-1' }, message_reference: { message_id: '1004' } },
+              { id: '1004', content: 'Đặt lệnh OpenAPI trả về lỗi 400 ạ?', author: { id: 'u2' } }
+            ];
+          }
+          return [];
+        }
+        return [];
+      }
+    });
+
+    // Thread cũ hơn 72h bị cắt bỏ ở chế độ incremental; chỉ quét th-recent
+    assert.equal(firstRes.incremental, true);
+    assert.equal(firstRes.scannedThreads, 1);
+    assert.equal(firstRes.savedQa, 2);
+    assert.equal(getSyncState(dbPath, 'discord_help_last_id'), '1005');
+    assert.ok(getSyncState(dbPath, 'discord_forum_last_sync_at'));
+
+    // Lần 2: có tin mới 1007 -> dừng sớm sau khi đi qua watermark 1005 + overlap=1 (không cần gọi page thứ 2)
+    helpFetchCalls = 0;
+    const secondRes = await scanDiscordHistoryToKb(cfg, {
+      incremental: true,
+      overlapHelpMessages: 1,
+      getGuildActiveThreads: async () => ({ threads: [] }),
+      getForumArchivedThreads: async () => ({ threads: [], has_more: false }),
+      getChannelMessages: async (_t, channelId, _limit, beforeId) => {
+        if (channelId === 'help-1') {
+          helpFetchCalls += 1;
+          if (!beforeId) {
+            return [
+              { id: '1007', content: 'Bạn thử đổi symbol sang chữ in hoa nhé.', author: { id: 'staff-1' }, message_reference: { message_id: '1006' } },
+              { id: '1006', content: 'Lấy giá OHLC mã fpt báo không tìm thấy?', author: { id: 'u3' } },
+              { id: '1005', content: 'old', author: { id: 'staff-1' } },
+              { id: '1004', content: 'old-q', author: { id: 'u2' } }
+            ];
+          }
+          return [{ id: '999', content: 'should not reach page 2', author: { id: 'u9' } }];
+        }
+        return [];
+      }
+    });
+
+    assert.equal(helpFetchCalls, 1);
+    assert.equal(secondRes.savedQa, 1);
+    assert.equal(getSyncState(dbPath, 'discord_help_last_id'), '1007');
+  });
+
+  it('Giai đoạn 2: kb_templates được tra cứu & dùng làm mẫu đề xuất trong knowledge-engine', async () => {
+    const dbPath = makeTempDb();
+    upsertKbTemplate(dbPath, {
+      templateKey: 'hmac-signature-401',
+      title: 'Hướng dẫn xử lý lỗi 401 sai chữ ký HMAC',
+      scopeTag: 'account-auth',
+      triggerKeywords: ['401', 'hmac', 'signature', 'chữ ký'],
+      requiredFields: ['request timestamp', 'endpoint đang gọi'],
+      replyTemplate: 'Chào bạn, lỗi 401 sai chữ ký HMAC thường do lệch giờ hệ thống hoặc ký sai thứ tự header. Bạn kiểm tra lại timestamp UTC và chuỗi ký HMAC-SHA256 nhé!'
+    });
+
+    const found = searchKbTemplates(dbPath, 'Mình gọi API bị lỗi 401 sai chữ ký HMAC', { scopeTags: ['account-auth'] });
+    assert.equal(found.length, 1);
+    assert.equal(found[0].templateKey, 'hmac-signature-401');
+    assert.equal(found[0].isStrongMatch, true);
+
+    // Không có API key -> vẫn fallback trả về mẫu chuẩn từ kb_templates
+    const sugNoKey = await suggestAnswerForQuestion({
+      questionText: 'Cho mình hỏi lỗi 401 sai chữ ký HMAC sửa như nào?',
+      dbPath,
+      apiKey: ''
+    });
+    assert.ok(sugNoKey.suggestedAnswer.includes('HMAC-SHA256'));
+    assert.equal(sugNoKey.kbSources[0].sourceType, 'reply-template');
+  });
+
+  it('Giai đoạn 3: synthesizeWeeklyTemplates tự tổng hợp & lọc mẫu rò rỉ nội bộ trước khi lưu DB', async () => {
+    const dbPath = makeTempDb();
+    upsertKbQa(dbPath, {
+      sourceId: 'qa-1',
+      channelType: 'forum',
+      question: 'Lỗi 429 rate limit OpenAPI bao nhiêu request/giây?',
+      answer: 'OpenAPI giới hạn rate limit theo từng nhóm endpoint, bạn cần thêm backoff khi nhận HTTP 429.',
+      scopeTag: 'performance-sla'
+    });
+    upsertKbQa(dbPath, {
+      sourceId: 'qa-2',
+      channelType: 'help',
+      question: 'Tại sao gọi API đặt lệnh bị lỗi 429 Too Many Requests?',
+      answer: 'Do vượt ngưỡng rate limit trên giây, bạn giãn tần suất gọi hoặc dùng WebSocket market data thay polling.',
+      scopeTag: 'performance-sla'
+    });
+
+    const res = await synthesizeWeeklyTemplates(
+      { dbPath, rootDir: process.cwd(), gemini: { apiKey: 'test-key', flashModel: 'gemini-flash-lite-latest' }, kb: { timeoutMs: 5000 } },
+      {
+        callGeminiFlash: async () => JSON.stringify([
+          {
+            template_key: 'rate-limit-429',
+            title: 'Xử lý lỗi 429 vượt Rate Limit',
+            scope_tag: 'performance-sla',
+            trigger_keywords: ['429', 'rate limit', 'too many requests'],
+            required_fields: ['endpoint đang gọi'],
+            reply_template: 'Chào bạn, lỗi 429 xảy ra khi tần suất gửi request vượt ngưỡng rate limit. Bạn vui lòng áp dụng backoff và ưu tiên dùng WebSocket cho dữ liệu giá thay vì polling liên tục nhé!'
+          },
+          {
+            template_key: 'bad-internal-leak',
+            title: 'Mẫu bị rò rỉ UAT',
+            scope_tag: 'openapi-trading',
+            trigger_keywords: ['uat', 'sandbox'],
+            required_fields: [],
+            reply_template: 'Bạn truy cập thẳng https://internal-uat.dnse.com.vn để test nhé!'
+          }
+        ])
+      }
+    );
+
+    assert.equal(res.skipped, false);
+    assert.equal(res.savedTemplates, 1);
+    assert.equal(res.rejectedTemplates, 1);
+    assert.deepEqual(res.savedKeys, ['rate-limit-429']);
+    const stored = listKbTemplates(dbPath);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].templateKey, 'rate-limit-429');
+    assert.ok(getSyncState(dbPath, 'weekly_template_last_run_at'));
+  });
+
+  it('Scheduler: chạy Daily Scan đúng 1 lần lúc 17:00 và Weekly Synthesis đúng 1 lần vào Chủ nhật 17:30 (Asia/Ho_Chi_Minh)', async () => {
+    const dbPath = makeTempDb();
+    let currentTime = new Date('2026-12-20T09:59:00Z'); // 16:59 GMT+7 (Chủ nhật)
+    let dailyRuns = 0;
+    let weeklyRuns = 0;
+
+    const scheduler = createKbScheduler(
+      {
+        dbPath,
+        scheduler: {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          dailyScanEnabled: true,
+          dailyScanTime: '17:00',
+          weeklySynthEnabled: true,
+          weeklySynthDay: 0,
+          weeklySynthTime: '17:30'
+        }
+      },
+      {
+        nowFn: () => currentTime,
+        logger: { log: () => {}, warn: () => {} },
+        runDailyScan: async () => { dailyRuns += 1; return { savedQa: 1 }; },
+        runWeeklySynth: async () => { weeklyRuns += 1; return { savedTemplates: 1, rejectedTemplates: 0, skipped: false }; }
+      }
+    );
+
+    // 16:59 -> chưa chạy gì
+    const t1 = await scheduler.tick();
+    assert.deepEqual(t1, { dailyTriggered: false, weeklyTriggered: false });
+    assert.equal(dailyRuns, 0);
+    assert.equal(weeklyRuns, 0);
+
+    // 17:00 -> chạy Daily Scan đúng 1 lần
+    currentTime = new Date('2026-12-20T10:00:00Z'); // 17:00 GMT+7
+    const t2 = await scheduler.tick();
+    assert.deepEqual(t2, { dailyTriggered: true, weeklyTriggered: false });
+    assert.equal(dailyRuns, 1);
+
+    // 17:05 cùng ngày -> KHÔNG chạy lặp Daily Scan
+    currentTime = new Date('2026-12-20T10:05:00Z'); // 17:05 GMT+7
+    const t3 = await scheduler.tick();
+    assert.deepEqual(t3, { dailyTriggered: false, weeklyTriggered: false });
+    assert.equal(dailyRuns, 1);
+
+    // 17:30 Chủ nhật -> chạy Weekly Synthesis đúng 1 lần
+    currentTime = new Date('2026-12-20T10:30:00Z'); // 17:30 GMT+7
+    const t4 = await scheduler.tick();
+    assert.deepEqual(t4, { dailyTriggered: false, weeklyTriggered: true });
+    assert.equal(weeklyRuns, 1);
+
+    // 17:45 cùng Chủ nhật -> KHÔNG chạy lặp Weekly Synthesis
+    currentTime = new Date('2026-12-20T10:45:00Z'); // 17:45 GMT+7
+    const t5 = await scheduler.tick();
+    assert.deepEqual(t5, { dailyTriggered: false, weeklyTriggered: false });
+    assert.equal(weeklyRuns, 1);
   });
 });

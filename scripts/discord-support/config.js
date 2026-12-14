@@ -111,6 +111,14 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       timeoutMs: Number(fileCfg.kb?.timeoutMs ?? 7000),
       enabled: fileCfg.kb?.enabled !== false
     },
+    scheduler: {
+      timeZone: String(env.TZ || fileCfg.scheduler?.timeZone || 'Asia/Ho_Chi_Minh').trim(),
+      dailyScanEnabled: !/^(false|0|no|off)$/i.test(String(env.DISCORD_AUTO_SCAN_ENABLED ?? fileCfg.scheduler?.dailyScanEnabled ?? 'true').trim()),
+      dailyScanTime: String(env.DISCORD_DAILY_SCAN_TIME || fileCfg.scheduler?.dailyScanTime || '17:00').trim(),
+      weeklySynthEnabled: !/^(false|0|no|off)$/i.test(String(env.DISCORD_WEEKLY_SYNTH_ENABLED ?? fileCfg.scheduler?.weeklySynthEnabled ?? 'true').trim()),
+      weeklySynthDay: Number(env.DISCORD_WEEKLY_SYNTH_DAY ?? fileCfg.scheduler?.weeklySynthDay ?? 0),
+      weeklySynthTime: String(env.DISCORD_WEEKLY_SYNTH_TIME || fileCfg.scheduler?.weeklySynthTime || '17:30').trim()
+    },
     acknowledgement: {
       forum: fileCfg.acknowledgement?.forum ||
         'Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và sẽ phản hồi bạn trong thời gian sớm nhất.',
