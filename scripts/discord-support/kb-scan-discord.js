@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
 import { getChannelMessages, getForumArchivedThreads, getGuildActiveThreads, getGuildMember } from './discord-rest.js';
 import { classifyKbScope, sanitizeKbText } from './kb-scope.js';
-import { getKbStats, upsertKbQa } from './kb-store.js';
+import { getKbStats, getSyncState, setSyncState, upsertKbQa } from './kb-store.js';
 
 function createStaffChecker(cfg, fetchGuildMember) {
   const memberRolesCache = new Map();
@@ -34,29 +34,68 @@ function createStaffChecker(cfg, fetchGuildMember) {
   };
 }
 
-async function fetchChannelMessagesPaginated(fetchMessages, botToken, channelId, maxMessages = 300) {
+function compareSnowflake(a, b) {
+  const sA = String(a || '').trim();
+  const sB = String(b || '').trim();
+  if (!/^\d+$/.test(sA) || !/^\d+$/.test(sB)) return sA.localeCompare(sB);
+  const bigA = BigInt(sA);
+  const bigB = BigInt(sB);
+  return bigA > bigB ? 1 : bigA < bigB ? -1 : 0;
+}
+
+async function fetchChannelMessagesPaginated(fetchMessages, botToken, channelId, maxMessages = 300, { stopAtId = '', overlapCount = 30 } = {}) {
   const all = [];
   let beforeId = '';
+  let seenStopMarker = false;
+  let extraAfterStop = 0;
+
   while (all.length < maxMessages) {
     const batchSize = Math.min(100, maxMessages - all.length);
     const batch = await fetchMessages(botToken, channelId, batchSize, beforeId).catch(() => []);
     if (!Array.isArray(batch) || batch.length === 0) break;
-    all.push(...batch);
+
+    for (const msg of batch) {
+      all.push(msg);
+      if (stopAtId) {
+        if (!seenStopMarker && compareSnowflake(msg.id, stopAtId) <= 0) {
+          seenStopMarker = true;
+        } else if (seenStopMarker) {
+          extraAfterStop += 1;
+          if (extraAfterStop >= overlapCount) {
+            return all;
+          }
+        }
+      }
+      if (all.length >= maxMessages) return all;
+    }
+
     if (batch.length < batchSize) break;
     beforeId = String(batch[batch.length - 1].id);
   }
   return all;
 }
 
-async function fetchArchivedThreadsPaginated(fetchArchivedThreads, botToken, channelId, maxThreads = 500) {
+async function fetchArchivedThreadsPaginated(fetchArchivedThreads, botToken, channelId, maxThreads = 500, { cutoffIso = '' } = {}) {
   const all = [];
   let beforeIso = '';
+  const cutoffMs = cutoffIso ? Date.parse(cutoffIso) : 0;
+
   while (all.length < maxThreads) {
     const batchSize = Math.min(50, maxThreads - all.length);
     const res = await fetchArchivedThreads(botToken, channelId, batchSize, beforeIso).catch(() => ({ threads: [], has_more: false }));
     const list = Array.isArray(res?.threads) ? res.threads : [];
-    all.push(...list);
-    if (!res?.has_more || list.length === 0) break;
+    let hitCutoff = false;
+    for (const t of list) {
+      const archIso = t?.thread_metadata?.archive_timestamp || '';
+      const archMs = archIso ? Date.parse(archIso) : 0;
+      if (cutoffMs > 0 && archMs > 0 && archMs < cutoffMs) {
+        hitCutoff = true;
+        break;
+      }
+      all.push(t);
+      if (all.length >= maxThreads) break;
+    }
+    if (hitCutoff || !res?.has_more || list.length === 0) break;
     beforeIso = list[list.length - 1]?.thread_metadata?.archive_timestamp || '';
     if (!beforeIso) break;
   }
@@ -69,8 +108,23 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
   const fetchArchivedThreads = deps.getForumArchivedThreads || getForumArchivedThreads;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
   const checkIsStaff = createStaffChecker(cfg, fetchGuildMember);
-  const maxForumThreads = Number(deps.maxThreads || process.env.DISCORD_SCAN_MAX_THREADS || 500);
-  const maxHelpMessages = Number(deps.maxHelpMessages || process.env.DISCORD_SCAN_MAX_HELP_MESSAGES || 3000);
+  const incremental = Boolean(deps.incremental);
+  const lookbackHours = Number(deps.lookbackHours || process.env.DISCORD_SCAN_LOOKBACK_HOURS || 72);
+  const overlapHelpMessages = Number(deps.overlapHelpMessages || 30);
+  const maxForumThreads = Number(deps.maxThreads || process.env.DISCORD_SCAN_MAX_THREADS || (incremental ? 100 : 500));
+  const maxHelpMessages = Number(deps.maxHelpMessages || process.env.DISCORD_SCAN_MAX_HELP_MESSAGES || (incremental ? 400 : 3000));
+
+  const prevHelpLastId = incremental ? getSyncState(cfg.dbPath, 'discord_help_last_id') : '';
+  const prevForumSyncAt = incremental ? getSyncState(cfg.dbPath, 'discord_forum_last_sync_at') : '';
+  const forumCutoffIso = incremental
+    ? (() => {
+        const nowMs = Date.now();
+        const lookbackMs = nowMs - lookbackHours * 3600 * 1000;
+        const prevMs = prevForumSyncAt ? Date.parse(prevForumSyncAt) - 24 * 3600 * 1000 : 0;
+        const chosenMs = prevMs > 0 ? Math.min(prevMs, lookbackMs) : lookbackMs;
+        return new Date(chosenMs).toISOString();
+      })()
+    : '';
 
   let savedQa = 0;
   let scannedThreads = 0;
@@ -105,7 +159,13 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         if (String(t.parent_id) === cfg.discord.forumChannelId) threadMap.set(String(t.id), t);
       }
     }
-    const archivedList = await fetchArchivedThreadsPaginated(fetchArchivedThreads, cfg.discord.botToken, cfg.discord.forumChannelId, maxForumThreads);
+    const archivedList = await fetchArchivedThreadsPaginated(
+      fetchArchivedThreads,
+      cfg.discord.botToken,
+      cfg.discord.forumChannelId,
+      maxForumThreads,
+      { cutoffIso: forumCutoffIso }
+    );
     for (const t of archivedList) threadMap.set(String(t.id), t);
 
     for (const [threadId, thread] of threadMap.entries()) {
@@ -155,9 +215,22 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
   }
 
   // 2. Quét #help (phân trang tin nhắn gần nhất có reply của Staff)
+  let newestHelpMsgId = '';
   if (cfg.discord.helpChannelId) {
-    const msgs = await fetchChannelMessagesPaginated(fetchMessages, cfg.discord.botToken, cfg.discord.helpChannelId, maxHelpMessages);
+    const msgs = await fetchChannelMessagesPaginated(
+      fetchMessages,
+      cfg.discord.botToken,
+      cfg.discord.helpChannelId,
+      maxHelpMessages,
+      { stopAtId: prevHelpLastId, overlapCount: overlapHelpMessages }
+    );
     scannedHelpMessages = msgs.length;
+    if (msgs.length > 0) {
+      newestHelpMsgId = msgs.reduce(
+        (maxId, m) => (compareSnowflake(m.id, maxId) > 0 ? String(m.id) : maxId),
+        String(msgs[0].id)
+      );
+    }
     const byId = new Map(msgs.map((m) => [String(m.id), m]));
     for (const m of msgs) {
       if (m.author?.bot) continue;
@@ -192,7 +265,15 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
     }
   }
 
+  if (cfg.dbPath) {
+    setSyncState(cfg.dbPath, 'discord_forum_last_sync_at', new Date().toISOString());
+    if (newestHelpMsgId && (!prevHelpLastId || compareSnowflake(newestHelpMsgId, prevHelpLastId) > 0)) {
+      setSyncState(cfg.dbPath, 'discord_help_last_id', newestHelpMsgId);
+    }
+  }
+
   return {
+    incremental,
     scannedThreads,
     scannedHelpMessages,
     savedQa,
@@ -203,11 +284,13 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const incremental = args.includes('--incremental');
   const cfg = loadSupportConfig();
   if (!cfg.discord.botToken) {
     throw new Error('Thiếu DISCORD_BOT_TOKEN trong .env');
   }
-  const res = await scanDiscordHistoryToKb(cfg);
+  const res = await scanDiscordHistoryToKb(cfg, { incremental });
   console.log(JSON.stringify(res, null, 2));
 }
 

@@ -101,6 +101,51 @@ export function openKbDb(dbPath) {
       INSERT INTO kb_qa_fts(rowid, question, answer)
       VALUES (new.id, new.question, new.answer);
     END;
+
+    CREATE TABLE IF NOT EXISTS kb_sync_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS kb_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      template_key TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      scope_tag TEXT NOT NULL DEFAULT 'general',
+      trigger_keywords TEXT NOT NULL DEFAULT '[]',
+      required_fields TEXT NOT NULL DEFAULT '[]',
+      reply_template TEXT NOT NULL,
+      source_qa_count INTEGER NOT NULL DEFAULT 0,
+      source_type TEXT NOT NULL DEFAULT 'auto_weekly',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS kb_templates_fts USING fts5(
+      title,
+      trigger_keywords,
+      reply_template,
+      scope_tag,
+      content='kb_templates',
+      content_rowid='id',
+      tokenize='unicode61 remove_diacritics 2'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS kb_templates_ai AFTER INSERT ON kb_templates BEGIN
+      INSERT INTO kb_templates_fts(rowid, title, trigger_keywords, reply_template, scope_tag)
+      VALUES (new.id, new.title, new.trigger_keywords, new.reply_template, new.scope_tag);
+    END;
+    CREATE TRIGGER IF NOT EXISTS kb_templates_ad AFTER DELETE ON kb_templates BEGIN
+      INSERT INTO kb_templates_fts(kb_templates_fts, rowid, title, trigger_keywords, reply_template, scope_tag)
+      VALUES ('delete', old.id, old.title, old.trigger_keywords, old.reply_template, old.scope_tag);
+    END;
+    CREATE TRIGGER IF NOT EXISTS kb_templates_au AFTER UPDATE ON kb_templates BEGIN
+      INSERT INTO kb_templates_fts(kb_templates_fts, rowid, title, trigger_keywords, reply_template, scope_tag)
+      VALUES ('delete', old.id, old.title, old.trigger_keywords, old.reply_template, old.scope_tag);
+      INSERT INTO kb_templates_fts(rowid, title, trigger_keywords, reply_template, scope_tag)
+      VALUES (new.id, new.title, new.trigger_keywords, new.reply_template, new.scope_tag);
+    END;
   `);
 
   // Migrate DB cũ nếu chưa có cột `doc_layer`
@@ -389,14 +434,216 @@ export function searchKb(dbPath, query, { limit = 8, scopeTags = [], maxChunksPe
 }
 
 export function getKbStats(dbPath) {
-  if (!dbPath || !fs.existsSync(dbPath)) return { documents: 0, chunks: 0, qa: 0, byScope: [] };
+  if (!dbPath || !fs.existsSync(dbPath)) return { documents: 0, chunks: 0, qa: 0, templates: 0, byScope: [] };
   const db = openKbDb(dbPath);
   try {
     const docs = db.prepare('SELECT COUNT(*) AS n FROM kb_documents').get().n;
     const chunks = db.prepare('SELECT COUNT(*) AS n FROM kb_chunks').get().n;
     const qa = db.prepare('SELECT COUNT(*) AS n FROM kb_qa').get().n;
+    const templates = db.prepare('SELECT COUNT(*) AS n FROM kb_templates WHERE enabled = 1').get().n;
     const byScope = db.prepare('SELECT scope_tag, doc_layer, COUNT(*) AS docs, SUM(chunk_count) AS chunks FROM kb_documents GROUP BY scope_tag, doc_layer').all();
-    return { documents: docs, chunks, qa, byScope };
+    return { documents: docs, chunks, qa, templates, byScope };
+  } finally {
+    db.close();
+  }
+}
+
+export function getSyncState(dbPath, key) {
+  if (!dbPath || !key || !fs.existsSync(dbPath)) return '';
+  const db = openKbDb(dbPath);
+  try {
+    const row = db.prepare('SELECT value FROM kb_sync_state WHERE key = ?').get(String(key));
+    return row ? String(row.value || '') : '';
+  } finally {
+    db.close();
+  }
+}
+
+export function setSyncState(dbPath, key, value) {
+  if (!dbPath || !key) return;
+  const db = openKbDb(dbPath);
+  try {
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO kb_sync_state (key, value, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET
+        value = excluded.value,
+        updated_at = excluded.updated_at
+    `).run(String(key), String(value ?? ''), now);
+  } finally {
+    db.close();
+  }
+}
+
+function parseJsonArraySafe(raw) {
+  if (Array.isArray(raw)) return raw.map((x) => String(x || '').trim()).filter(Boolean);
+  try {
+    const parsed = JSON.parse(String(raw || '[]'));
+    return Array.isArray(parsed) ? parsed.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function upsertKbTemplate(dbPath, {
+  templateKey,
+  title,
+  scopeTag = 'general',
+  triggerKeywords = [],
+  requiredFields = [],
+  replyTemplate,
+  sourceQaCount = 0,
+  sourceType = 'auto_weekly',
+  enabled = true
+}) {
+  const key = String(templateKey || '').trim().toLowerCase();
+  const cleanTitle = String(title || '').trim();
+  const cleanReply = String(replyTemplate || '').trim();
+  if (!key || !cleanTitle || !cleanReply) return { skipped: true, reason: 'invalid_template' };
+
+  const keywordsJson = JSON.stringify(parseJsonArraySafe(triggerKeywords));
+  const fieldsJson = JSON.stringify(parseJsonArraySafe(requiredFields));
+  const now = new Date().toISOString();
+  const db = openKbDb(dbPath);
+  try {
+    db.prepare(`
+      INSERT INTO kb_templates (
+        template_key, title, scope_tag, trigger_keywords, required_fields,
+        reply_template, source_qa_count, source_type, enabled, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(template_key) DO UPDATE SET
+        title = excluded.title,
+        scope_tag = excluded.scope_tag,
+        trigger_keywords = excluded.trigger_keywords,
+        required_fields = excluded.required_fields,
+        reply_template = excluded.reply_template,
+        source_qa_count = excluded.source_qa_count,
+        source_type = excluded.source_type,
+        enabled = excluded.enabled,
+        updated_at = excluded.updated_at
+    `).run(
+      key,
+      cleanTitle,
+      String(scopeTag || 'general').trim() || 'general',
+      keywordsJson,
+      fieldsJson,
+      cleanReply,
+      Number(sourceQaCount || 0),
+      String(sourceType || 'auto_weekly'),
+      enabled ? 1 : 0,
+      now
+    );
+    return { skipped: false, templateKey: key };
+  } finally {
+    db.close();
+  }
+}
+
+export function listKbTemplates(dbPath, { onlyEnabled = true } = {}) {
+  if (!dbPath || !fs.existsSync(dbPath)) return [];
+  const db = openKbDb(dbPath);
+  try {
+    const sql = onlyEnabled
+      ? 'SELECT * FROM kb_templates WHERE enabled = 1 ORDER BY updated_at DESC'
+      : 'SELECT * FROM kb_templates ORDER BY updated_at DESC';
+    return db.prepare(sql).all().map((r) => ({
+      id: r.id,
+      templateKey: r.template_key,
+      title: r.title,
+      scopeTag: r.scope_tag,
+      triggerKeywords: parseJsonArraySafe(r.trigger_keywords),
+      requiredFields: parseJsonArraySafe(r.required_fields),
+      replyTemplate: r.reply_template,
+      sourceQaCount: Number(r.source_qa_count || 0),
+      sourceType: r.source_type,
+      enabled: Boolean(r.enabled),
+      updatedAt: r.updated_at
+    }));
+  } finally {
+    db.close();
+  }
+}
+
+export function searchKbTemplates(dbPath, query, { limit = 3, scopeTags = [] } = {}) {
+  if (!dbPath || !fs.existsSync(dbPath)) return [];
+  const rawLower = String(query || '').toLowerCase();
+  const ftsQuery = buildFtsOrQuery(query);
+  if (!rawLower.trim()) return [];
+
+  const db = openKbDb(dbPath);
+  try {
+    const ftsScores = new Map();
+    if (ftsQuery) {
+      const rows = db.prepare(`
+        SELECT t.id, bm25(kb_templates_fts) AS rank
+        FROM kb_templates_fts JOIN kb_templates t ON t.id = kb_templates_fts.rowid
+        WHERE kb_templates_fts MATCH ? AND t.enabled = 1
+        ORDER BY rank LIMIT ?
+      `).all(ftsQuery, Math.max(limit * 3, 10));
+      for (const r of rows) ftsScores.set(r.id, Number(r.rank));
+    }
+
+    const allEnabled = db.prepare('SELECT * FROM kb_templates WHERE enabled = 1').all();
+    const cleanScopeSet = new Set(Array.isArray(scopeTags) ? scopeTags.filter(Boolean) : []);
+    const scored = [];
+
+    for (const r of allEnabled) {
+      const keywords = parseJsonArraySafe(r.trigger_keywords);
+      const matchedKeywords = keywords.filter((kw) => kw.length >= 2 && rawLower.includes(kw.toLowerCase()));
+      const hasFts = ftsScores.has(r.id);
+      if (matchedKeywords.length === 0 && !hasFts) continue;
+
+      const scopeBonus = cleanScopeSet.size > 0 && cleanScopeSet.has(r.scope_tag) ? 2 : 0;
+      const ftsBonus = hasFts ? Math.min(4, Math.max(0.5, -ftsScores.get(r.id) / 2)) : 0;
+      const score = matchedKeywords.length * 3 + scopeBonus + ftsBonus;
+      const isStrongMatch = matchedKeywords.length >= 2 || (matchedKeywords.length >= 1 && (scopeBonus > 0 || ftsBonus >= 1.5));
+
+      scored.push({
+        id: r.id,
+        templateKey: r.template_key,
+        title: r.title,
+        scopeTag: r.scope_tag,
+        triggerKeywords: keywords,
+        matchedKeywords,
+        requiredFields: parseJsonArraySafe(r.required_fields),
+        replyTemplate: r.reply_template,
+        sourceQaCount: Number(r.source_qa_count || 0),
+        sourceType: r.source_type,
+        score,
+        isStrongMatch
+      });
+    }
+
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+  } finally {
+    db.close();
+  }
+}
+
+export function listRecentKbQa(dbPath, { sinceIso = '', limit = 200 } = {}) {
+  if (!dbPath || !fs.existsSync(dbPath)) return [];
+  const db = openKbDb(dbPath);
+  try {
+    const sql = sinceIso
+      ? 'SELECT * FROM kb_qa WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT ?'
+      : 'SELECT * FROM kb_qa ORDER BY updated_at DESC LIMIT ?';
+    const rows = sinceIso
+      ? db.prepare(sql).all(String(sinceIso), Number(limit))
+      : db.prepare(sql).all(Number(limit));
+    return rows.map((r) => ({
+      id: r.id,
+      sourceId: r.source_id,
+      channelType: r.channel_type,
+      question: r.question,
+      answer: r.answer,
+      sourceUrl: r.source_url,
+      scopeTag: r.scope_tag,
+      updatedAt: r.updated_at
+    }));
   } finally {
     db.close();
   }

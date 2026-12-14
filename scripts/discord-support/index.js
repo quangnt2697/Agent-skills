@@ -16,6 +16,7 @@ import { classifyCustomerIntent } from './intent-classifier.js';
 import { suggestAnswerForQuestion } from './knowledge-engine.js';
 import { buildCustomerAckMessage, buildSlackForumChannelPayload, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
+import { createKbScheduler } from './scheduler.js';
 import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
 
 const DNSE_STAFF_NAME_RE = /^(?:\d{2,4}[-_\s]*)?dnse[-.\s]/i;
@@ -434,7 +435,8 @@ function main() {
       forumChannelId: cfg.discord.forumChannelId || '(unset)',
       helpChannelId: cfg.discord.helpChannelId || '(unset)',
       replyEnabled: cfg.discord.replyEnabled !== false,
-      slackConfigured: Boolean(cfg.slack.webhookUrl || (cfg.slack.botToken && cfg.slack.channelId))
+      slackConfigured: Boolean(cfg.slack.webhookUrl || (cfg.slack.botToken && cfg.slack.channelId)),
+      scheduler: cfg.scheduler
     }, null, 2));
     process.exit(validation.valid ? 0 : 1);
   }
@@ -447,6 +449,7 @@ function main() {
   }
 
   const handler = createSupportEventHandler(cfg);
+  const scheduler = createKbScheduler(cfg);
   const gateway = new DiscordGatewayClient({
     botToken: cfg.discord.botToken,
     onReady: (readyData) => {
@@ -455,12 +458,14 @@ function main() {
       console.log(`🤖 Discord Support Bot đã sẵn sàng (${user?.username || 'Bot'})`);
       console.log(`   • Forum Channel ID: ${cfg.discord.forumChannelId || 'N/A'}`);
       console.log(`   • Help Channel ID : ${cfg.discord.helpChannelId || 'N/A'}`);
+      scheduler.start();
     },
     onDispatch: (t, d) => handler.handleDispatch(t, d)
   });
 
   const shutdown = () => {
     console.log('\n🔄 Đang dừng Discord Support Bot...');
+    scheduler.stop();
     gateway.stop();
     process.exit(0);
   };
