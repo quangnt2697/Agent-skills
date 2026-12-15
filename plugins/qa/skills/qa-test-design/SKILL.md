@@ -27,9 +27,9 @@ metadata:
 - **Dùng khi:** Đã có `workspace/issues/{issueKey}/spec/final.md`, cần tạo `checklist.md` + `{issueKey}.feature` trước `qa-auto-design` hoặc `qa-squash-push`. *(Với ticket ≥ 2 profile hoặc luồng khớp lệnh ORS/ký quỹ, có thể bật `/plan`.)*
 - **Khi KHÔNG sử dụng:** Chưa có spec rõ ràng → Dùng `ba-spec` / `ba-interview-me`. Đã có `.feature` và cần viết code test → Dùng `qa-auto-design`.
 
-## 1. Định tuyến 5 Test Profiles & Ma trận 6 Trục Bao phủ
+## 1. Định tuyến 6 Test Profiles & Ma trận 6 Trục Bao phủ
 
-Nhận diện profile từ `spec/testability-manifest.json` hoặc `spec/final.md`:
+Nhận diện profile từ `spec/testability-manifest.json`, `spec/tracking-plan.json` hoặc `spec/final.md`:
 
 | Mã Profile | Phạm vi áp dụng | Trọng tâm Kiểm thử & Tài nguyên |
 |---|---|---|
@@ -38,6 +38,7 @@ Nhận diện profile từ `spec/testability-manifest.json` hoặc `spec/final.m
 | **QA-PROFILE-UI** | Web Trading & Mobile App | Hiển thị theo phiên, validation, khóa double-click, đồng bộ UI↔API (`web_ui_pom.py`, `mobile_app_pom.py`) |
 | **QA-PROFILE-STATE** | Vòng đời lệnh / ORS / Margin | Pending→New→Partial→Filled/Cancelled/Rejected, giữ/giải tỏa sức mua ([03-order-lifecycle-and-ors.md](../../../../references/securities/03-order-lifecycle-and-ors.md), [06-traditional-margin.md](../../../../references/securities/06-traditional-margin.md), [07-deal-based-margin.md](../../../../references/securities/07-deal-based-margin.md)) |
 | **QA-PROFILE-DATA** | TimescaleDB v3/v2 / OpenAPI DB | Parity 11 topics KRX MDDS, value drift, ưu tiên v3 fallback v2 (`recon_guide.md`, `db-timescale-reconciler`) |
+| **QA-PROFILE-TRACKING** | App/Web Client Tracking (Snowplow / Iglu `io_encapital_*`) | **Chỉ bật khi tồn tại `spec/tracking-plan.json` (hoặc `testability-manifest.json` có `tracking.enabled: true`); ngược lại MẶC ĐỊNH SKIP.** Kiểm thử trigger timing, Iglu schema chống Bad Rows, non-fire/dedupe, PII masking, parity Web/iOS/Android ([qa-testing-checklist.md](references/qa-testing-checklist.md)) |
 
 Quét mỗi `[BR-xx]` và `[AC-x.y]` qua **Ma trận 6 Trục** (chi tiết tại [qa-testing-checklist.md](references/qa-testing-checklist.md)):
 1. **Lớp 1 (`@happy-path`, `@persona`):** Phân khúc Normal/VIP/Ultimate, tiểu khoản 1 vs 6 ([08-persona-matrix.md](../../../../references/securities/08-persona-matrix.md)).
@@ -50,13 +51,13 @@ Quét mỗi `[BR-xx]` và `[AC-x.y]` qua **Ma trận 6 Trục** (chi tiết tạ
 ## 2. Quy trình 3 Giai đoạn Thực thi Ngay
 
 - **Giai đoạn 1 — Thiết kế `checklist.md`:**
-  - Đọc `spec/final.md` (+ `testability-manifest.json` nếu có), ghi dòng đầu `<!-- TEST_PROFILE: ... -->`.
-  - Gán ID `CL-001`, ưu tiên `[P0]` (Boundary/Security/Tiền/Race) · `[P1]` (Happy/Negative UX) · `[P2]` (Phụ/Resilience), gắn tag **`@AC-xx`** để truy vết đủ Happy + Negative + Boundary cho mỗi AC.
+  - Đọc `spec/final.md` (+ `testability-manifest.json` và `spec/tracking-plan.json` nếu có), ghi dòng đầu `<!-- TEST_PROFILE: ... -->`.
+  - Gán ID `CL-001`, ưu tiên `[P0]` (Boundary/Security/Tiền/Race) · `[P1]` (Happy/Negative UX) · `[P2]` (Phụ/Resilience), gắn tag **`@AC-xx`** để truy vết đủ Happy + Negative + Boundary cho mỗi AC. Nếu `QA-PROFILE-TRACKING` được bật, phủ 100% `TRK-xx` trong `spec/tracking-plan.json` kèm tag `@TRK-xx` và `@tracking`.
 - **Giai đoạn 1.5 — Data Grounding UAT ([data-grounding.md](references/data-grounding.md)):**
   - Tra cứu dữ liệu THẬT từ Metabase/TimescaleDB UAT (mã CK, tài khoản, mã lệnh) và ghi vào `workspace/issues/{issueKey}/test/fixtures/data-grounding.json`.
   - Nếu ticket có keyword đối chiếu dữ liệu (`"chính xác"`, `"trúng khớp"`, `"consistency"`, `"so sánh"`), ghi thêm reference values (`"kind": "accuracy-reference"`) và gắn nhóm `@data-accuracy`.
 - **Giai đoạn 2 — Thiết kế `{issueKey}.feature` (Ghi đè 1 file chuẩn):**
-  - Map 1-1 với `checklist.md` qua `@CL-xxx`, gắn tag bắt buộc `@smoke` hoặc `@regression`, `@happy-path` / `@negative` / `@edge-case`, `@JIRA-{issueKey}`, `@domain-securities`, và `@AC-xx` (mỗi AC phủ đủ 3 loại Happy, Negative, Boundary để pass `qa-validate.js`).
+  - Map 1-1 với `checklist.md` qua `@CL-xxx`, gắn tag bắt buộc `@smoke` hoặc `@regression`, `@happy-path` / `@negative` / `@edge-case`, `@JIRA-{issueKey}`, `@domain-securities`, và `@AC-xx` (mỗi AC phủ đủ 3 loại Happy, Negative, Boundary để pass `qa-validate.js`). Nếu có `QA-PROFILE-TRACKING`, gắn thêm `@tracking` + `@TRK-xx` (100% event trong `tracking-plan.json` phải được phủ) và tách `Scenario Outline` theo `<platform>` (`WEB`/`IOS`/`ANDROID`) nếu đa nền tảng.
   - Dùng ngôn ngữ miền nghiệp vụ và ranh giới tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`); **CẤM** biến code, XPath, SQL, `.env` keys. Tách hoặc dùng `Scenario Outline` + `Examples` khi có ≥ 2 sàn/mã CK khác phiên.
   - Với GraphQL: thiết kế đủ 4 nhóm `@graphql-full-query`, `@graphql-partial-query`, `@graphql-no-query`, `@graphql-invalid-query` ([gherkin-patterns.md](references/gherkin-patterns.md)). Mọi `Then` lấy nguyên văn AC/Jira; thiếu thì ghi `# NEEDS-SPEC` và DỪNG.
 - **Giai đoạn 3 — GATE Thẩm định & Bàn giao:**

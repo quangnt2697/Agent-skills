@@ -59,6 +59,10 @@ Cần: `ATLASSIAN_BASE_URL`, `ATLASSIAN_EMAIL`, `ATLASSIAN_API_TOKEN`
    - 5d. Chạy Hard Gate kiểm định: `node plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js "workspace/issues/{issueKey}/spec/diagrams/mockup.html" "workspace/issues/{issueKey}/spec/asis-inventory.json"` (Fidelity Score ≥ 90%)
    - 5e. Render ảnh Retina 2x: `node plugins/ba-po/skills/ba-refine/assets/render-mockup.js "mockup.html" "mockup.png" fit 2 all` và **bắt buộc mở ảnh `.png` bằng `read_file` để review đảm bảo không bị vỡ layout**
    - **⛔ GATE CỨNG:** CẤM trình Gate 2 khi chưa có `asis-inventory.md` và ảnh `mockup*.png` đạt chuẩn Full HD không vỡ layout
+6. Nếu **tiêu đề task** có từ khóa Tracking (`tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu`...) — **ba-design-tracking Protocol:**
+   - Ủy quyền `ba-design-tracking` xuất file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` (chuẩn Snowplow/Iglu `io_encapital_*`, pass `validate-tracking-plan.js`).
+   - Giữ `refined-draft.md` mục `## ☀️ Success Criteria & Tracking` thuần nghiệp vụ (Zero Technical Noise); `jira-push-spec.js` tự động đồng bộ block `tracking` vào `spec/testability-manifest.json`.
+   - **Nếu tiêu đề KHÔNG có từ khóa tracking → MẶC ĐỊNH SKIP 100%.**
 
 ---
 

@@ -459,3 +459,39 @@ And trường "balance" trong response khớp với giá trị "REF_ACCOUNT_BALA
 # ✅ ĐÚNG — Cover cả null/missing field
 And không có trường nào bị null khi Metabase UAT có giá trị
 ```
+
+---
+
+## 10. Client Tracking — Snowplow & Iglu (`QA-PROFILE-TRACKING`)
+
+> Chỉ sử dụng khi task có `spec/tracking-plan.json`. Giữ ngôn ngữ nghiệp vụ sạch (không nhét XPath/JS/code SDK vào `.feature`).
+
+```gherkin
+@regression @tracking @happy-path @domain-matrix @JIRA-{issueKey} @CL-015 @AC-4.1 @TRK-01
+Scenario Outline: Ghi nhận sự kiện Snowplow hợp lệ khi hoàn tất thao tác trên <platform>
+  Given Người dùng đã đăng nhập hợp lệ trên nền tảng "<platform>"
+  When Người dùng hoàn tất thao tác nghiệp vụ hợp lệ
+  Then Hệ thống client gửi đúng 1 sự kiện Snowplow "io_encapital_module_action" theo schema "iglu:io.encapital/module_action/jsonschema/1-0-0"
+  And Payload sự kiện chứa đầy đủ các tham số bắt buộc đúng kiểu dữ liệu theo tracking plan
+  And Payload và context đính kèm không chứa dữ liệu nhạy cảm "pin", "otp", "password", "access_token"
+
+  Examples:
+    | platform |
+    | WEB      |
+    | IOS      |
+    | ANDROID  |
+
+@regression @tracking @negative @state-concurrency @JIRA-{issueKey} @CL-016 @AC-4.1 @TRK-01
+Scenario: Không bắn sự kiện Snowplow khi dữ liệu đầu vào không hợp lệ ở client
+  Given Người dùng đang ở màn hình thao tác
+  When Người dùng nhập dữ liệu không hợp lệ và nhấn xác nhận
+  Then Hệ thống hiển thị thông báo lỗi validation
+  And Hệ thống client không gửi sự kiện Snowplow "io_encapital_module_action"
+
+@regression @tracking @boundary @security @JIRA-{issueKey} @CL-017 @AC-4.1 @TRK-01
+Scenario: Đảm bảo chống trùng sự kiện và không phát sinh Snowplow Bad Rows khi thao tác liên tiếp
+  Given Người dùng đang ở màn hình thao tác với dữ liệu hợp lệ
+  When Người dùng nhấn nút xác nhận liên tiếp 2 lần trong thời gian ngắn
+  Then Hệ thống client chỉ gửi tối đa 1 sự kiện Snowplow "io_encapital_module_action"
+  And Không có trường không cho phép null nào mang giá trị rỗng hoặc sai kiểu dữ liệu
+```

@@ -1,0 +1,75 @@
+{
+  "issueKey": "ISSUE-000",
+  "taskTitle": "[WEB/APP] Tracking thao tác ...",
+  "tracker": "snowplow",
+  "vendor": "io.encapital",
+  "namingConvention": "io_encapital_<module>_<action>",
+  "platforms": [
+    "WEB",
+    "IOS",
+    "ANDROID"
+  ],
+  "commonContexts": [
+    {
+      "entityName": "io_encapital_user_context",
+      "igluUri": "iglu:io.encapital/user_context/jsonschema/1-0-0",
+      "required": true,
+      "fields": [
+        "user_id_hashed",
+        "account_tier",
+        "platform",
+        "app_version"
+      ]
+    }
+  ],
+  "piiForbiddenFields": [
+    "pin",
+    "otp",
+    "password",
+    "cccd",
+    "id_card",
+    "access_token",
+    "refresh_token",
+    "secret_key",
+    "cvv"
+  ],
+  "events": [
+    {
+      "id": "TRK-01",
+      "eventName": "io_encapital_module_action",
+      "igluUri": "iglu:io.encapital/module_action/jsonschema/1-0-0",
+      "eventType": "self_describing_event",
+      "schemaStatus": "new",
+      "triggerType": "api_result",
+      "triggerCondition": "Mô tả chính xác thời điểm và điều kiện bắn sự kiện",
+      "platforms": [
+        "WEB",
+        "IOS",
+        "ANDROID"
+      ],
+      "dedupeRule": "Chỉ bắn 1 lần cho mỗi thao tác hợp lệ; không bắn trùng khi double-click",
+      "nonFireConditions": [
+        "Validation phía client thất bại",
+        "Người dùng hủy thao tác trước khi hoàn tất"
+      ],
+      "params": [
+        {
+          "name": "action_source",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "enum": [
+            "screen_main",
+            "quick_bar"
+          ],
+          "source": "Ngữ cảnh màn hình khởi tạo thao tác",
+          "piiMasked": false
+        }
+      ],
+      "linkedAC": [
+        "AC-1.1",
+        "AC-4.1"
+      ]
+    }
+  ]
+}

@@ -37,8 +37,8 @@ sequenceDiagram
     rect rgb(240, 245, 255)
         Note over Orchestrator,BA: Chặng 1: Phân tích Nghiệp vụ & Dựng Mockup Prod-Twin
         Orchestrator->>BA: Spawn BA Agent (Jira issueKey)
-        BA->>BA: ba-spec / ba-refine + ba-interview-me + ba-design-mockup
-        BA-->>Orchestrator: Bàn giao spec/final.md (hoặc refined.md), spec/asis-inventory.*, spec/diagrams/mockup-case-*.png & spec/testability-manifest.json
+        BA->>BA: ba-spec / ba-refine + ba-interview-me + ba-design-mockup + ba-design-tracking (nếu task tracking)
+        BA-->>Orchestrator: Bàn giao spec/final.md (hoặc refined.md), spec/asis-inventory.*, spec/diagrams/mockup-case-*.png, spec/tracking-plan.json (nếu có) & spec/testability-manifest.json
     end
 
     rect rgb(245, 255, 240)

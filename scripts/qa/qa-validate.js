@@ -6,10 +6,11 @@
  *   1. Gherkin Syntactic & Structural Rules (từ qa-validate.sh)
  *   2. Traceability giữa Checklist và Feature (@CL-*, @CHK-*, @AC-*)
  *   3. Data Grounding Policy (G1 & G2 rules, data-grounding.json)
+ *   4. Client Tracking Coverage (tự động bật nếu tồn tại spec/tracking-plan.json)
  *
  * Sử dụng:
  *   node scripts/qa/qa-validate.js <feature-file-hoặc-thư-mục>
- *   node scripts/qa/qa-validate.js --checklist <checklist.md> <feature-file>
+ *   node scripts/qa/qa-validate.js --checklist <checklist.md> [--tracking-plan <tracking-plan.json>] <feature-file>
  */
 
 import fs from 'node:fs';
@@ -17,11 +18,15 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 let checklistPath = '';
+let trackingPlanArg = '';
 let targetPath = '';
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--checklist') {
     checklistPath = args[i + 1] || '';
+    i++;
+  } else if (args[i] === '--tracking-plan') {
+    trackingPlanArg = args[i + 1] || '';
     i++;
   } else if (!targetPath) {
     targetPath = args[i];
@@ -334,6 +339,53 @@ for (const file of featureFiles) {
       if (expected.length === 0) {
         report.warnings.push({ file, rule: 'G2', message: "Then steps contain numbers but data-grounding.json has no 'expected' items." });
       }
+    }
+  }
+
+  // 4. Client Tracking Coverage Check (chỉ chạy khi tồn tại spec/tracking-plan.json hoặc --tracking-plan)
+  const resolvedTrackingPath = trackingPlanArg || path.resolve(featureDir, '..', 'spec', 'tracking-plan.json');
+  if (fs.existsSync(resolvedTrackingPath)) {
+    try {
+      const trackingPlan = JSON.parse(fs.readFileSync(resolvedTrackingPath, 'utf8'));
+      const eventIds = Array.isArray(trackingPlan.events)
+        ? trackingPlan.events.map((e) => e?.id).filter(Boolean)
+        : [];
+
+      const trackingScenarios = scenarios.filter((sc) =>
+        sc.tags.some((t) => t.toLowerCase() === '@tracking' || /^@TRK-\d+$/i.test(t))
+      );
+
+      for (const trkId of eventIds) {
+        const covered = scenarios.some((sc) =>
+          sc.tags.some((t) => t.replace(/^@/, '').toUpperCase() === trkId.toUpperCase())
+        );
+        if (!covered) {
+          report.failures.push({
+            file,
+            rule: 'tracking-coverage',
+            message: `Tracking event '${trkId}' in ${resolvedTrackingPath} has no mapped @${trkId} scenario in feature file`
+          });
+        }
+      }
+
+      if (eventIds.length > 0) {
+        const hasNegativeTracking = trackingScenarios.some((sc) =>
+          sc.tags.some((t) => t.toLowerCase().includes('negative'))
+        );
+        if (!hasNegativeTracking) {
+          report.failures.push({
+            file,
+            rule: 'tracking-negative-coverage',
+            message: `Tracking plan exists (${resolvedTrackingPath}) but feature file lacks a @negative @tracking scenario (non-fire / error / dedupe guard)`
+          });
+        }
+      }
+    } catch (err) {
+      report.failures.push({
+        file,
+        rule: 'tracking-plan-parse',
+        message: `Cannot parse tracking plan ${resolvedTrackingPath}: ${err.message}`
+      });
     }
   }
 }

@@ -148,6 +148,14 @@
 | `EC-02` | Giá trị biên (0, max int, số âm, ký tự đặc biệt) | Báo lỗi validation tương ứng tại trường nhập liệu |
 | `EC-03` | Thao tác đồng thời (Double tap, duplicate submit) | Debounce button; backend kiểm tra Idempotency Key |
 
+### 8.3. Client Tracking & Analytics Plan — Snowplow / Iglu *(Chỉ điền khi tiêu đề task có từ khóa Tracking; ngược lại ghi `N/A — Skipped`)*
+
+> 📌 Chỉ kích hoạt khi tiêu đề task có từ khóa `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác` hoặc tương đương. Chi tiết Iglu JSON Schema được xuất tách riêng tại `workspace/issues/{issueKey}/spec/tracking-plan.json` (qua skill `ba-design-tracking`, bắt buộc pass `validate-tracking-plan.js`).
+
+| Mã | Event Name (`io_encapital_*`) | Iglu Schema URI | Platform | Trigger & Điều kiện bắn | Params chính (required) | Linked AC |
+|---|---|---|---|---|---|---|
+| `TRK-01` | `io_encapital_<module>_<action>` | `iglu:io.encapital/<module>_<action>/jsonschema/1-0-0` | WEB / IOS / ANDROID | [Thời điểm & điều kiện bắn, chống trùng] | `[field_a (string), field_b (enum)]` | `AC-4.1` |
+
 ---
 
 ## 9. Acceptance Criteria (Reframed — Rule-based)
@@ -165,6 +173,9 @@
 
 ### Nhóm 3: Xử Lý Ngoại Lệ & Hạ Tầng (Exceptions & Infra)
 - [ ] **[AC-3.1] Xử Lý Ngoại Lệ Mạng / Timeout:** Khi backend trả về mã lỗi 5xx hoặc timeout quá 10 giây, hiển thị popup hướng dẫn thử lại.
+
+### Nhóm 4: Client Tracking & Analytics *(Chỉ điền khi tiêu đề task có từ khóa Tracking; ngược lại xóa nhóm này)*
+- [ ] **[AC-4.1] Ghi Nhận Sự Kiện Snowplow Hợp Lệ (`TRK-01`):** Khi [điều kiện trigger], client gửi đúng 1 sự kiện `io_encapital_<module>_<action>` hợp lệ theo Iglu schema, đầy đủ tham số bắt buộc và không chứa dữ liệu PII nhạy cảm.
 
 ---
 

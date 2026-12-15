@@ -77,8 +77,9 @@ Nhập yêu cầu từ Jira Issue hoặc Confluence Page → Quét và tải ref
 - **Phase 1 — Download (Chỉ tải file thiếu):**
   Tải Jira PDF (`assets/jira-fetch-pdf.sh`) + Confluence PDF (`{slug}-{pageId}.pdf`) + attachments còn thiếu. Nếu đã lấy được Markdown sạch qua Fast-Path Confluence (`fetchConfluenceDoc`), lưu trực tiếp vào `workspace/issues/{issueKey}/source/` và `source/refs/`. Ghi `metadata.json`. *(Tùy chọn cho tài liệu công khai bên ngoài nhiều trang/PDF quy chế lớn: có thể dùng `firecrawl-local` hoặc `firecrawl-cli` local để xuất Markdown sạch — **TUYỆT ĐỐI KHÔNG** gửi URL Jira/Confluence/UAT nội bộ lên Firecrawl Cloud API).*
 
-- **Phase 1.5 — Nhận diện Loại Task:**
+- **Phase 1.5 — Nhận diện Loại Task & Title Trigger Tracking:**
   Phân loại: 📱 `[APP]`, 🌐 `[WEB]`, hoặc 🔌 `[API]`. Nếu chưa chắc chắn, hỏi user đúng 1 câu ngắn gọn.
+  - **Cổng nhận diện Client Tracking (Snowplow / Iglu):** Kiểm tra **tiêu đề task** có chứa từ khóa `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `ghi nhận thao tác`, `log thao tác`, `đo lường thao tác`, `snowplow`, `iglu` hay không. Nếu **KHÔNG** có → **MẶC ĐỊNH SKIP 100%** phần tracking (không hỏi trong interview, không tạo `tracking-plan.json`). Nếu **CÓ** → ủy quyền skill `ba-design-tracking` chạy song song ở Phase 2–5.
 
 - **Phase 2 — Đọc Đa Nguồn & Trích Xuất theo Profile:**
   **Đọc TOÀN BỘ** file đã tải. Đối chiếu theo profile tương ứng:
@@ -92,7 +93,9 @@ Nhập yêu cầu từ Jira Issue hoặc Confluence Page → Quét và tải ref
 
 - **Phase 5 — Tổng Hợp `final.md` & `testability-manifest.json` (Handoff Artifact):**
   Dùng template chuẩn: [spec-final-template.md](assets/spec-final-template.md).
-  Lưu tại `workspace/issues/{issueKey}/spec/final.md`. Đủ 13 sections, ghi rõ **Business Decision Log** (Section 10 — các trade-off đã chốt để QA/CR không hiểu nhầm). Section 9 (AC) viết dạng **Checklist Tiêu Chí Pass/Fail**, KHÔNG viết Gherkin. Xuất kèm `workspace/issues/{issueKey}/spec/testability-manifest.json` (danh sách `BR-*`/`AC-*`/`EC-*`, sàn, Test Profile) cho `qa-test-design`. Với ticket Fintech/Critical, khuyến nghị chạy phản biện đối kháng (Adversarial Critique) qua `meta-cross-validation` trước khi chốt. Đính kèm Section `## 📊 Confidence Assessment`.
+  Lưu tại `workspace/issues/{issueKey}/spec/final.md`. Đủ 13 sections, ghi rõ **Business Decision Log** (Section 10 — các trade-off đã chốt để QA/CR không hiểu nhầm). Section 9 (AC) viết dạng **Checklist Tiêu Chí Pass/Fail**, KHÔNG viết Gherkin. Xuất kèm `workspace/issues/{issueKey}/spec/testability-manifest.json` (danh sách `BR-*`/`AC-*`/`EC-*`, sàn, Test Profile) cho `qa-test-design`.
+  - **Nếu task kích hoạt Tracking (theo Title Trigger ở Phase 1.5):** Xuất file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` chuẩn Snowplow/Iglu (`io_encapital_*`) qua `ba-design-tracking` (bắt buộc pass `validate-tracking-plan.js`), điền bảng tóm tắt `TRK-xx` vào mục `8.3` và AC Tracking vào mục `9` của `final.md`, đồng thời gắn `"tracking": { "enabled": true, "tracker": "snowplow", "planFile": "spec/tracking-plan.json", "eventIds": [...] }` vào `testability-manifest.json`.
+  - Với ticket Fintech/Critical, khuyến nghị chạy phản biện đối kháng (Adversarial Critique) qua `meta-cross-validation` trước khi chốt. Đính kèm Section `## 📊 Confidence Assessment`.
 
 ---
 

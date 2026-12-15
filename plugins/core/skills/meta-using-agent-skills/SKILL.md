@@ -33,7 +33,8 @@ Task đến
     │   ├── Cần phân tích AS-IS vs TO-BE? ──────→ ba-gap-analysis
     │   ├── Cần sắp xếp backlog Sprint/Release? → ba-backlog-prioritization
     │   ├── Cần vẽ quy trình / sơ đồ kiến trúc? ─→ ba-process-modeling / ba-design-flowchart
-    │   └── Cần thiết kế mockup UI (Web/App)? ──→ ba-design-mockup
+    │   ├── Cần thiết kế mockup UI (Web/App)? ──→ ba-design-mockup
+    │   └── Cần thiết kế Tracking (Snowplow)? ──→ ba-design-tracking
     ├── Kiểm thử & Chất lượng (QA/SDET):
     │   ├── Có code sẵn, cần dịch ra spec? ─────→ qa-code2spec
     │   ├── Thiết kế checklist & BDD Gherkin? ──→ qa-test-design
@@ -77,7 +78,7 @@ Task đến
 
 | Phân hệ | Kỹ năng cốt lõi | Đầu ra chính |
 |---|---|---|
-| **BA/PO** | `ba-spec`, `ba-refine`, `ba-interview-me`, `ba-gap-analysis`, `ba-user-story-writing`, `ba-backlog-prioritization`, `ba-stakeholder-interview`, `ba-process-modeling`, `ba-design-flowchart`, `ba-design-mockup` | `spec/final.md`, `refined.md`, User Stories, Mockup PNG, Diagram SVG |
+| **BA/PO** | `ba-spec`, `ba-refine`, `ba-interview-me`, `ba-gap-analysis`, `ba-user-story-writing`, `ba-backlog-prioritization`, `ba-stakeholder-interview`, `ba-process-modeling`, `ba-design-flowchart`, `ba-design-mockup`, `ba-design-tracking` | `spec/final.md`, `refined.md`, `tracking-plan.json`, Mockup PNG, Diagram SVG |
 | **QA/SDET** | `qa-test-design`, `qa-auto-design`, `qa-run-test`, `qa-squash-push`, `qa-code2spec`, `qa-full-pipeline` | `checklist.md`, `.feature`, Pytest/Playwright, `report.md` |
 | **Scrum** | `sm-sprint-planning`, `sm-daily-standup`, `sm-impediment-triage`, `sm-sprint-retrospective` | Kế hoạch Sprint, Standup, Triage blockers, Retro |
 | **Review** | `cr-review-code-and-quality`, `cr-code-simplification`, `security-code-audit`, `webperf-core-vitals` | Code Review, Refactor, OWASP Audit, CWV Report |

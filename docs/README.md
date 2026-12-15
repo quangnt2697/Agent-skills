@@ -56,7 +56,7 @@ Hướng dẫn vận hành **Discord Support Bot** (tự động ghi nhận câu
 ### [architecture/ba-workflow-detail.md](architecture/ba-workflow-detail.md)
 **Chi tiết Ranh giới & Quy trình BA/PO**
 - Phân định rõ trách nhiệm của BA/PO và đầu ra bàn giao sang QA/DEV.
-- So sánh chuyên sâu giữa 2 cổng điều phối đầu vào: **`/ba-spec`** (khi yêu cầu đã rõ, xuất `final.md` 13 mục) và **`/ba-refine`** (khi ý tưởng còn thô, mài giũa 5 chiều nghiệp vụ, dựng Prod-Twin Mockup qua `ba-design-mockup`, kiểm định `validate-ba-refine.js`, đẩy Jira ADF và xuất `testability-manifest.json`).
+- So sánh chuyên sâu giữa 2 cổng điều phối đầu vào: **`/ba-spec`** (khi yêu cầu đã rõ, xuất `final.md` 13 mục) và **`/ba-refine`** (khi ý tưởng còn thô, mài giũa 5 chiều nghiệp vụ, dựng Prod-Twin Mockup qua `ba-design-mockup`, thiết kế Client Tracking Snowplow/Iglu qua `ba-design-tracking` khi tiêu đề có từ khóa tracking, kiểm định `validate-ba-refine.js`, đẩy Jira ADF và xuất `testability-manifest.json` + `tracking-plan.json`).
 
 ### [architecture/ba-ac-vs-qa-gherkin-overlap-analysis.md](architecture/ba-ac-vs-qa-gherkin-overlap-analysis.md)
 **Phân tích Ranh giới: BA Acceptance Criteria vs QA Executable Gherkin**

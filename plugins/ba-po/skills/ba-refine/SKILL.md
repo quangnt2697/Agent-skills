@@ -44,6 +44,7 @@ Tải Jira task thô → Brainstorm 5 chiều nghiệp vụ & phản biện xung
 - **Giai đoạn 0 (Thu thập & Đối chiếu Ngành — Gate 1):**
   - Chuẩn hóa `{issueKey}`, gọi n8n `prepJiraContext(issueKey)` (`scripts/lib/n8n-client.js`), quét Confluence/attachments, bóc tách từ khóa tiêu đề (bỏ `[WEB]`/`[APP]`) để tìm task liên quan (có thể bổ trợ `twg-agentic-search` / `twg-context-discovery` cho cross-source search nếu đã cài plugin `atlassian-twg-cli`), đối chiếu quy tắc ngành tại `../../../../references/securities-domain-rules.md`.
   - **Nếu có thay đổi UI (WEB/APP):** Ủy quyền `ba-design-mockup` trích xuất AS-IS (`capture-asis-dom.js`/`extract-asis-ui.js`, hoặc dùng **Figma Plugin** nếu có link Figma), dựng HTML Full HD `1920x1080`, highlight phần mới (`data-change="added|modified"`), chạy `validate-mockup-fidelity.js` (≥90%) và render ảnh Retina 2x qua `render-mockup.js`.
+  - **Nếu tiêu đề task có từ khóa Tracking (`tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu`...):** Đánh dấu kích hoạt `ba-design-tracking` để thiết kế file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` chuẩn Snowplow/Iglu (`io_encapital_*`). **Nếu tiêu đề KHÔNG có các từ khóa này → MẶC ĐỊNH SKIP 100% phần thiết kế tracking.**
   - Trình bảng tài liệu cho user duyệt tại **Gate 1**.
 - **Giai đoạn 1 (Phân kỳ 5 Chiều Nghiệp vụ):**
   - Mở rộng theo 5 chiều: **(1) Who** (Nhóm KH: Normal/VIP/Ultimate, tiểu khoản Thường/Margin) · **(2) Why** (Mục tiêu kinh doanh, quy định KRX/UBCKNN) · **(3) What Rules** (Điều kiện, công thức sức mua/phí/thuế/ký quỹ, biên) · **(4) When** (Phiên ATO/Liên tục/ATC/PLO/Nghỉ × Sàn HOSE/HNX/UPCoM/Phái sinh) · **(5) User Journey**.
@@ -55,10 +56,10 @@ Tải Jira task thô → Brainstorm 5 chiều nghiệp vụ & phản biện xung
     2. `## 💼 Business Context` (`Vấn đề`, `Mục tiêu`, `Tính cấp thiết`, `Phạm vi`)
     3. `## ✅ Acceptance Criteria` (Khối `gherkin` sạch: **không `@tags` automation**, **không `[AC-x.y]`**, dùng `Scenario: Happy - ...`, `Validation - ...`, `Edge - ...`)
     4. `## 🎨 UI Design / Mockup` (**CHỈ nhúng ảnh `![...](...)`**, tuyệt đối không text mô tả thêm; ghi `N/A` nếu backend)
-    5. `## ☀️ Success Criteria & Tracking` (Bảng Success Metrics & Tracking)
+    5. `## ☀️ Success Criteria & Tracking` (Bảng Success Metrics & Tracking — **chỉ ghi ngôn ngữ nghiệp vụ** trên Jira để giữ Zero Technical Noise; nếu tiêu đề task kích hoạt Tracking, ủy quyền `ba-design-tracking` xuất chi tiết Snowplow/Iglu `io_encapital_*` ra file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` và chạy `validate-tracking-plan.js` PASS 100%)
   - Chạy Hard Gate: `node scripts/validators/validate-ba-refine.js "workspace/issues/{issueKey}/spec/refined-draft.md" [--ui]` (bắt buộc PASS 100%), sau đó trình **Gate 2**.
 - **Giai đoạn 4 (Push Jira, Dọn Nháp & Handoff):**
-  - Đẩy mô tả Jira qua n8n (`n8n-client.js pushSpecToJira`, ưu tiên) hoặc `jira-push-spec.js` (tự upload mọi ảnh `![...](...)`, giải Media UUID `type: "file"`, chèn `mediaSingle` căn trái `align-start` thu gọn `160px` dọc / `320px` ngang theo mẫu chuẩn Jira, tự sinh `spec/testability-manifest.json`, và dọn các file nháp `refined-draft.md`, `adf.json`, `.scratch/` để giữ bộ `refined.md`, `final.md`, `testability-manifest.json`, mockup chính thức). Handoff DEV/QA (`/qa-test-design`).
+  - Đẩy mô tả Jira qua n8n (`n8n-client.js pushSpecToJira`, ưu tiên) hoặc `jira-push-spec.js` (tự upload mọi ảnh `![...](...)`, giải Media UUID `type: "file"`, chèn `mediaSingle` căn trái `align-start` thu gọn `160px` dọc / `320px` ngang theo mẫu chuẩn Jira, tự sinh `spec/testability-manifest.json`, và dọn các file nháp `refined-draft.md`, `adf.json`, `.scratch/` để giữ bộ `refined.md`, `final.md`, `testability-manifest.json`, `tracking-plan.json` *(nếu có)*, mockup chính thức). Nếu có `spec/tracking-plan.json`, cập nhật block `tracking` trong `spec/testability-manifest.json` trước khi handoff DEV/QA (`/qa-test-design`).
 
 ## 3. Tài nguyên Mở rộng (Chỉ mở khi cần)
 

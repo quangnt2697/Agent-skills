@@ -59,6 +59,7 @@ Xác định rõ loại API từ spec Jira theo bảng dưới. Sai loại → c
 | Mô tả `query { }`, `mutation { }`, `GraphQL`, `operation`, `selection set`, `__schema`, `variables` | **GraphQL** | `@api @graphql` | Full query, Partial query, Empty/No query, Invalid query (4 nhóm bắt buộc) |
 | Mô tả `WebSocket`, `subscribe`, `event`, `stream`, `channel`, `msgpack` | **WebSocket** | `@websocket` | Connect/Auth, Event payload, Disconnect, Data isolation |
 | Mô tả cả REST lấn GraphQL trong cùng task | **Mixed** | `@api @rest @graphql` | Bắt buộc cover đủ nhóm kịch bản của cả 2 loại |
+| Tồn tại `spec/tracking-plan.json` (hoặc `manifest.tracking.enabled = true`) | **Client Tracking (Snowplow)** | `@tracking @TRK-xx` | Trigger/Naming `io_encapital_*`, Iglu schema & Bad Rows, Parity Web/iOS/Android, Non-fire/Dedupe, Error, PII masking *(không có file thì SKIP)* |
 
 **Cách nhận diện nhanh — scan keyword trong Jira description:**
 ```
