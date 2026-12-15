@@ -8,7 +8,7 @@ Hãy thực hiện code review theo quy trình 3 pha chuẩn mực (Pre-filterin
 
 1. NẾU LÀ QA PERSONA:
 Tập trung vào:
-- **Độ bao phủ Test (Coverage):** Có miss test case / edge cases nào không?
+- **Độ bao phủ Test & Chống Tắt Check:** Có miss test case / edge cases nào không? Có dấu hiệu skip test, tắt linter, catch rỗng hoặc xóa assertion không lý do không (`check-silencing-guard.js`)?
 - **Tính chính xác:** Code có đúng với Acceptance Criteria / Tech-Spec không?
 - **Chất lượng Test Code:** Nếu có automation test, dọn dẹp data (teardown) có sạch không? Test có độc lập không?
 - **Rủi ro hồi quy:** Có cần bổ sung E2E / Integration test không?
@@ -20,7 +20,8 @@ Tập trung vào:
 - **Bảo mật:** Dữ liệu đầu vào có được validate/sanitize chưa?
 - **Dọn dẹp:** Xác định các "xác chết" (dead code) hoặc "magic numbers".
 
-3. CỔNG PHẢN TƯ KIỂM CHỨNG (FACT-CHECKING):
+3. CỔNG PHẢN TƯ KIỂM CHỨNG (FACT-CHECKING & CONSTRAINTS):
+- Nạp `CONSTRAINTS.md` ở repo đích (nếu có) và chạy `check-silencing-guard.js` trên diff để chặn hành vi tắt check/skip test không lý do.
 - Loại bỏ các nhận xét sai lệch so với diff (Ground A & Ground B).
 - Luôn trích xuất code nguyên văn từ diff (Existing Code) và đề xuất sửa đổi cụ thể để triệt tiêu lỗi lệch dòng.
 

@@ -54,7 +54,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 ### 2.3. Kỹ Sư Review Code, Kiểm Toán Bảo Mật & Hiệu Năng (`plugins/code-reviewer` — 4 Skills)
 - **Kỹ năng cốt lõi:** `cr-review-code-and-quality`, `cr-code-simplification`, `security-code-audit`, `webperf-core-vitals`.
 - **Quy trình chuẩn:**
-  1. Trước khi merge bất kỳ thay đổi nào, chạy `/cr-review` để đánh giá mã nguồn đa chiều trên 5 trục (Tính đúng đắn, Khả năng đọc hiểu, Kiến trúc, Bảo mật, Hiệu năng & Độ bao phủ kiểm thử QA).
+  1. Trước khi merge bất kỳ thay đổi nào, chạy `/cr-review` để đánh giá mã nguồn đa chiều trên 5 trục (Tính đúng đắn, Khả năng đọc hiểu, Kiến trúc, Bảo mật, Hiệu năng & Độ bao phủ kiểm thử QA), đọc `CONSTRAINTS.md` Ratchet (nếu có) và chạy `check-silencing-guard.js` chống tắt check/skip test.
   2. Khi mã nguồn hoặc test code chạy đúng nhưng phức tạp, chạy `/cr-code-simplify` để rút gọn và làm sạch code mà không thay đổi hành vi logic.
   3. Chạy `/security-audit` để quét lỗ hổng bảo mật theo chuẩn OWASP Top 10, kiểm tra phân quyền tiểu khoản (chống IDOR) và kiểm soát an ninh gói phụ thuộc.
   4. Đối với ứng dụng Web Trading, chạy `/webperf-audit` để đo lường và tối ưu các chỉ số Core Web Vitals (LCP, INP, CLS).
@@ -72,7 +72,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 - **Quy trình chuẩn:**
   1. Trước khi phân tích spec, bóc tách UI hoặc viết test, chạy `/sync` (`npm run sync`) để cập nhật mã nguồn mới nhất của toàn bộ các repo microservices trong nhóm.
   2. Khi cần kiểm tra chất lượng dữ liệu thị trường KRX MDDS trên TimescaleDB UAT, chạy `/db-recon` để quét sai lệch số lượng bản ghi (count parity), trôi giá/khối lượng (value drift), dữ liệu trễ và khoảng trống nến OHLC trên 11 topics nghiệp vụ.
-  3. Sử dụng `meta-cross-validation` (`node plugins/core/skills/meta-cross-validation/assets/trace-check.js {issueKey}`) để thẩm định ma trận truy vết giữa `spec/final.md` và `test/` (xuất `trace/matrix.md` và `trace/gaps.md`).
+  3. Sử dụng `meta-cross-validation` (`node plugins/core/skills/meta-cross-validation/assets/trace-check.js {issueKey}`) để thẩm định ma trận truy vết giữa `spec/final.md` và `test/` (xuất `trace/matrix.md` và `trace/gaps.md`), kết hợp **Doubt Cycle 5 bước** (`CLAIM → EXTRACT → DOUBT → RECONCILE → STOP`) cho ticket Fintech/Critical.
 
 ---
 

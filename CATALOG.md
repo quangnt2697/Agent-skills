@@ -131,7 +131,7 @@ graph TD
 | **qa** | `qa-full-pipeline` | Full pipeline QA tự động | Chạy 1 lệnh từ Design tới Report |
 | **qa** | `qa-code2spec` | Dịch ngược mã nguồn thành spec | Đối chiếu code thực tế với yêu cầu |
 | **qa** | `qa-squash-push` | Đẩy test cases lên Squash TM | Đồng bộ Gherkin vào Campaign Test Plan |
-| **code-reviewer** | `cr-review-code-and-quality` | Review code đa chiều 5 trục | Đánh giá MR/PR trước khi merge |
+| **code-reviewer** | `cr-review-code-and-quality` | Review code đa chiều 5 trục | Đánh giá MR/PR trước khi merge (kèm `CONSTRAINTS.md` Ratchet & `check-silencing-guard.js`) |
 | **code-reviewer** | `cr-code-simplification` | Đơn giản hóa mã nguồn | Rút gọn code phức tạp nhưng giữ nguyên logic |
 | **code-reviewer** | `security-code-audit` | Quét bảo mật OWASP Top 10 | Kiểm toán an ninh mã nguồn |
 | **code-reviewer** | `webperf-core-vitals` | Kiểm toán Core Web Vitals | Đo lường LCP, INP, CLS trên trang web |
@@ -144,7 +144,7 @@ graph TD
 | **core** | `meta-using-agent-skills` | Khám phá & định tuyến skills | Định hướng chọn skill phù hợp |
 | **core** | `meta-session-checkpoint` | Nén/khôi phục context phiên | Lưu hoặc phục hồi trạng thái làm việc |
 | **core** | `meta-continuous-learning` | Đúc kết tri thức thành Rules | Sau khi giải quyết xong bài toán phức tạp |
-| **core** | `meta-cross-validation` | Thẩm định ma trận truy vết | Kiểm tra độ bao phủ Spec ↔ Code ↔ Test |
+| **core** | `meta-cross-validation` | Thẩm định ma trận truy vết & Doubt Cycle | Kiểm tra độ bao phủ Spec ↔ Code ↔ Test và phản biện đối kháng ngữ cảnh sạch |
 | **core** | `repo-group-sync` | Đồng bộ toàn bộ repos nội bộ | Fetch & pull code mới nhất từ GitLab |
 
 ---
