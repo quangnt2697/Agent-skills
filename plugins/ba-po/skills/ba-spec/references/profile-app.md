@@ -190,17 +190,19 @@ từ PDF và attachments. Đối với mỗi chiều, đánh dấu trạng thái
 - Nội dung thông báo (lỗi, thành công) chính xác bằng tiếng Việt là gì?
 - Có yêu cầu accessibility (WCAG) không?
 
-### 12. 📊 Analytics & Logging
-**Cần trích xuất:**
-- Events tracking: những sự kiện nào cần log (screen view, button tap, success, fail)
-- Analytics tool: Firebase Analytics, Amplitude, Mixpanel...
-- Error logging: crash report, API error log
-- Metrics đo lường thành công (conversion rate, drop-off rate)
+### 12. 📊 Analytics & Client Tracking (Snowplow / Iglu)
+> ⚡ **Điều kiện kích hoạt:** Chỉ trích xuất mục này khi **tiêu đề task** có từ khóa `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu` (hoặc tương đương). Nếu tiêu đề không có → **MẶC ĐỊNH SKIP**.
 
-**Câu hỏi cần làm rõ nếu thiếu:**
-- Có cần track analytics events cho tính năng này không?
-- Events nào cần log? Format event name?
-- Có dashboard monitoring riêng không?
+**Cần trích xuất (ủy quyền skill `ba-design-tracking`):**
+- Danh sách điểm chạm thao tác cần ghi nhận (`screen_view`, `click`, `form_submit`, `api_result`, `impression`)
+- Tên sự kiện chuẩn Snowplow: `io_encapital_<module>_<action>` và Iglu Schema URI `iglu:io.encapital/<module>_<action>/jsonschema/<M-R-A>`
+- Tham số payload (`type`, `required`, `nullable`, `enum`) để tránh Snowplow Bad Rows và quy tắc cấm PII plaintext
+- Xuất file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` (xem [snowplow-iglu-guide.md](../../ba-design-tracking/references/snowplow-iglu-guide.md))
+
+**Câu hỏi cần làm rõ nếu thiếu (chỉ hỏi khi task kích hoạt Tracking):**
+- Schema `io_encapital_<module>_<action>` là tạo mới (`1-0-0`) hay cập nhật schema đã có?
+- Thời điểm bắn chính xác và điều kiện không được bắn (non-fire / dedupe)?
+- Các tham số bắt buộc và tập giá trị enum hợp lệ trên iOS/Android?
 
 ---
 

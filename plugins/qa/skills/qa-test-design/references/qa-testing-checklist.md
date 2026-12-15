@@ -469,3 +469,20 @@ Scenario: Retry với exponential backoff khi server từ chối liên tiếp
 | Reconnect loop | Connect/disconnect liên tục | Server reject, client retry ngay | Exponential backoff |
 | Memory leak | Client memory tăng dần | Event listeners không cleanup | Unsubscribe on unmount |
 | Stale connection | Không nhận data | Connection idle quá lâu | Ping/pong heartbeat |
+
+---
+
+## 11. Kiểm Thử Client Tracking — Snowplow & Iglu (`QA-PROFILE-TRACKING`)
+
+> ⚡ **Điều kiện kích hoạt:** Chỉ áp dụng khi tồn tại `workspace/issues/{issueKey}/spec/tracking-plan.json` (hoặc `testability-manifest.json` có `tracking.enabled: true`). Nếu không có → **MẶC ĐỊNH SKIP**.
+
+### Ma trận 6 nhóm kiểm thử cho mỗi `TRK-xx` (`io_encapital_<module>_<action>`)
+
+| Nhóm kiểm thử | Tag khuyến nghị | Nội dung kiểm chứng bắt buộc |
+|---|---|---|
+| **1. Trigger & Naming** | `@happy-path @tracking @TRK-xx` | Đúng thời điểm trigger (`screen_view`/`click`/`form_submit`/`api_result`/`impression`), đúng tên sự kiện `io_encapital_<module>_<action>` và đúng Iglu URI `iglu:io.encapital/.../jsonschema/M-R-A`. |
+| **2. Iglu Schema & Bad Rows Guard** | `@boundary @data-accuracy @tracking` | Đủ 100% trường `required`, đúng kiểu JSON Schema (`string`/`integer`/`number`/`boolean`), không gửi `null`/`undefined`/`NaN` cho trường `nullable: false`, giá trị nằm trong tập `enum` để không rơi vào Snowplow Bad Rows. |
+| **3. Cross-Platform Parity** | `@domain-matrix @tracking` | Khi áp dụng nhiều nền tảng (`WEB`, `IOS`, `ANDROID`), dùng `Scenario Outline` xác minh tên sự kiện, Iglu version và cấu trúc payload đồng nhất. |
+| **4. Non-Fire & Deduplication** | `@negative @state-concurrency @tracking` | Validation client fail → **KHÔNG** bắn event thành công; double-click/spam tap → chỉ bắn 1 lần; hủy/back giữa luồng → không bắn nhầm event hoàn tất. |
+| **5. Error Event Tracking** | `@negative @tracking` | Khi BE trả lỗi nghiệp vụ (4xx) hoặc lỗi hệ thống (5xx/timeout) → bắn đúng sự kiện lỗi (nếu spec yêu cầu) kèm `error_code` hợp lệ. |
+| **6. Privacy / PII & Offline** | `@security @resilience @tracking` | Payload và Snowplow contexts tuyệt đối **KHÔNG** chứa trường PII plaintext (`pin`, `otp`, `password`, `cccd`, `id_card`, `access_token`, `secret_key`); mất mạng tạm thời không làm treo/crash UI. |

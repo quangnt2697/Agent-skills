@@ -8,10 +8,10 @@
 - Import tài liệu từ Jira/Confluence (quét liên kết, trích xuất từ khóa tiêu đề, tải tài liệu vào `source/refs/`)
 - Phân tích khoảng cách (gaps) theo 3 loại: Thiếu / Mơ hồ / Xung đột
 - Phỏng vấn làm rõ qua `ba-interview-me` (chỉ hỏi câu 🔴 Critical theo `autonomy-contract.md` cho tới khi đạt Confidence ≥ 90%)
-- Trực quan hóa sơ đồ quy trình/kiến trúc qua `ba-design-flowchart` và dựng Prod-Twin UI Mockup bám sát codebase qua `ba-design-mockup` (Fidelity Score ≥ 90%)
-- Xuất bản đặc tả chuẩn hóa (`spec/final.md` hoặc `spec/refined.md` + `spec/testability-manifest.json`) và đồng bộ lên Jira Description dạng ADF
+- Trực quan hóa sơ đồ quy trình/kiến trúc qua `ba-design-flowchart`, dựng Prod-Twin UI Mockup bám sát codebase qua `ba-design-mockup` (Fidelity Score ≥ 90%), và thiết kế Client Tracking Plan chuẩn Snowplow/Iglu (`io_encapital_*`) qua `ba-design-tracking` (chỉ kích hoạt khi tiêu đề task có từ khóa tracking; mặc định skip)
+- Xuất bản đặc tả chuẩn hóa (`spec/final.md` hoặc `spec/refined.md`, `spec/tracking-plan.json` *(nếu task tracking)* + `spec/testability-manifest.json`) và đồng bộ lên Jira Description dạng ADF
 
-**Output:** `workspace/issues/{issueKey}/spec/final.md`, `spec/refined.md`, `spec/testability-manifest.json`, `spec/asis-inventory.*`, `spec/diagrams/`
+**Output:** `workspace/issues/{issueKey}/spec/final.md`, `spec/refined.md`, `spec/tracking-plan.json` *(nếu có)*, `spec/testability-manifest.json`, `spec/asis-inventory.*`, `spec/diagrams/`
 
 **Handoff sang các vai trò khác:**
 - **QA/SDET:** Nhận `spec/final.md` (hoặc `spec/refined.md`) + `spec/testability-manifest.json` → Chạy `/qa-test-design` sinh `test/checklist.md` & `test/{issueKey}.feature` và `/qa-auto-design` sinh code automation POM
@@ -22,7 +22,7 @@
 - ❌ Viết mã nguồn kiểm thử tự động, Test Cases thực thi chứa `@tags` hoặc test data cứng (do QA đảm nhiệm)
 - ❌ Thiết kế đồ họa UI tự do thoát ly codebase (mọi mockup UI bắt buộc đi qua `ba-design-mockup` bám sát `ui-component-map.json` và `asis-inventory.json`)
 
-**2 Cổng Điều Phối Đầu Vào Chính (Kết hợp cùng 8 kỹ năng bổ trợ trong `plugins/ba-po`):**
+**2 Cổng Điều Phối Đầu Vào Chính (Kết hợp cùng 9 kỹ năng bổ trợ trong `plugins/ba-po`):**
 
 #### 1. ba-spec — Import & Analyze Jira có requirements rõ ràng
 
@@ -52,7 +52,7 @@
 → Phase 0: Scan, Trích xuất Từ khóa & Tổng hợp Danh sách (Gate 1)
 → Phase 1: Khai phóng theo 5 Chiều Nghiệp vụ (Divergent + ba-interview-me)
 → Phase 2: Phản biện Nghiệp vụ & Tình huống Biên (Convergent + Stress-test)
-→ Phase 3: Chuẩn hóa Đặc tả 6 Mục, Dựng Prod-Twin Mockup (ba-design-mockup) & Hard Gate validate-ba-refine.js (Gate 2)
+→ Phase 3: Chuẩn hóa Đặc tả 5 Mục, Dựng Prod-Twin Mockup (ba-design-mockup), Thiết kế Tracking Snowplow (ba-design-tracking nếu tiêu đề có từ khóa tracking) & Hard Gate validate-ba-refine.js (Gate 2)
 → Phase 4: Push to Jira (update description ADF kèm inline media, KHÔNG comment/label) & xuất testability-manifest.json
 ```
 

@@ -14,6 +14,7 @@ scripts/
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
+│   ├── ba-design-tracking-test.js   # Kiểm thử validator Snowplow/Iglu (io_encapital_*) và đồng bộ manifest tracking
 │   ├── ba-refine-push-spec-test.js  # Kiểm thử multi-block ADF, Media UUID và đẩy spec lên Jira
 │   ├── ba-refine-validation-gate-test.js # Kiểm thử cổng kiểm định refine spec
 │   ├── clean-issue-workspace-test.js# Kiểm thử dọn dẹp không gian workspace sau khi hoàn tất

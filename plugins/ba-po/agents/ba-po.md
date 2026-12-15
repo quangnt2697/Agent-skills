@@ -55,6 +55,7 @@ mkdir -p workspace/issues/{issueKey}/<root>
 | **Output** | `refined-draft.md`        | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `asis-inventory.*`        | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `testability-manifest.json`| `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`           |
+| **Output** | `tracking-plan.json` *(nếu có)* | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`      |
 | **Output** | Mockup & Diagram PNG/SVG  | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/diagrams/`   |
 | **Output** | `gap-analysis.md`         | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `user-stories.md`         | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |

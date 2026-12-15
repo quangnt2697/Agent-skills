@@ -47,6 +47,7 @@ Phase 3: Chuẩn hóa Đặc tả 5 Mục & Dựng Mockup Prod-Twin (APPROVAL GA
     - User chọn hướng đi cuối cùng → Tạo refined-draft.md chuẩn 5 phần Jira
     - Viết Acceptance Criteria dạng Gherkin sạch (KHÔNG @tags, KHÔNG [AC-x.y])
     - Nếu có UI: gọi ba-design-mockup dựng Prod-Twin mockup đa trạng thái (mockup-case-1..3.png, Fidelity ≥ 90%)
+    - Nếu tiêu đề có từ khóa Tracking: gọi ba-design-tracking xuất spec/tracking-plan.json (Snowplow/Iglu io_encapital_*, pass validate-tracking-plan.js); không có từ khóa → SKIP 100%
     - Chạy Hard Gate validate-ba-refine.js → Trình user duyệt nội dung (Gate 2a) → Chốt refined.md
     - Xin phê duyệt trước khi ghi đè Jira Description (Gate 2b)
     ↓
@@ -67,7 +68,7 @@ Phase 4: Đồng bộ lên Jira & Handoff Kỹ thuật
 ## Output
 
 - **Local spec:** `workspace/issues/{issueKey}/spec/refined.md` (kèm `refined-draft.md`)
-- **UI & Testability artifacts:** `workspace/issues/{issueKey}/spec/asis-inventory.*`, `spec/diagrams/mockup-case-*.png`, `spec/testability-manifest.json`
+- **UI & Testability artifacts:** `workspace/issues/{issueKey}/spec/asis-inventory.*`, `spec/diagrams/mockup-case-*.png`, `spec/tracking-plan.json` *(nếu task tracking)*, `spec/testability-manifest.json`
 - **Local references:** `workspace/issues/{issueKey}/source/refs/` (Confluence + attachments)
 - **Jira:** Updated description dạng ADF chuẩn kèm inline mockup images (`mediaSingle` `align-start`, `160px` dọc / `320px` ngang, tự giải Media UUID; KHÔNG comment, KHÔNG label)
 - **Confidence level:** ≥90% required for handoff

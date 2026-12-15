@@ -51,8 +51,9 @@
    - Tải file PDF Jira (`assets/jira-fetch-pdf.sh`) + Confluence PDF + attachments còn thiếu.
    - Ghi thông tin nguồn vào `workspace/issues/{issueKey}/source/metadata.json`.
 
-3. **Phase 1.5 — Nhận diện Task Type:**
+3. **Phase 1.5 — Nhận diện Task Type & Title Trigger Tracking:**
    - Xác định: 📱 `[APP]`, 🌐 `[WEB]`, hoặc 🔌 `[API]`. Nếu chưa rõ, hỏi 1 câu duy nhất.
+   - **Title Trigger Tracking (Snowplow/Iglu):** Kiểm tra tiêu đề task có từ khóa `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu` hay không. Không có → **MẶC ĐỊNH SKIP 100%**; có → ủy quyền `ba-design-tracking`.
 
 4. **Phase 2 — Đọc Đa Nguồn & Trích Xuất (Multi-source Reading):**
    - **BẮT BUỘC ĐỌC TOÀN BỘ:** Jira PDF + tất cả Confluence refs + attachments + wireframes.
@@ -67,6 +68,7 @@
    - Dùng template chuẩn: `assets/spec-final-template.md`.
    - Ghi file vào: `workspace/issues/{issueKey}/spec/final.md`.
    - Đầy đủ 13 sections (section không có ghi "Không áp dụng" kèm lý do, không bỏ trống).
+   - Nếu task kích hoạt Tracking: xuất file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` (pass `validate-tracking-plan.js`), điền mục `8.3` + AC Tracking mục `9` và cập nhật block `tracking` trong `spec/testability-manifest.json`.
    - Section 9 (AC): Viết dạng **Checklist Tiêu Chí Pass/Fail** (WHAT must be true), KHÔNG viết Gherkin.
    - Đính kèm Section 14 `## 📊 Confidence Assessment`.
 

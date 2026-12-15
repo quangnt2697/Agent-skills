@@ -143,6 +143,26 @@ function exportTestabilityManifest(issueKey, mdContent, mdFilePath) {
         ui_elements: uiElements
     };
 
+    // Tự động đồng bộ block tracking nếu tồn tại spec/tracking-plan.json (từ ba-design-tracking)
+    const trackingPlanPath = path.join(path.dirname(mdFilePath), 'tracking-plan.json');
+    if (fs.existsSync(trackingPlanPath)) {
+        try {
+            const trackingPlan = JSON.parse(fs.readFileSync(trackingPlanPath, 'utf8'));
+            const eventIds = Array.isArray(trackingPlan.events)
+                ? trackingPlan.events.map(e => e?.id).filter(Boolean)
+                : [];
+            if (!manifest.profiles.includes('TRACKING')) {
+                manifest.profiles.push('TRACKING');
+            }
+            manifest.tracking = {
+                enabled: true,
+                tracker: trackingPlan.tracker || 'snowplow',
+                planFile: 'spec/tracking-plan.json',
+                eventIds
+            };
+        } catch (_) {}
+    }
+
     // Lưu vào workspace/issues/{issueKey}/spec/testability-manifest.json
     const issueDir = path.dirname(mdFilePath);
     const manifestPath = path.join(issueDir, 'testability-manifest.json');

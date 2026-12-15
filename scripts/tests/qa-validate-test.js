@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -128,6 +128,44 @@ test('qa-validate.js', async (t) => {
     const res = runValidate(checklist, feature, null);
     assert.strictEqual(res.status, 'pass');
     assert.strictEqual(res.failures.length, 0);
+  });
+
+  await t.test('enforces tracking-coverage and tracking-negative-coverage when spec/tracking-plan.json exists', () => {
+    const issueDir = fs.mkdtempSync(path.join(tmpDir, 'trk-issue-'));
+    const specDir = path.join(issueDir, 'spec');
+    const testDir = path.join(issueDir, 'test');
+    fs.mkdirSync(specDir);
+    fs.mkdirSync(testDir);
+    fs.writeFileSync(
+      path.join(specDir, 'tracking-plan.json'),
+      JSON.stringify({
+        tracker: 'snowplow',
+        vendor: 'io.encapital',
+        events: [{ id: 'TRK-01', eventName: 'io_encapital_order_submit' }]
+      })
+    );
+    const clPath = path.join(testDir, 'checklist.md');
+    const featPath = path.join(testDir, 'TRK-1.feature');
+    fs.writeFileSync(clPath, '- [P0] CL-001 @AC-4.1 Tracking\n- [P0] CL-002 @AC-4.1 Non-fire\n- [P0] CL-003 @AC-4.1 Boundary\n');
+
+    // Missing @TRK-01 -> must fail tracking-coverage
+    fs.writeFileSync(
+      featPath,
+      '@tracking @JIRA-TRK-1\nFeature: Tracking\n\n# [DATA-ASSUMED]\n@happy-path @tracking @CL-001 @AC-4.1\nScenario: happy\nGiven ok\nThen sent\n\n@negative @tracking @CL-002 @AC-4.1\nScenario: neg\nGiven invalid\nThen not sent\n\n@boundary @tracking @CL-003 @AC-4.1\nScenario: bva\nGiven double tap\nThen once\n'
+    );
+    const failRes = spawnSync(process.execPath, [scriptPath, '--checklist', clPath, featPath], { encoding: 'utf8' });
+    const failJson = JSON.parse(failRes.stdout);
+    assert.strictEqual(failJson.status, 'fail');
+    assert.ok(failJson.failures.some(f => f.rule === 'tracking-coverage'));
+
+    // With @TRK-01 and @negative -> must pass
+    fs.writeFileSync(
+      featPath,
+      '@tracking @JIRA-TRK-1\nFeature: Tracking\n\n# [DATA-ASSUMED]\n@happy-path @tracking @CL-001 @AC-4.1 @TRK-01\nScenario: happy\nGiven ok\nThen sent\n\n@negative @tracking @CL-002 @AC-4.1 @TRK-01\nScenario: neg\nGiven invalid\nThen not sent\n\n@boundary @tracking @CL-003 @AC-4.1 @TRK-01\nScenario: bva\nGiven double tap\nThen once\n'
+    );
+    const passRes = spawnSync(process.execPath, [scriptPath, '--checklist', clPath, featPath], { encoding: 'utf8' });
+    const passJson = JSON.parse(passRes.stdout);
+    assert.strictEqual(passJson.status, 'pass');
   });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -216,7 +216,7 @@ từ PDF và attachments. Đối với mỗi chiều, đánh dấu trạng thái
 - Có yêu cầu accessibility (WCAG) không?
 - Điều hướng hoàn toàn bằng keyboard được không?
 
-### 12. 🚀 Performance & SEO
+### 12. 🚀 Performance, SEO & Client Tracking (Snowplow / Iglu)
 **Cần trích xuất:**
 - Target load time (First Contentful Paint, Largest Contentful Paint)
 - Lazy loading: images, components, routes
@@ -224,12 +224,14 @@ từ PDF và attachments. Đối với mỗi chiều, đánh dấu trạng thái
 - Code splitting / dynamic import
 - SEO: title, meta description, OG tags (nếu trang public)
 - Caching strategy: browser cache, API cache
+- **Client Tracking (Chỉ kích hoạt khi tiêu đề task có từ khóa `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu`; ngược lại MẶC ĐỊNH SKIP):** Ủy quyền skill `ba-design-tracking` thiết kế sự kiện chuẩn Snowplow/Iglu (`io_encapital_<module>_<action>`, `iglu:io.encapital/.../jsonschema/M-R-A`), chống Bad Rows & cấm PII, xuất file tách riêng `spec/tracking-plan.json` ([snowplow-iglu-guide.md](../../ba-design-tracking/references/snowplow-iglu-guide.md)).
 
 **Câu hỏi cần làm rõ nếu thiếu:**
 - Có yêu cầu về performance (load time < X giây)?
 - Bảng lớn có cần virtual scroll không?
 - Trang có cần SEO không (public-facing)?
 - Caching strategy cho data thường xuyên thay đổi?
+- *(Chỉ hỏi khi task kích hoạt Tracking)*: Tên schema `io_encapital_*` mới hay cập nhật, thời điểm bắn, tham số bắt buộc và điều kiện không bắn (non-fire/dedupe)?
 
 ---
 
