@@ -120,7 +120,7 @@ sequenceDiagram
      ```bash
      npm run evals
      ```
-   - Ngưỡng đạt chuẩn: Rank-1 trigger rate ≥ 90% trên toàn bộ 31 skills.
+   - Ngưỡng đạt chuẩn: Rank-1 trigger rate ≥ 90% trên toàn bộ 32 skills.
 4. **Đúc Kết Bài Học & Checkpoints Phiên Làm Việc:**
    - Lưu bài học sau một task khó: `/learn`.
    - Nén phiên làm việc khi cần nghỉ: `/save-checkpoint` và phục hồi lại bằng `/load-checkpoint`.

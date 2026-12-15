@@ -32,7 +32,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 ## 2. Hướng Dẫn Áp Dụng Cho Từng Nhóm Vai Trò (6 Plugins)
 
 ### 2.1. Chuyên Gia Phân Tích Nghiệp Vụ & Sản Phẩm (`plugins/ba-po` — 10 Skills)
-- **Kỹ năng cốt lõi:** `ba-spec`, `ba-refine`, `ba-interview-me`, `ba-design-flowchart`, `ba-design-mockup`, `ba-gap-analysis`, `ba-user-story-writing`, `ba-backlog-prioritization`, `ba-stakeholder-interview`, `ba-process-modeling`.
+- **Kỹ năng cốt lõi:** `ba-spec`, `ba-refine`, `ba-interview-me`, `ba-design-flowchart`, `ba-design-mockup`, `ba-design-tracking`, `ba-gap-analysis`, `ba-user-story-writing`, `ba-backlog-prioritization`, `ba-stakeholder-interview`, `ba-process-modeling`.
 - **Quy trình chuẩn:**
   1. **Khi Jira task đã có tài liệu rõ ràng:** Chạy `/ba-spec {issueKey}` để tự động tải Jira/Confluence, quét gaps theo 9 chiều phân tích và tổng hợp thành `workspace/issues/{issueKey}/spec/final.md`.
   2. **Khi Jira task mới là ý tưởng thô/mơ hồ:** Chạy `/ba-refine {issueKey}` để trích xuất từ khóa tiêu đề, tìm kiếm task liên quan (JQL/CQL), khai phóng 5 chiều nghiệp vụ và phản biện các tình huống biên.

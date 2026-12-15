@@ -51,6 +51,7 @@ Một task chưa hoàn thành cho đến khi có bằng chứng thực tế (tes
 2.  ba-interview-me                  → Phỏng vấn gap → đạt confidence ≥90%
 3.  ba-refine         (Tùy chọn)     → Brainstorm/refine ý tưởng thô
 4.  ba-design-mockup  (Tùy chọn)     → Dựng Prod-Twin UI Mockup
+    ba-design-tracking (Khi có từ khóa tracking) → Xuất spec/tracking-plan.json (Snowplow/Iglu)
 
 ── QA ─────────────────────────────────────────────────────────────────
 5.  qa-code2spec      (Tùy chọn)     → Đọc code có sẵn → spec

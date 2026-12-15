@@ -72,7 +72,7 @@ npm run setup:mac
 3. Cài đặt thư viện của dự án (`npm install`).
 4. Bật máy ảo `Colima`, tự động nạp chứng chỉ bảo mật mạng công ty từ macOS Keychain vào Colima VM và `.n8n-data/corporate-ca.pem` (`NODE_EXTRA_CA_CERTS`) để tránh lỗi TLS `x509`.
 5. Khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`), container `agent-skills-n8n` và **tự động nạp + bật (`Active = ON`) toàn bộ 19 workflows**, kèm cấu hình LaunchAgent tự khởi động trên macOS.
-6. Tự động cài đặt toàn bộ 31 kỹ năng vào cả 3 nền tảng AI trên máy: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`) và **OpenAI Codex** (`npm run setup:codex`).
+6. Tự động cài đặt toàn bộ 32 kỹ năng vào cả 3 nền tảng AI trên máy: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`) và **OpenAI Codex** (`npm run setup:codex`).
 
 👉 *Sau khi chạy xong Tùy chọn A, bạn chỉ cần xem tiếp **Mục 1.3 (Điền thông tin vào file `.env`)** bên dưới.*
 
@@ -164,7 +164,7 @@ Nếu dùng **Google Antigravity IDE**, có thể cài thêm tối đa 3 plugin 
 npm run setup:claude
 ```
 Lệnh này (idempotent, `setup:mac` đã chạy sẵn) làm 2 việc:
-1. Tạo symlink `~/.claude/skills/agent-skills` → thư mục repo. Claude Code nạp nó như plugin `agent-skills@skills-dir` ở **mọi project**, gồm 31 skills, 30 slash commands và 6 subagents (`agent-skills:ba-po`, `agent-skills:qa`, `agent-skills:code-reviewer`…).
+1. Tạo symlink `~/.claude/skills/agent-skills` → thư mục repo. Claude Code nạp nó như plugin `agent-skills@skills-dir` ở **mọi project**, gồm 32 skills, 30 slash commands và 6 subagents (`agent-skills:ba-po`, `agent-skills:qa`, `agent-skills:code-reviewer`…).
 2. Ghi `env.AGENT_SKILLS_HOME` vào `~/.claude/settings.json` để skill gọi được script của repo (`node ${AGENT_SKILLS_HOME}/scripts/...`) từ bất kỳ thư mục làm việc nào. Bản sao lưu: `settings.json.agent-skills.bak`.
 
 Vì là symlink nên **sửa nội dung skill hoặc `git pull` trong repo là có hiệu lực ngay** ở mọi project (phiên mới). Thêm/xoá skill thì gõ `/reload-plugins` trong phiên đang mở. Gỡ bỏ: `npm run unlink:claude`.

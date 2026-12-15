@@ -1,6 +1,6 @@
 # Hướng Dẫn Sử Dụng `agent-skills` Trên OpenAI Codex & ChatGPT
 
-Tài liệu này hướng dẫn cài đặt và vận hành đầy đủ **31 skills · 6 persona roles** trên hệ sinh thái OpenAI (**Codex CLI**, **Codex App/IDE**, **Codex Cloud** và **ChatGPT Projects / Custom GPTs**).
+Tài liệu này hướng dẫn cài đặt và vận hành đầy đủ **32 skills · 6 persona roles** trên hệ sinh thái OpenAI (**Codex CLI**, **Codex App/IDE**, **Codex Cloud** và **ChatGPT Projects / Custom GPTs**).
 
 ---
 
