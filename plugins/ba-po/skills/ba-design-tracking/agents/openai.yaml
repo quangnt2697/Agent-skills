@@ -1,8 +1,8 @@
 interface:
-  display_name: "BA Design Tracking (Snowplow)"
+  display_name: "BA Design Tracking"
   short_description: "Thiết kế Client Tracking Plan chuẩn Snowplow/Iglu (io_encapital_abc_xyz)..."
-  brand_color: "#0EA5E9"
-  default_prompt: "Sử dụng $ba-design-tracking để thiết kế tracking plan chuẩn Snowplow/Iglu cho tác vụ này."
+  brand_color: "#2563EB"
+  default_prompt: "Sử dụng $ba-design-tracking để thực hiện tác vụ này theo đúng quy trình chuẩn."
 
 policy:
   allow_implicit_invocation: true
