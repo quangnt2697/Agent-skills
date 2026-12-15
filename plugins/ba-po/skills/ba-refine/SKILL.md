@@ -32,6 +32,9 @@ Tải Jira task thô → Brainstorm 5 chiều nghiệp vụ & phản biện xung
 
 > ⚠️ **DOMAIN CHỨNG KHOÁN:** Khi liên quan đặt/sửa/hủy lệnh, sổ lệnh, bảng giá, KRX/MDDS, ký quỹ — bắt buộc đối chiếu [securities-domain-rules.md](../../../../references/securities-domain-rules.md).
 
+## Loading Constraints
+- **Gate 1 (duyệt refs)** & **Gate 2 (duyệt `refined-draft.md` và push Jira)** yêu cầu **live user**; CẤM tự push Jira khi chưa có xác nhận trực tiếp từ user.
+
 ## 1. Hai Approval Gates Bắt buộc
 
 | Gate | Vị trí | Hành động bắt buộc |

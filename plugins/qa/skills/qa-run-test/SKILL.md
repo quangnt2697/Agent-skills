@@ -43,6 +43,7 @@ metadata:
 
 - **Bước 1: Preflight**
   - Xác định mục tiêu từ tham số (hoặc mặc định `workspace/issues/{issueKey}/test/steps/`).
+  - Kiểm tra nhanh chống tắt/skip test trong `test/steps/` qua `node ${AGENT_SKILLS_HOME:-.}/scripts/validators/check-silencing-guard.js --path workspace/issues/{issueKey}/test/steps/` (nếu phát hiện `skip`/`xfail` không lý do → ghi cảnh báo trong tóm tắt, không tự ý sửa).
   - N8n runner sẽ tự động ghi đè kết quả tại `result/`; agent không ghi file ra ngoài `result/` và không tự tạo/sửa `report.md`.
 - **Bước 2: Run (Chạy n8n Runner & Background Execution)**
   - Gọi webhook n8n chuẩn (không dùng shell bash):

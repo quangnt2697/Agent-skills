@@ -47,7 +47,7 @@ Quá trình review kết hợp hài hòa giữa **kỹ thuật tất định** (
 1. **Lọc file rác (Pre-filtering):** Tự động loại trừ lockfiles (`package-lock.json`, `go.sum`...), binary, generated code (`*.min.js`, `*.pb.go`...). Không nạp các file này vào prompt để tiết kiệm token và tránh làm loãng ngữ cảnh. Ưu tiên sử dụng n8n Fast-Path qua `cleanDiffForReview(rawDiffText)` (`node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js cleanDiffForReview`) để tự động lọc rác và phân loại 5 tầng kiến trúc trong 0.2s. Chi tiết xem tại: **[file-bundling-and-filtering.md](references/file-bundling-and-filtering.md)**.
 2. **Chia cụm ngữ nghĩa (Smart File Bundling):** Nếu PR có từ 6 files trở lên, phân chia thành các nhóm tối đa 5–8 files liên quan trực tiếp (Data/Schema, Logic/Test, API/Route, Config/i18n) để review theo phương thức chia để trị (divide-and-conquer).
 3. **Phân tích Rủi ro & Lập Kế hoạch (Plan Mode):** Khi thay đổi vượt ngưỡng (>50 dòng/file hoặc >100 dòng/cụm), chạy pha đánh giá rủi ro sơ bộ: xác định các điểm nguy hiểm tiềm ẩn (breaking changes, race condition, data migration) và lập danh sách context tools (`file_read`, `grep_search`) cần tra cứu trước khi kết luận.
-4. **Nạp Ngữ Cảnh MR & Business Background:** Áp dụng nguyên tắc Remote-First (Read-only qua REST API / Git CLI) tại **[gitlab-integration.md](references/gitlab-integration.md)**; đồng thời nếu tồn tại `workspace/issues/{issueKey}/spec/final.md`, trích tóm tắt ngắn các Business Rules liên quan làm *Business Background* trước khi phân tích để giảm nhận xét lạc đề nghiệp vụ.
+4. **Nạp Ngữ Cảnh MR, `CONSTRAINTS.md` & Business Background:** Áp dụng nguyên tắc Remote-First (Read-only qua REST API / Git CLI) tại **[gitlab-integration.md](references/gitlab-integration.md)**; đọc `CONSTRAINTS.md` ở repo đích (nếu có, xem [constraints-ratchet-guide.md](references/constraints-ratchet-guide.md)) và trích tóm tắt Business Rules từ `workspace/issues/{issueKey}/spec/final.md` (nếu có) trước khi phân tích.
 5. **(Tùy chọn) Fast-Path với CLI `ocr`:** Nếu máy trạm đã cài đặt `@alibaba-group/open-code-review`, Agent có thể gọi `ocr delegate preview --format json` và `ocr delegate rule <files...>` để lấy danh sách file và phân nhóm tự động.
 
 ---
@@ -65,7 +65,7 @@ Trọng tâm: **Chất lượng mã nguồn, Kiến trúc, và Hiệu năng.**
 #### 2. Góc nhìn của QA / SDET
 Trọng tâm: **Tính chính xác, Độ bao phủ kiểm thử, và Automation.**
 - **Tính chính xác (Correctness):** Bám sát Acceptance Criteria trong `spec/final.md`, kiểm tra đầy đủ boundary và negative edge cases.
-- **Độ bao phủ Test (Coverage):** Có unit test cho logic mới chưa? Test có assertion thực chất hay chỉ lấy số liệu coverage? Có test regression cho bug fix không?
+- **Độ bao phủ Test & Chống Tắt Check (Coverage & Anti-Check-Silencing):** Có unit test cho logic mới chưa? Test có assertion thực chất hay chỉ lấy số liệu coverage? Có dấu hiệu tắt check/skip test (`@pytest.mark.skip`, `eslint-disable`, `@ts-ignore`, xóa `assert`, `catch {}`) không?
 - **Chất lượng Test Code:** Kiểm tra tính độc lập của test, teardown dữ liệu sạch sẽ, mock data thực tế.
 
 #### 5 Trục Đánh Giá Cốt Lõi:
@@ -81,12 +81,13 @@ Trọng tâm: **Tính chính xác, Độ bao phủ kiểm thử, và Automation.
 
 Trước khi in ra kết quả cho người dùng, Agent **BẮT BUỘC** chạy toàn bộ findings qua bộ lọc phản tư tại: **[fact-checking-filter.md](references/fact-checking-filter.md)**:
 
-1. **Áp dụng Protected Subjects Veto:** Giữ lại 100% findings về: *An toàn bộ nhớ (null dereference, memory leak), Concurrency & Race condition, Nghiệp vụ Tiền tệ / Làm tròn chứng khoán, Lỗ hổng bảo mật / Auth, và Breaking API changes*.
+1. **Áp dụng Protected Subjects Veto:** Giữ lại 100% findings về: *An toàn bộ nhớ (null dereference, memory leak), Concurrency & Race condition, Nghiệp vụ Tiền tệ / Làm tròn chứng khoán, Lỗ hổng bảo mật / Auth, Breaking API changes, và **Anti-Check-Silencing** (skip test / tắt linter / xóa assertion không lý do)*.
 2. **Loại bỏ theo Căn cứ A (Ground A):** Hủy bỏ ngay nhận xét nếu đoạn mã bị chê không hề xuất hiện trong diff của subject file.
 3. **Loại bỏ theo Căn cứ B (Ground B):** Hủy bỏ ngay nhận xét nếu một dòng trong diff mâu thuẫn trực tiếp với nhận xét (ví dụ diff cho thấy đã validate, đã import).
-4. **Chống Lệch Dòng (Pin-point Positioning & Deterministic Check):** Trích xuất `Existing Code Snippet` nguyên văn từ diff và `Suggested Code Snippet` cụ thể; khi có file diff cục bộ, chạy cổng kiểm định tất định Ground A để xác nhận 100% `file:line` nằm đúng hunk thay đổi:
+4. **Chống Lệch Dòng & Bắt Tắt Check (Deterministic Checks):** Khi có file diff cục bộ, chạy đồng thời 2 cổng kiểm định tất định:
    ```bash
    node ${AGENT_SKILLS_HOME:-.}/scripts/validators/validate-review-diff-lines.js --diff <diffFile> --report <reportMd>
+   node ${AGENT_SKILLS_HOME:-.}/scripts/validators/check-silencing-guard.js --diff <diffFile>
    ```
 
 > 📖 **MẪU BÁO CÁO:** Xem định dạng báo cáo chuẩn, phân loại severity và quy tắc trình bày tại: **[review-templates.md](references/review-templates.md)**

@@ -16,6 +16,9 @@ metadata:
 - **Input bắt buộc:** Danh sách stakeholder và chủ đề cần phỏng vấn. Thiếu input thì dừng và hỏi lại, không tự điền.
 - **Bằng chứng hoàn thành:** Câu trả lời thật của từng bên được ghi kèm nguồn; mâu thuẫn được liệt kê, không tự dung hòa.
 
+## Loading Constraints
+- Yêu cầu **live user / stakeholder** có kênh hỏi đáp; không chạy tự động trong subagent ẩn hoặc chế độ non-interactive.
+
 ## 1. Khi nào dùng?
 - Dự án có nhiều bên tham gia với các mục tiêu và ràng buộc khác nhau (Kinh doanh, Kỹ thuật, Vận hành, Tuân thủ).
 - Cần ghi nhận nhu cầu, ràng buộc (budget, compliance, timeline) và tổng hợp thành Ma trận Stakeholders (Stakeholder Matrix).
