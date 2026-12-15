@@ -31,6 +31,10 @@ Xác thực truy vết (traceability) đa tầng giữa các artifacts trong SDL
 - Chưa có Business-Spec (`final.md`) hoặc Tech-Spec.
 - Feature dạng spike/prototype không yêu cầu bàn giao sản xuất.
 
+## Loading Constraints
+- **Bước 0–4 (`trace-check.js`):** Chạy được ở mọi ngữ cảnh (main session, subagent, `--auto`).
+- **Bước 5 (Doubt Cycle — Fresh Context):** Chỉ chạy ở **main session** (để gọi `invoke_subagent` ngữ cảnh sạch). CẤM spawn lồng từ bên trong subagent (fallback: báo main session hoặc gắn nhãn `[DEGRADED-SELF-DOUBT]`).
+
 ## Quy trình 4 Bước (Execution Workflow)
 
 ### Bước 0: Ma trận xác định bằng script (BẮT BUỘC)
@@ -49,11 +53,10 @@ node ${AGENT_SKILLS_HOME:-.}/plugins/core/skills/meta-cross-validation/assets/tr
 ### Bước 1–4: Chi tiết trích xuất & đánh giá chất lượng
 Xem cẩm nang chi tiết và mẫu báo cáo đầy đủ tại: [references/traceability-guide.md](references/traceability-guide.md).
 
-### Bước 5: Phản biện Đối kháng (Adversarial Critique — Fresh Context)
-Áp dụng cho ticket Critical / Fintech (đặt lệnh, ký quỹ, thanh toán) để chống thiên kiến xác nhận (confirmation bias):
-- Mở ngữ cảnh sạch (subagent hoặc lượt kiểm tra độc lập) đóng vai *Devil's Advocate* đối chiếu `spec/final.md` và `test/checklist.md`.
-- Chất vấn 3 điểm mù hay gặp: (1) mâu thuẫn giữa các section hoặc với Business Decision Log, (2) thiếu rẽ nhánh theo phiên/sàn/trạng thái mã, (3) thiếu kịch bản negative/concurrency (race condition vét sức mua, idempotency).
-- Mọi lỗ hổng phát hiện ghi trực tiếp vào `trace/gaps.md` kèm mức độ P0/P1.
+### Bước 5: Phản biện Đối kháng (Adversarial Critique — Doubt Cycle)
+Áp dụng cho ticket Critical / Fintech (đặt lệnh, ký quỹ, thanh toán) hoặc quyết định phi tầm thường theo chu trình 5 bước tại [adversarial-doubt-protocol.md](references/adversarial-doubt-protocol.md):
+- `CLAIM` (viết khẳng định + *Why this matters*) → `EXTRACT` (tách `ARTIFACT + CONTRACT`, **lược bỏ lập luận cũ** chống confirmation bias) → `DOUBT` (gọi fresh-context subagent *Devil's Advocate*) → `RECONCILE` (phân loại P0/P1 vs False Positive) → `STOP` (dừng khi hết P0/P1 hoặc tối đa 1 lượt đối kháng).
+- Mọi lỗ hổng xác thực ghi trực tiếp vào `trace/gaps.md` kèm mức độ P0/P1.
 
 ## Verification (Xác minh)
 

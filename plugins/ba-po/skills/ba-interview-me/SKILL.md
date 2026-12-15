@@ -16,6 +16,9 @@ metadata:
 - **Input bắt buộc:** Chủ đề/yêu cầu ban đầu từ user. Thiếu input thì dừng và hỏi lại, không tự điền.
 - **Bằng chứng hoàn thành:** Câu trả lời thật của user được ghi lại; agent không tự trả lời thay user.
 
+## Loading Constraints
+- Yêu cầu **live user** tương tác từng câu một; **CẤM** chạy trong chế độ `--auto`, CI hoặc non-interactive (fallback: ghi `# NEEDS-SPEC` vào Open Questions và dừng).
+
 ## 1. Khi nào dùng?
 - Yêu cầu ban đầu mơ hồ (ví dụ: "làm cho tôi tính năng X" nhưng không rõ "cho ai", "để giải quyết vấn đề gì").
 - Phát hiện các giả định ngầm (Assumptions) hoặc lỗ hổng logic trong tài liệu đặc tả cần chất vấn người dùng.

@@ -17,6 +17,9 @@ metadata:
 - **Input bắt buộc:** `issueKey`; n8n đang chạy. Thiếu input thì dừng và hỏi lại, không tự điền.
 - **Bằng chứng hoàn thành:** Artifact của từng bước tồn tại; `report.md` do runner ghi, agent không tự viết.
 
+## Loading Constraints
+- Chỉ chạy ở **main session orchestrator** (không gọi lồng từ subagent); chỉ được phép dừng hỏi user đúng 5 trường hợp trong [autonomy-contract.md](../../../../.agents/rules/autonomy-contract.md).
+
 ## 1. Khi nào dùng?
 - Đã nhận bàn giao file đặc tả nghiệp vụ `workspace/issues/{issueKey}/spec/final.md` từ BA/PO.
 - Cần tự động chạy xuyên suốt toàn bộ chuỗi: Thiết kế Checklist & Gherkin (`qa-test-design`) ➔ Sinh mã kiểm thử (`qa-auto-design`) ➔ Thực thi và xuất báo cáo (`qa-run-test`) ➔ Truy vết + đồng bộ Squash TM (`qa-squash-push`, chỉ khi test pass).

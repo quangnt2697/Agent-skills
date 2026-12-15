@@ -99,6 +99,9 @@ Trái tim của skill — luồng công việc từng bước cụ thể và có
 ### Chống Ngụy Biện (Anti-Rationalization) & Cờ Đỏ (Red Flags)
 Ngăn chặn việc agent tự viện cớ để bỏ qua các bước bắt buộc (như tự ý dựng mockup khi chưa chạy `extract-asis-ui.js`, hoặc tự bịa giá chứng khoán khi chưa truy vấn TimescaleDB).
 
+### Ràng Buộc Ngữ Cảnh Chạy (`## Loading Constraints` — Khuyến nghị cho skill tương tác/orchestrator)
+Với các skill có Approval Gate, Interview live user (`ba-interview-me`, `ba-spec`, `ba-refine`) hoặc gọi subagent (`meta-cross-validation`, `qa-full-pipeline`), bổ sung mục `## Loading Constraints` (2–3 dòng) nêu rõ yêu cầu môi trường (main session vs non-interactive) và phương án fallback để tránh treo hoặc nested subagent spawn.
+
 ---
 
 ## Tài Liệu Tham Khảo Dùng Chung (`references/` Gốc) & Đóng Gói Plugin Độc Lập

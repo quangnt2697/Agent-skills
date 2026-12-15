@@ -95,4 +95,4 @@ Scenario: Từ chối đặt lệnh mua khi khối lượng vượt hạn mức 
 
 ## Xác minh & Phản biện Đối kháng (Verification)
 - [ ] `workspace/issues/{issueKey}/test/checklist.md` và `{issueKey}.feature` tồn tại, map 1-1 qua `@CL-xxx`, `qa-validate.js` exit 0.
-- [ ] Với ticket Fintech/Critical: rà lại `spec/final.md` qua `meta-cross-validation` để không sót case negative/concurrency.
+- [ ] Với ticket Fintech/Critical: rà lại `spec/final.md` theo Doubt Cycle 5 bước qua `meta-cross-validation` để không sót case negative/concurrency.

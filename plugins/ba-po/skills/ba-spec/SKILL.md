@@ -56,6 +56,9 @@ Nhập yêu cầu từ Jira Issue hoặc Confluence Page → Quét và tải ref
 
 ---
 
+## Loading Constraints
+- **Gate 1 (duyệt tải refs)**, **Gate 2 (chọn trang Confluence)** & **Phase 4 (Interview)** yêu cầu **live user**; nếu chạy non-interactive chỉ dừng ở bảng đề xuất refs, CẤM tự duyệt hay tự trả lời thay user.
+
 ## 1. Các Approval Gates & Interview Rules Bắt Buộc
 
 > 📌 **ĐÂY LÀ CÁC CỔNG CHẶN — vi phạm tự ý chạy qua là lỗi nghiêm trọng.**
@@ -95,7 +98,7 @@ Nhập yêu cầu từ Jira Issue hoặc Confluence Page → Quét và tải ref
   Dùng template chuẩn: [spec-final-template.md](assets/spec-final-template.md).
   Lưu tại `workspace/issues/{issueKey}/spec/final.md`. Đủ 13 sections, ghi rõ **Business Decision Log** (Section 10 — các trade-off đã chốt để QA/CR không hiểu nhầm). Section 9 (AC) viết dạng **Checklist Tiêu Chí Pass/Fail**, KHÔNG viết Gherkin. Xuất kèm `workspace/issues/{issueKey}/spec/testability-manifest.json` (danh sách `BR-*`/`AC-*`/`EC-*`, sàn, Test Profile) cho `qa-test-design`.
   - **Nếu task kích hoạt Tracking (theo Title Trigger ở Phase 1.5):** Xuất file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` chuẩn Snowplow/Iglu (`io_encapital_*`) qua `ba-design-tracking` (bắt buộc pass `validate-tracking-plan.js`), điền bảng tóm tắt `TRK-xx` vào mục `8.3` và AC Tracking vào mục `9` của `final.md`, đồng thời gắn `"tracking": { "enabled": true, "tracker": "snowplow", "planFile": "spec/tracking-plan.json", "eventIds": [...] }` vào `testability-manifest.json`.
-  - Với ticket Fintech/Critical, khuyến nghị chạy phản biện đối kháng (Adversarial Critique) qua `meta-cross-validation` trước khi chốt. Đính kèm Section `## 📊 Confidence Assessment`.
+  - Với ticket Fintech/Critical, khuyến nghị chạy phản biện đối kháng (Doubt Cycle 5 bước: `CLAIM → EXTRACT → DOUBT → RECONCILE → STOP`) qua `meta-cross-validation` trước khi chốt. Đính kèm Section `## 📊 Confidence Assessment`.
 
 ---
 
