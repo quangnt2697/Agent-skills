@@ -64,17 +64,11 @@ sequenceDiagram
 
 ---
 
-## 4. Cô Lập Môi Trường Bằng Git Worktree (`qa-worktree.sh`)
+## 4. Cô Lập Môi Trường Bằng Git Worktree (Tùy chọn)
 
-Khi tác vụ QA cần chạy bộ kiểm thử E2E dài hoặc sinh nhiều file kiểm thử trong môi trường tách biệt:
+Khi cần chạy bộ E2E dài trong nhánh tách biệt mà không ảnh hưởng working tree hiện tại, có thể dùng trực tiếp `git worktree`:
 ```bash
-# Tạo worktree độc lập cho issue
-bash scripts/lib/qa-worktree.sh create {issueKey}
-
-# Thực thi test trong worktree mà không ảnh hưởng nhánh làm việc hiện tại
-cd .worktrees/qa-{issueKey}
-pytest -v workspace/issues/{issueKey}/test/
-
-# Dọn dẹp sau khi kiểm thử xong
-bash scripts/lib/qa-worktree.sh remove {issueKey}
+git worktree add .worktrees/qa-{issueKey} -b qa/{issueKey}
+# Sau khi hoàn tất kiểm thử:
+git worktree remove .worktrees/qa-{issueKey}
 ```

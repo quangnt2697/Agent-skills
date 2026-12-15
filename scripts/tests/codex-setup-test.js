@@ -29,13 +29,13 @@ afterEach(() => {
   while (sandboxes.length) fs.rmSync(sandboxes.pop(), { recursive: true, force: true });
 });
 
-test('cài mới mặc định: 31 skills, AGENTS.md, config.toml hợp lệ (6 agents + env), hooks.json chuẩn', () => {
+test('cài mới mặc định: 32 skills, AGENTS.md, config.toml hợp lệ (6 agents + env), hooks.json chuẩn', () => {
   const dir = makeCodexHome();
   const res = runSetup(dir);
   assert.equal(res.status, 0, res.stderr);
 
   const skills = fs.readdirSync(path.join(dir, 'skills'));
-  assert.equal(skills.length, 31);
+  assert.equal(skills.length, 32);
   assert.equal(fs.realpathSync(path.join(dir, 'AGENTS.md')), path.join(REPO_ROOT, 'AGENTS.md'));
 
   const cfg = parseToml(fs.readFileSync(path.join(dir, 'config.toml'), 'utf8'));

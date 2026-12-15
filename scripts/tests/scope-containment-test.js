@@ -14,7 +14,7 @@ test('Scope Containment & Permission Tiers Policy', async (t) => {
     assert.doesNotMatch(contract, /Mặc định của hệ thống là \*\*TỰ CHẠY\*\*/i);
   });
 
-  await t.test('all 31 skills declare valid Tier banner', () => {
+  await t.test('all 32 skills declare valid Tier banner', () => {
     const pluginsDir = path.join(rootDir, 'plugins');
     const plugins = fs.readdirSync(pluginsDir);
     let skillCount = 0;
@@ -37,7 +37,7 @@ test('Scope Containment & Permission Tiers Policy', async (t) => {
       }
     }
 
-    assert.strictEqual(skillCount, 31, 'Expected exactly 31 skills');
+    assert.strictEqual(skillCount, 32, 'Expected exactly 32 skills');
   });
 
   await t.test('all 30 commands have Scope Boundaries & Hard Stop block', () => {

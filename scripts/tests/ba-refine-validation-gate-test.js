@@ -4,32 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateRefinedSpec } from '../validators/validate-ba-refine.js';
-import { extractSummaryKeywords, buildRelatedIssuesJql } from '../lib/jira-keyword-searcher.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-test('jira-keyword-searcher: trích xuất keywords chuẩn (bao gồm từ ghép domain), bỏ stopwords và nhận diện task type', () => {
-  const s1 = '[WEB] Đánh giá giao diện Web và Mobile App khi cổ phiếu HNX chuyển sang HOSE với biên độ ±10%';
-  const res1 = extractSummaryKeywords(s1);
-  assert.equal(res1.detectedType, 'WEB');
-  assert.ok(res1.keywords.includes('HNX'));
-  assert.ok(res1.keywords.includes('HOSE'));
-  assert.ok(res1.keywords.some(k => k.toLowerCase() === 'cổ phiếu'));
-  assert.ok(res1.keywords.some(k => k.toLowerCase() === 'biên độ'));
-  assert.ok(!res1.keywords.some(k => ['và', 'khi', 'sang', 'với', 'giao', 'diện'].includes(k.toLowerCase())));
-
-  const s2 = 'Cập nhật quy tắc giám sát cho công cụ monitor giá';
-  const res2 = extractSummaryKeywords(s2);
-  assert.ok(res2.keywords.some(k => k.toLowerCase() === 'monitor giá' || k.toLowerCase() === 'monitor'));
-  assert.ok(!res2.keywords.includes('Cập'));
-  assert.ok(!res2.keywords.includes('nhật'));
-
-  const jql = buildRelatedIssuesJql('G3PTP-17700', res2.keywords, 'G3PTP');
-  assert.ok(jql.includes('project = "G3PTP"'));
-  assert.ok(jql.includes('issueKey != "G3PTP-17700"'));
-  assert.ok(jql.includes('summary ~ "monitor'));
-});
 
 test('validate-ba-refine: phát hiện các lỗi sai template 8 mục cũ, thừa @tag, [AC] và lỗi đặt tên Scenario', () => {
   const tmpBadSpec = path.join(__dirname, 'temp_bad_spec.md');

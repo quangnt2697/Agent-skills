@@ -25,6 +25,7 @@
     "test:unit": "node --test scripts/tests/*-test.js",
     "workspace:archive": "node scripts/workspace/archive-issues.js",
     "workspace:clean": "node scripts/workspace/clean-issue-workspace.js",
+    "cleanup:hygiene": "node scripts/workspace/cleanup-hygiene.js",
     "checkpoint:diff": "node scripts/checkpoint/diff-checkpoint.js",
     "evals": "node scripts/evals/run-evals.js --min-rank1 90",
     "setup:agy": "node scripts/setup/setup-agy.js",
