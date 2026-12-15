@@ -1,6 +1,6 @@
 # Ranh Giới & Quy Trình BA/PO — Chi Tiết
 
-> Tài liệu tham chiếu chuyên sâu. Quy trình tổng quan nằm ở [AGENTS.md](../../AGENTS.md#3-các-quy-trình-pipeline) và danh mục đầy đủ 10 kỹ năng BA/PO nằm ở [CATALOG.md](../../CATALOG.md#3-danh-mục-kỹ-năng-skills-31-skills).
+> Tài liệu tham chiếu chuyên sâu. Quy trình tổng quan nằm ở [AGENTS.md](../../AGENTS.md#3-quy-trình-pipeline--công-cụ-bắt-buộc) và danh mục đầy đủ 11 kỹ năng BA/PO nằm ở [CATALOG.md](../../CATALOG.md#3-danh-mục-kỹ-năng-skills-32-skills).
 
 ### BA/PO: Thu Thập, Phân Tích, Mài Giũa & Dựng Mockup → `spec/final.md` & `spec/refined.md`
 

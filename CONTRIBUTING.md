@@ -12,7 +12,7 @@ Hệ thống được module hóa thành **6 Plugins (31 Skills, 30 Slash Comman
 
 | Plugin | Vị trí | Số lượng Skills | Phạm vi chuyên môn cốt lõi |
 |---|---|:---:|---|
-| **BA / PO** | `plugins/ba-po/` | 10 | Phân tích yêu cầu (`ba-spec`), mài giũa ý tưởng & đồng bộ Jira ADF (`ba-refine`), phỏng vấn (`ba-interview-me`), vẽ sơ đồ Editorial (`ba-design-flowchart`) và dựng Prod-Twin UI Mockup (`ba-design-mockup`). |
+| **BA / PO** | `plugins/ba-po/` | 11 | Phân tích yêu cầu (`ba-spec`), mài giũa ý tưởng & đồng bộ Jira ADF (`ba-refine`), phỏng vấn (`ba-interview-me`), vẽ sơ đồ Editorial (`ba-design-flowchart`), dựng Prod-Twin UI Mockup (`ba-design-mockup`) và thiết kế Client Tracking Snowplow/Iglu (`ba-design-tracking`). |
 | **QA / SDET** | `plugins/qa/` | 6 | Thiết kế Checklist BVA + Gherkin (`qa-test-design`), sinh mã Automation POM tái sử dụng SDK (`qa-auto-design`), thực thi test & ghi log 100% (`qa-run-test`), dịch ngược code (`qa-code2spec`), đồng bộ Squash TM (`qa-squash-push`). |
 | **Scrum Master** | `plugins/scrum-master/` | 4 | Lập kế hoạch Sprint (`sm-sprint-planning`), Daily Standup tự động (`sm-daily-standup`), gỡ điểm nghẽn (`sm-impediment-triage`), tổng kết Sprint (`sm-sprint-retrospective`). |
 | **Code Reviewer & Auditors** | `plugins/code-reviewer/` | 4 | Review code đa chiều 5 trục (`cr-review-code-and-quality`), đơn giản hóa code (`cr-code-simplification`), kiểm toán bảo mật OWASP (`security-code-audit`), đo lường Core Web Vitals (`webperf-core-vitals`). |

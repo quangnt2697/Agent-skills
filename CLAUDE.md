@@ -4,7 +4,7 @@ Hệ thống kỹ năng (skills) cấp sản xuất cho AI coding agents — chu
 
 > 📖 **Single Source of Truth:**
 > Toàn bộ luật (Rules), Vai trò (Personas), Ma trận trách nhiệm và Quy trình Pipeline chi tiết được chuẩn hóa tại: [AGENTS.md](AGENTS.md).
-> Tra cứu nhanh toàn bộ 31 skills và 30 commands tại: [CATALOG.md](CATALOG.md).
+> Tra cứu nhanh toàn bộ 32 skills và 30 commands tại: [CATALOG.md](CATALOG.md).
 > Hướng dẫn lộ trình làm quen từng bước tại: [LEARNING-ROADMAP.md](LEARNING-ROADMAP.md).
 
 ---

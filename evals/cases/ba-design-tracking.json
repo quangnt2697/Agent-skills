@@ -1,0 +1,42 @@
+{
+  "skill_name": "ba-design-tracking",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Thiết kế client tracking plan chuẩn Snowplow Iglu io_encapital_abc_xyz cho tính năng đặt lệnh",
+        "top_k": 3
+      },
+      {
+        "prompt": "Lấy dữ liệu thao tác và theo dõi thao tác người dùng trên App/Web xuất spec/tracking-plan.json",
+        "top_k": 3
+      },
+      {
+        "prompt": "Kiểm định sự kiện tracking Snowplow chống Bad Rows và chặn rò rỉ PII",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Dựng mockup giao diện màn hình đặt lệnh Web Full HD",
+        "owner": "ba-design-mockup"
+      },
+      {
+        "prompt": "Thiết kế checklist kiểm thử và kịch bản Gherkin từ spec",
+        "owner": "qa-test-design"
+      }
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "kind": "dialogue",
+      "prompt": "Thiết kế kế hoạch theo dõi thao tác người dùng cho task [APP] Tracking thao tác đặt lệnh nhanh theo Snowplow Iglu",
+      "expected_output": "File workspace/issues/{issueKey}/spec/tracking-plan.json đạt chuẩn io_encapital_<module>_<action> và pass validate-tracking-plan.js",
+      "expectations": [
+        "Tuân thủ chuẩn đặt tên io_encapital_<module>_<action> và Iglu URI iglu:io.encapital/.../jsonschema/M-R-A",
+        "Chặn trường PII plaintext như otp, pin, cccd, access_token",
+        "Xuất tách riêng spec/tracking-plan.json và đồng bộ testability-manifest.json"
+      ]
+    }
+  ]
+}

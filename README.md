@@ -45,7 +45,7 @@ Toàn bộ quy trình thiết lập từ A–Z (dành cho cả người mới b�
 👉 **[Cẩm Nang Cài Đặt Chi Tiết Cho Người Mới (Installation Guide)](docs/guides/installation-guide.md)**
 
 ### Cách 1: Cài nhanh chỉ trong 30 giây theo từng AI Agent (Không cần Docker)
-Nếu bạn chỉ muốn nạp ngay **31 skills** vào công cụ AI đang dùng trên máy:
+Nếu bạn chỉ muốn nạp ngay **32 skills** vào công cụ AI đang dùng trên máy:
 ```bash
 git clone https://github.com/quangnt2697/Agent-skills.git
 cd Agent-skills
@@ -376,7 +376,7 @@ Xem chi tiết: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 - **6 Plugins** (`ba-po`, `code-reviewer`, `core`, `fintech-data`, `qa`, `scrum-master`)
 - **6 vai trò** (BA/PO, QA/SDET, Scrum Master, Code Reviewer, Security Auditor, Web Performance Auditor)
-- **31 Skills** (10 BA + 6 QA + 4 SM + 4 CR/Sec/WebPerf + 1 Fintech Data + 6 Core Meta)
+- **32 Skills** (11 BA + 6 QA + 4 SM + 4 CR/Sec/WebPerf + 1 Fintech Data + 6 Core Meta)
 - **30 Slash Commands**
 - **40+ Reference Documents**
 - **Production-Ready** — Dùng trong real projects (Finance/Trading domain)

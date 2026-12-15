@@ -8,14 +8,14 @@ Thư mục này chứa toàn bộ tài liệu hướng dẫn cài đặt, vận 
 
 ### [guides/installation-guide.md](guides/installation-guide.md)
 Hướng dẫn cài đặt từ A–Z trên máy mới và tích hợp vào đa nền tảng AI Agent:
-- Cài đặt và đồng bộ 6 plugins (31 skills, 30 commands, 6 subagents) riêng biệt cho từng nền tảng: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`), **OpenAI Codex** (`npm run setup:codex`) và **ChatGPT** (`npm run chatgpt:export`).
+- Cài đặt và đồng bộ 6 plugins (32 skills, 30 commands, 6 subagents) riêng biệt cho từng nền tảng: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`), **OpenAI Codex** (`npm run setup:codex`) và **ChatGPT** (`npm run chatgpt:export`).
 - Cài đặt `agent-browser` CLI, chứng chỉ CA doanh nghiệp (`NODE_EXTRA_CA_CERTS`) và kích hoạt Git Protection Hooks (`npm run setup:hooks`).
 - Khởi chạy và quản lý **Host Runner Bridge** (`127.0.0.1:5680`) + n8n Fast-Path Container qua Colima + Docker Compose (`npm run colima:start && npm run n8n:up`).
 - Đóng gói và xuất (export) plugin độc lập sang các repo microservice (`npm run plugin:export`).
 
 ### [guides/codex-and-chatgpt-guide.md](guides/codex-and-chatgpt-guide.md)
 Hướng dẫn chuyên sâu vận hành trên hệ sinh thái OpenAI:
-- Cài đặt 31 skills cho **OpenAI Codex CLI / App** (`npm run setup:codex`), cấu hình 6 Agent Roles (`sandbox_mode = "read-only"` cho Tier 1) và Lifecycle Hooks (`.agents/hooks/codex/`).
+- Cài đặt 32 skills cho **OpenAI Codex CLI / App** (`npm run setup:codex`), cấu hình 6 Agent Roles (`sandbox_mode = "read-only"` cho Tier 1) và Lifecycle Hooks (`.agents/hooks/codex/`).
 - Lưu ý bảo mật & giới hạn mạng/Secrets trên **Codex Cloud**.
 - Đóng gói và sử dụng 7 Knowledge Files trên **ChatGPT Projects & Custom GPTs** (`npm run chatgpt:export`) kết hợp Code Interpreter và Canvas.
 
