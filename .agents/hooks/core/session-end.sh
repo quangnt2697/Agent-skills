@@ -23,14 +23,16 @@ const fs = require("fs");
 const path = require("path");
 const root = process.env.PROJECT_ROOT;
 const ws = path.join(root, "workspace");
+const SKIP_DIRS = new Set(["node_modules", "venv", "__pycache__", "archive", "dist", "build", "refs", "images"]);
 const files = [];
 if (fs.existsSync(ws)) {
-  function walk(d) {
+  function walk(d, depth = 0) {
+    if (depth > 4) return;
     try {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (e.name.startsWith(".") || SKIP_DIRS.has(e.name)) continue;
         const p = path.join(d, e.name);
-        if (e.name.startsWith(".")) continue;
-        if (e.isDirectory()) walk(p);
+        if (e.isDirectory()) walk(p, depth + 1);
         else if (e.isFile()) {
           const stat = fs.statSync(p);
           files.push({ path: path.relative(root, p), mtime: stat.mtimeMs, size: stat.size });
@@ -38,7 +40,7 @@ if (fs.existsSync(ws)) {
       }
     } catch (_) {}
   }
-  walk(ws);
+  walk(ws, 0);
 }
 console.log(JSON.stringify(files));
 ' 2>/dev/null || echo "[]")"

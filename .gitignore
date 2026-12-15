@@ -1,6 +1,7 @@
 # IDE & System
 .DS_Store
 .idea/
+.vscode/
 *.log
 __pycache__/
 
@@ -26,6 +27,7 @@ export.json
 *.backup.json
 .n8n/
 .n8n-data/
+.discord-data/
 
 # Caches & Temp data
 .cache/

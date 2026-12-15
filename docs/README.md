@@ -70,7 +70,6 @@ Hướng dẫn vận hành **Discord Support Bot** (tự động ghi nhận câu
 ### [architecture/subagent-handoff-protocol.md](architecture/subagent-handoff-protocol.md)
 **Quy chuẩn Chuyển giao & Điều phối Subagents**
 - Ba nguyên tắc: Cách ly ngữ cảnh (Context Isolation), Chuyển giao qua File Artifacts (`workspace/issues/{issueKey}/`) và Tối thiểu hóa quyền hạn (Tool Scoping) cho cả 6 Personas.
-- Cơ chế cô lập môi trường chạy test bằng Git Worktree (`scripts/lib/qa-worktree.sh`).
 
 ### [architecture/orchestration-patterns.md](architecture/orchestration-patterns.md)
 **Danh mục Các Mẫu Điều phối Tác tử (Orchestration Patterns)**

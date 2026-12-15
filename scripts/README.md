@@ -18,6 +18,7 @@ scripts/
 │   ├── ba-refine-push-spec-test.js  # Kiểm thử multi-block ADF, Media UUID và đẩy spec lên Jira
 │   ├── ba-refine-validation-gate-test.js # Kiểm thử cổng kiểm định refine spec
 │   ├── clean-issue-workspace-test.js# Kiểm thử dọn dẹp không gian workspace sau khi hoàn tất
+│   ├── cleanup-hygiene-test.js      # Kiểm thử dọn dẹp định kỳ cache/trace/memory checkpoints (bảo toàn issues/lessons)
 │   ├── code-outline-test.js         # Kiểm thử trích xuất AST code outline (Python/TS/JS/Go)
 │   ├── codex-hooks-test.js          # Kiểm thử PreToolUse guard & apply_patch đa file trên Codex
 │   ├── codex-setup-test.js          # Kiểm thử setup-codex, agent roles & config/hooks templates
@@ -116,8 +117,6 @@ scripts/
 │   ├── recon-engine.js              # Core engine đối chiếu dữ liệu chứng khoán KRX MDDS
 │   ├── slack-client.js              # Client gửi báo cáo Block Kit & cảnh báo sang Slack
 │   ├── figma-client.js              # Client trích xuất UI specs & design tokens từ Figma
-│   ├── jira-keyword-searcher.js     # Trích xuất từ khóa domain & tìm ticket Jira liên quan
-│   ├── qa-worktree.sh               # Cô lập môi trường chạy E2E test bằng Git Worktree
 │   └── skill-lint.js                # Bộ parser và ruleset kiểm tra cấu trúc SKILL.md (đa ngôn ngữ)
 │
 └── n8n-nodes/                # Clean JavaScript source code của các Code Node trong n8n workflows
