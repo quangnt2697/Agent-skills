@@ -129,31 +129,39 @@ Tài liệu này chứa chi tiết các bước từ Tải tài liệu đến Đ
    }
    ```
 
-11. **Tự động Quét Màn hình Hiện tại & Thiết kế Mockup Prod-Twin (ba-design-mockup):**
-   Khi phát hiện task có liên quan tới giao diện (`task_type = "WEB"` hoặc `"APP"`):
-   - **Ủy quyền cho kỹ năng `ba-design-mockup` thực thi:**
-     1. Trích xuất giao diện gốc từ link được cung cấp (`capture-asis-dom.js` ở độ phân giải Full HD `1920x1080`) hoặc đọc trực tiếp từ `origin/master` qua `extract-asis-ui.js`:
+11. **Tự động Nhận diện Nhu cầu Mockup & Tìm kiếm Design System (`ba-design-mockup`):**
+   - **Bước 11a — Tự phân loại nhu cầu Mockup (BẮT BUỘC cho mọi ticket):**
+     ```bash
+     node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/detect-mockup-need.js --issue {issueKey}
+     ```
+     *Xuất `workspace/issues/{issueKey}/spec/mockup-decision.json` (`REQUIRED` | `OPTIONAL_CONFIRM` | `NOT_NEEDED`):*
+     - `NOT_NEEDED` (Backend/API/DB/Infra/Tracking-only/Refactor): bỏ qua mockup, ghi `N/A` ở mục UI.
+     - `OPTIONAL_CONFIRM`: trình đề xuất ngay trong **Gate 1** để user chốt `Mockup` hoặc `Skip (N/A)`.
+   - **Bước 11b — Khi `decision === "REQUIRED"` (hoặc user chốt Mockup tại Gate 1):**
+     Ủy quyền kỹ năng `ba-design-mockup` trích xuất Design System & AS-IS theo **4 tầng ưu tiên** (PreToolUse hook `check-mockup-grounding.sh` chặn ghi `mockup.html` nếu chưa có nguồn thật):
+     1. **Tầng 1 (Figma):** Đọc từ link Figma qua plugin `figma` (`figma-design-to-code`) → `spec/figma-design-tokens.json` → chạy `resolve-design-system.js`.
+     2. **Tầng 2 (Live DOM):** Nếu có URL thực tế (VD: Dadmin, Entrade X) chạy `capture-asis-dom.js --url "<URL>" --output "workspace/issues/{issueKey}/spec" --login --issue {issueKey}` (hỗ trợ cả `TRADING_*` & `DASHBOARD_*`, tự sinh `asis-baseline.png`, `asis-snapshot.html`, `asis-computed-design-system.json`, `design-system.json`, `design-tokens.css`, `asis-inventory.{json,md}`).
+     3. **Tầng 3 (Local Codebase `origin/main` / `origin/master`):** Chạy:
         ```bash
         node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/extract-asis-ui.js \
           --project web-trading --screen {ScreenKey} --output "workspace/issues/{issueKey}/spec"
         ```
-        *(Sinh ra cặp file: `spec/asis-inventory.json` và `spec/asis-inventory.md`)*
-     2. Thiết kế giao diện đúng theo phong cách có sẵn của web/mobile được cung cấp (không tự suy diễn), đảm bảo **độ phân giải tối thiểu Full HD (`1920x1080`)** cho Web (hoặc sử dụng Production App Shell tương ứng trong `plugins/ba-po/skills/ba-design-mockup/assets/shells/`).
-     3. Trong `workspace/issues/{issueKey}/spec/diagrams/mockup.html`, chỉ thiết kế đúng các yêu cầu của task và **highlight vào phần được thiết kế mới/sửa đổi (`data-change="added|modified"`)** để client dễ nhận ra; **TUYỆT ĐỐI KHÔNG thiết kế các ghi chú cho QA/BA** (không gắn huy hiệu `①`, `②`, `③`, không chèn bảng `UI Delta Mapping`).
-     4. Chạy kiểm định Hard Gate:
+        *(hoặc `resolve-design-system.js --issue {issueKey}` — tự động giải alias `config/projects.json`, xuất `design-system.json`, `design-tokens.css`, `asis-inventory.{json,md}`; fail-fast exit 1 nếu không tìm thấy).*
+     4. Thiết kế `workspace/issues/{issueKey}/spec/diagrams/mockup.html` ở Giai đoạn 3 bám sát `design-tokens.css` / `asis-snapshot.html`, chuẩn **Full HD (`1920x1080`)**, chỉ highlight phần mới (`data-change="added|modified"` — **KHÔNG** chèn huy hiệu `① ② ③` hay bảng `UI Delta Mapping`).
+     5. Chạy kiểm định Hard Gate:
         ```bash
         node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js \
           "workspace/issues/{issueKey}/spec/diagrams/mockup.html" \
           "workspace/issues/{issueKey}/spec/asis-inventory.json"
         ```
-        *(Bắt buộc đạt Fidelity Score ≥ 90% trước khi chuyển sang Gate 2)*
-     5. Render ảnh Retina 2x qua Playwright và **bắt buộc dùng `read_file` mở ảnh `.png` để review chống vỡ layout**:
+        *(Bắt buộc đạt Fidelity Score ≥ 90% và khớp Design System trước khi chuyển sang Gate 2).*
+     6. Render ảnh Retina 2x qua Playwright và **bắt buộc dùng `read_file` mở ảnh `.png` để review chống vỡ layout**:
         ```bash
         node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-refine/assets/render-mockup.js \
           "workspace/issues/{issueKey}/spec/diagrams/mockup.html" \
           "workspace/issues/{issueKey}/spec/diagrams/mockup.png" fit 2 all
         ```
-   - Quét Confluence + attachments, trình bảng tài liệu và task liên quan cho user duyệt qua **Gate 1**.
+   - Quét Confluence + attachments, trình bảng tài liệu, kết quả `mockup-decision.json` và task liên quan cho user duyệt qua **Gate 1**.
 
 ---
 
@@ -234,7 +242,7 @@ node ${AGENT_SKILLS_HOME:-.}/scripts/validators/validate-ba-refine.js \
 
 **🎨 QUY TRÌNH DỰNG MOCKUP GIAO DIỆN CHUẨN PROD (Kỹ năng ba-design-mockup):**
 Nếu task liên quan đến thay đổi giao diện Web hoặc Mobile App, kích hoạt kỹ năng chuyên biệt `ba-design-mockup`:
-1. **Trích xuất Phong cách & Giao diện Gốc AS-IS:** Chạy `capture-asis-dom.js` từ link được cung cấp (ở độ phân giải Full HD `1920x1080`) hoặc chạy `extract-asis-ui.js` từ codebase (`origin/master` / `origin/main`) sinh `spec/asis-inventory.json` và `spec/asis-inventory.md`. Tuyệt đối không tự suy diễn phong cách thiết kế.
+1. **Trích xuất Design System & Giao diện Gốc AS-IS:** Đảm bảo đã có `spec/mockup-decision.json` (`REQUIRED`) và nguồn thật từ `resolve-design-system.js` / `capture-asis-dom.js` / `extract-asis-ui.js` (`spec/design-system.json`, `spec/design-tokens.css`, `spec/asis-inventory.{json,md}` hoặc `spec/asis-snapshot.html`). PreToolUse hook `check-mockup-grounding.sh` tự động chặn ghi `mockup.html` nếu thiếu nguồn thật.
 2. **Đảm bảo Độ phân giải Tối thiểu Full HD (`1920x1080`):** Khung giao diện Web bắt buộc đạt tối thiểu `1920x1080` (`min-width: 1920px; min-height: 1080px`).
 3. **Thiết kế theo Yêu cầu Task & Highlight Phần Mới (Không Ghi Chú QA/BA):**
    - Trong `spec/diagrams/mockup.html`, chỉ thiết kế đúng các yêu cầu của task theo phong cách có sẵn.

@@ -39,15 +39,16 @@ Tài liệu này hướng dẫn chi tiết quy trình khảo sát thực tế (R
 ### Chi tiết từng bước thao tác:
 
 1. **Khởi động, Điều hướng & Tự động đăng nhập (`discoverWebUILocators` / `inspectWebPage`):**
-   - Với màn hình cần đăng nhập theo `.env` (`WEB_BASE_URL`, `TRADING_USERNAME`, `TRADING_PASSWORD`):
+   - Hỗ trợ multi-app (`authType`: `"trading"` dùng `TRADING_*`, `"dashboard"` dùng `DASHBOARD_*` cho Dadmin), kiểm chứng đăng nhập thật (fail-fast nếu kẹt ở `/login`), lọc vùng bằng `scopeSelector` (VD: `main`, `.ant-modal-content`), tương tác mở menu/modal bằng `steps`, và **tự kiểm chứng strict-mode (`matchCount === 1`)** + phân nhóm `locatorsByRegion` (`modal`, `form`, `table`, `nav`, `main`):
      ```bash
-     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js discoverWebUILocators {issueKey} {targetPage}
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js discoverWebUILocators {issueKey} {targetPage} '{"authType":"dashboard","scopeSelector":".ant-layout-content","steps":[{"action":"click","role":"button","name":"Chi tiết"}]}'
      ```
    - Với URL công khai hoặc URL chỉ định sẵn (`skipLogin=true`):
      ```bash
      node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js inspectWebPage "<URL>" '{"issueKey":"{issueKey}"}'
      ```
-   - Kết quả tự động ghi `workspace/issues/{issueKey}/test/fixtures/locators.json` và chụp ảnh tại `test/result/screenshots/`.
+   - **Hybrid Recon (khi có repo FE cục bộ như `dnse-trading`):** Đối chiếu thêm `data-testid`, `id`, `name` từ source code để chọn locator bền vững nhất thay vì chuỗi accessible name dính tên icon AntD (`"team Partners"`).
+   - Kết quả tự động ghi `workspace/issues/{issueKey}/test/fixtures/locators.json` (bắt buộc qua `qa-lint.js`) và chụp ảnh tại `test/result/screenshots/`.
 
 2. **Quan sát tổng thể (`read_file` trên ảnh screenshot):**
    - Đọc ảnh `*-after-login.png` vừa chụp để nhận diện lớp overlay, banner, dialog hoặc pop-up che khuất phần tử tương tác.

@@ -188,8 +188,16 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     };
   }
 
-  const tradingUsername = String(payload.tradingUsername || mergedEnv.TRADING_USERNAME || '').trim();
-  const tradingPassword = String(payload.tradingPassword || mergedEnv.TRADING_PASSWORD || '').trim();
+  const resolvedAuthType = String(
+    payload.authType || (/dadmin|admin|dashboard/i.test(resolvedUrl) ? 'dashboard' : 'trading')
+  ).toLowerCase().trim();
+
+  const tradingUsername = resolvedAuthType === 'dashboard'
+    ? String(payload.username || payload.tradingUsername || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_USERNAME || '').trim()
+    : String(payload.username || payload.tradingUsername || mergedEnv.TRADING_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim();
+  const tradingPassword = resolvedAuthType === 'dashboard'
+    ? String(payload.password || payload.tradingPassword || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_PASSWORD || '').trim()
+    : String(payload.password || payload.tradingPassword || mergedEnv.TRADING_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim();
   const skipLogin = payload.skipLogin !== undefined
     ? Boolean(payload.skipLogin)
     : Boolean(urlOverride && (!tradingUsername || !tradingPassword));
@@ -204,11 +212,17 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
         targetPage,
         resolvedUrl,
         urlSource,
-        stderr: 'Thiếu TRADING_USERNAME hoặc TRADING_PASSWORD trong .env (truyền skipLogin: true nếu trang không cần đăng nhập).',
+        authType: resolvedAuthType,
+        stderr: `Thiếu credentials cho authType="${resolvedAuthType}" (TRADING_USERNAME/PASSWORD hoặc DASHBOARD_USERNAME/PASSWORD trong .env; truyền skipLogin: true nếu trang không cần đăng nhập).`,
         executedVia: 'host-bridge'
       }
     };
   }
+
+  const scopeSelector = String(payload.scopeSelector || '').trim();
+  const maxLocators = Math.min(Math.max(Number(payload.maxLocators) || 250, 20), 500);
+  const verifyUniqueness = payload.verifyUniqueness !== false;
+  const steps = Array.isArray(payload.steps) ? payload.steps.slice(0, 15) : [];
 
   const headless = payload.headless !== undefined
     ? Boolean(payload.headless)
@@ -246,7 +260,9 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     };
   }
 
-  const loginUrl = urlOverride ? resolvedUrl : `${resolvedUrl}/login`;
+  const loginUrl = payload.loginUrl
+    ? String(payload.loginUrl).trim()
+    : (urlOverride ? resolvedUrl : `${resolvedUrl}/login`);
   const targetUrl = urlOverride
     ? resolvedUrl
     : (targetPage === 'home' || !targetPage ? resolvedUrl : `${resolvedUrl}/${targetPage}`);
@@ -255,6 +271,8 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     issueKey,
     project,
     targetPage,
+    authType: resolvedAuthType,
+    scopeSelector: scopeSelector || null,
     resolvedUrl,
     finalUrl: targetUrl,
     pageTitle: '',
@@ -264,11 +282,14 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     probeStatus,
     skipLogin,
     loginSuccess: false,
+    stepsExecuted: [],
     headings: [],
     visibleTextSample: '',
     consoleErrors: [],
     pageErrors: [],
     locators: {},
+    locatorsByRegion: { modal: [], form: [], table: [], nav: [], main: [] },
+    strictModeWarnings: [],
     errors: [],
     capturedAt: new Date().toISOString()
   };
@@ -293,12 +314,40 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
 
     if (!skipLogin) {
       await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: playwrightTimeout });
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
       await page.screenshot({ path: screenshotBefore }).catch(() => {});
 
       const loginCandidates = [
-        { key: 'username_input', tries: ['getByLabel:Tên đăng nhập', 'getByLabel:Username', 'getByPlaceholder:Tên đăng nhập', 'getByPlaceholder:Tài khoản', 'locator:input[name="username"]', 'locator:input[type="text"]'] },
-        { key: 'password_input', tries: ['getByLabel:Mật khẩu', 'getByLabel:Password', 'getByPlaceholder:Mật khẩu', 'locator:input[type="password"]'] },
-        { key: 'login_button', tries: ['getByRole:button|Đăng nhập', 'getByRole:button|Login', 'locator:button[type="submit"]'] }
+        {
+          key: 'username_input',
+          tries: [
+            'getByPlaceholder:Tên đăng nhập',
+            'getByLabel:Tên đăng nhập',
+            'getByLabel:Username',
+            'getByPlaceholder:Tài khoản',
+            'locator:input[placeholder*="Tên đăng nhập"]',
+            'locator:input[name="username"]',
+            'locator:input[type="text"]'
+          ]
+        },
+        {
+          key: 'password_input',
+          tries: [
+            'getByPlaceholder:Mật khẩu',
+            'getByLabel:Mật khẩu',
+            'getByLabel:Password',
+            'locator:input[placeholder*="Mật khẩu"]',
+            'locator:input[type="password"]'
+          ]
+        },
+        {
+          key: 'login_button',
+          tries: [
+            'getByRole:button|Đăng nhập',
+            'getByRole:button|Login',
+            'locator:button[type="submit"]'
+          ]
+        }
       ];
       const loginLoc = {};
       for (const cand of loginCandidates) {
@@ -348,70 +397,298 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
           if (info.method === 'getByPlaceholder') return page.getByPlaceholder(info.arg).first();
           return page.locator(info.arg).first();
         };
+        const preLoginUrl = page.url();
         await resolveEl(loginLoc.username_input).fill(tradingUsername);
         await resolveEl(loginLoc.password_input).fill(tradingPassword);
         await resolveEl(loginLoc.login_button).click();
         await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-        result.loginSuccess = true;
+        await page.waitForTimeout(800);
+
+        // Xác minh đăng nhập thật (Fail-Fast — chống pass ảo khi vẫn đứng ở form login hoặc hiện lỗi)
+        const postLoginUrl = page.url();
+        const stillHasPasswordInput = (await page.locator('input[type="password"]:visible').count().catch(() => 0)) > 0;
+        const loginAlertText = await page.locator('.ant-alert-error:visible, .ant-message-error:visible, [role="alert"]:visible').first().innerText().catch(() => '');
+        const stayedOnLoginPage = stillHasPasswordInput && (/\/login\b/i.test(postLoginUrl) || postLoginUrl === preLoginUrl);
+
+        if (stayedOnLoginPage) {
+          result.loginSuccess = false;
+          result.errors.push(`Đăng nhập thất bại (vẫn ở trang login: ${postLoginUrl}${loginAlertText ? ` | lỗi: ${loginAlertText.trim().slice(0, 120)}` : ''})`);
+        } else {
+          result.loginSuccess = true;
+        }
       } else {
         result.errors.push('Không tìm đủ locator login form (username/password/button)');
       }
 
-      if (result.loginSuccess && targetUrl !== loginUrl) {
+      if (result.loginSuccess && targetUrl.replace(/\/$/, '') !== page.url().replace(/\/$/, '')) {
         await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: playwrightTimeout });
         await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
       }
-      await page.screenshot({ path: screenshotAfter }).catch(() => {});
     } else {
       await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: playwrightTimeout });
       await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
-      await page.screenshot({ path: screenshotAfter }).catch(() => {});
     }
+
+    // Thực thi các bước tương tác bổ sung (mở menu, tab, modal, dropdown...) trước khi dump
+    for (const step of steps) {
+      const act = String(step?.action || '').toLowerCase().trim();
+      const stepTimeout = Math.min(Math.max(Number(step?.timeoutMs) || 8000, 1000), 30000);
+      try {
+        const resolveStepLoc = () => {
+          if (step.role) return page.getByRole(String(step.role), step.name ? { name: String(step.name) } : undefined).first();
+          if (step.label) return page.getByLabel(String(step.label)).first();
+          if (step.placeholder) return page.getByPlaceholder(String(step.placeholder)).first();
+          if (step.text) return page.getByText(String(step.text)).first();
+          return page.locator(String(step.selector || '')).first();
+        };
+        if (act === 'goto' && step.url) {
+          if (!/^https?:\/\//i.test(step.url) || isBlockedSsrfUrl(step.url)) {
+            throw new Error(`URL không hợp lệ trong step goto: ${step.url}`);
+          }
+          await page.goto(step.url, { waitUntil: 'domcontentloaded', timeout: stepTimeout });
+          await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+        } else if (act === 'click') {
+          await resolveStepLoc().click({ timeout: stepTimeout });
+          await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+        } else if (act === 'fill') {
+          await resolveStepLoc().fill(String(step.value ?? ''), { timeout: stepTimeout });
+        } else if (act === 'press') {
+          await page.keyboard.press(String(step.key || 'Enter'));
+        } else if (act === 'waitforselector' && step.selector) {
+          await page.waitForSelector(String(step.selector), { state: 'visible', timeout: stepTimeout });
+        }
+        result.stepsExecuted.push({ action: act, ok: true });
+      } catch (stepErr) {
+        result.stepsExecuted.push({ action: act, ok: false, error: stepErr.message || String(stepErr) });
+      }
+    }
+
+    await page.screenshot({ path: screenshotAfter }).catch(() => {});
 
     result.finalUrl = page.url();
     result.pageTitle = await page.title().catch(() => '');
 
-    const snapshot = await page.evaluate(() => {
-      const headings = Array.from(document.querySelectorAll('h1, h2, h3, [role="heading"]'))
+    const snapshot = await page.evaluate(({ scopeSel, maxItems }) => {
+      const root = (scopeSel && document.querySelector(scopeSel)) || document;
+      const headings = Array.from(root.querySelectorAll('h1, h2, h3, [role="heading"]'))
         .map((h) => (h.innerText || '').trim())
         .filter(Boolean)
-        .slice(0, 20);
+        .slice(0, 25);
       const visibleTextSample = (document.body && document.body.innerText ? document.body.innerText : '')
         .replace(/\s+/g, ' ')
         .trim()
-        .slice(0, 1000);
+        .slice(0, 1200);
+
+      const getCleanText = (el) => {
+        const clone = el.cloneNode(true);
+        clone.querySelectorAll('svg, [role="img"], .anticon, [aria-hidden="true"]').forEach((n) => n.remove());
+        return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      };
+
+      const getAssociatedLabel = (el) => {
+        const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+        if (ariaLabel) return ariaLabel;
+        const labelledBy = (el.getAttribute('aria-labelledby') || '').trim();
+        if (labelledBy) {
+          const refEl = document.getElementById(labelledBy.split(/\s+/)[0]);
+          if (refEl) return (refEl.innerText || refEl.textContent || '').replace(/\s*:\s*$/, '').trim();
+        }
+        const id = (el.getAttribute('id') || '').trim();
+        if (id) {
+          const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+          if (lbl) return (lbl.innerText || lbl.textContent || '').replace(/\s*:\s*$/, '').trim();
+        }
+        const wrapLabel = el.closest('label');
+        if (wrapLabel) return getCleanText(wrapLabel).replace(/\s*:\s*$/, '').trim();
+        const antFormItem = el.closest('.ant-form-item');
+        if (antFormItem) {
+          const antLabel = antFormItem.querySelector('.ant-form-item-label label');
+          if (antLabel) return (antLabel.innerText || antLabel.textContent || '').replace(/\s*:\s*$/, '').trim();
+        }
+        return '';
+      };
+
+      const detectRegion = (el) => {
+        if (el.closest('[role="dialog"], .ant-modal-content, .MuiDialog-root, .ant-drawer-content')) return 'modal';
+        if (el.closest('table, .ant-table, [role="table"], [role="grid"]')) return 'table';
+        if (el.closest('form, .ant-form')) return 'form';
+        if (el.closest('nav, aside, header, .ant-layout-sider, .ant-layout-header')) return 'nav';
+        return 'main';
+      };
+
+      const selectorList = [
+        '[data-testid]',
+        'button',
+        'a[href]',
+        'input:not([type="hidden"])',
+        'select',
+        'textarea',
+        '[role="button"]',
+        '[role="link"]',
+        '[role="tab"]',
+        '[role="menuitem"]',
+        '[role="combobox"]',
+        '[role="checkbox"]',
+        '[role="radio"]',
+        '[role="switch"]',
+        '[role="option"]',
+        '[role="dialog"]',
+        '[role="alert"]',
+        '[role="heading"]',
+        'th',
+        '.ant-select',
+        '.ant-picker'
+      ];
+
+      const seenNodes = new Set();
       const elems = [];
-      ['button', 'a[href]', 'input', 'select', 'textarea', '[role="tab"]', '[role="dialog"]', '[role="alert"]', '[role="heading"]', '[data-testid]'].forEach((sel) => {
-        document.querySelectorAll(sel).forEach((el) => {
+
+      for (const sel of selectorList) {
+        for (const el of root.querySelectorAll(sel)) {
+          if (seenNodes.has(el)) continue;
+          seenNodes.add(el);
           const rect = el.getBoundingClientRect();
-          const isVisible = rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-          if (!isVisible) return;
+          const style = getComputedStyle(el);
+          const isVisible = rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+          if (!isVisible) continue;
+
           const tag = el.tagName.toLowerCase();
-          const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag);
+          const id = (el.getAttribute('id') || '').trim();
+          const roleAttr = (el.getAttribute('role') || '').trim();
+          const role = roleAttr || (tag === 'a' ? 'link' : (tag === 'th' ? 'columnheader' : tag));
           const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+          const associatedLabel = getAssociatedLabel(el);
           const placeholder = (el.getAttribute('placeholder') || '').trim();
           const name = (el.getAttribute('name') || '').trim();
           const testId = (el.getAttribute('data-testid') || '').trim();
+          const href = tag === 'a' ? (el.getAttribute('href') || '').trim() : '';
+          const cleanText = getCleanText(el);
           const innerText = (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-          if (!ariaLabel && !placeholder && !name && !testId && !innerText) return;
-          let playwright_code = '';
-          if (testId) playwright_code = `page.get_by_test_id(${JSON.stringify(testId)})`;
-          else if (['button', 'link', 'tab', 'heading', 'dialog', 'alert'].includes(role) && innerText) {
-            playwright_code = `page.get_by_role(${JSON.stringify(role)}, name=${JSON.stringify(innerText.slice(0, 40))})`;
-          } else if (ariaLabel) playwright_code = `page.get_by_label(${JSON.stringify(ariaLabel)})`;
-          else if (placeholder) playwright_code = `page.get_by_placeholder(${JSON.stringify(placeholder)})`;
-          else if (name) playwright_code = `page.locator(${JSON.stringify(`[name="${name}"]`)})`;
-          if (playwright_code) {
-            elems.push({ tag, role, ariaLabel, placeholder, name, testId, innerText, playwright_code, isVisible: true });
+          const displayText = cleanText || innerText;
+
+          if (!associatedLabel && !ariaLabel && !placeholder && !name && !testId && !id && !displayText) continue;
+
+          const candidates = [];
+          if (testId) {
+            candidates.push({ strategy: 'testId', arg: testId, code: `page.get_by_test_id(${JSON.stringify(testId)})` });
           }
-        });
-      });
-      return { headings, visibleTextSample, elems: elems.slice(0, 80) };
-    });
+          if (['button', 'link', 'tab', 'menuitem', 'heading', 'columnheader', 'dialog', 'alert', 'checkbox', 'radio', 'switch', 'option'].includes(role) && displayText) {
+            candidates.push({
+              strategy: 'role',
+              role,
+              name: displayText.slice(0, 50),
+              code: `page.get_by_role(${JSON.stringify(role)}, name=${JSON.stringify(displayText.slice(0, 50))})`
+            });
+          }
+          if (['input', 'textarea', 'select'].includes(tag) || role === 'combobox') {
+            if (associatedLabel) {
+              candidates.push({ strategy: 'label', arg: associatedLabel, code: `page.get_by_label(${JSON.stringify(associatedLabel)})` });
+            }
+            if (placeholder) {
+              candidates.push({ strategy: 'placeholder', arg: placeholder, code: `page.get_by_placeholder(${JSON.stringify(placeholder)})` });
+            }
+          } else if (ariaLabel && !displayText) {
+            candidates.push({ strategy: 'label', arg: ariaLabel, code: `page.get_by_label(${JSON.stringify(ariaLabel)})` });
+          }
+          if (id && !/^\d|:r[0-9a-z]+:/i.test(id)) {
+            candidates.push({ strategy: 'css', selector: `#${CSS.escape(id)}`, code: `page.locator(${JSON.stringify(`#${id}`)})` });
+          }
+          if (name) {
+            candidates.push({ strategy: 'css', selector: `[name="${name}"]`, code: `page.locator(${JSON.stringify(`[name="${name}"]`)})` });
+          }
+          if (href && href !== '#' && !href.startsWith('javascript:')) {
+            const safeHref = href.slice(0, 80);
+            candidates.push({ strategy: 'css', selector: `a[href="${safeHref}"]`, code: `page.locator(${JSON.stringify(`a[href="${safeHref}"]`)})` });
+          }
+
+          if (candidates.length === 0) continue;
+          const region = detectRegion(el);
+          elems.push({
+            tag,
+            role,
+            region,
+            id,
+            ariaLabel,
+            associatedLabel,
+            placeholder,
+            name,
+            testId,
+            innerText: displayText,
+            playwright_code: candidates[0].code,
+            candidates,
+            isVisible: true
+          });
+          if (elems.length >= maxItems) break;
+        }
+        if (elems.length >= maxItems) break;
+      }
+      return { headings, visibleTextSample, elems };
+    }, { scopeSel: scopeSelector, maxItems: maxLocators });
+
+    // Kiểm chứng tính duy nhất (Strict-Mode Uniqueness Verification) bằng Playwright thật
+    const resolveCandidateLocator = (cand) => {
+      if (cand.strategy === 'testId') return page.getByTestId(cand.arg);
+      if (cand.strategy === 'role') return page.getByRole(cand.role, { name: cand.name });
+      if (cand.strategy === 'label') return page.getByLabel(cand.arg);
+      if (cand.strategy === 'placeholder') return page.getByPlaceholder(cand.arg);
+      if (cand.strategy === 'css') return page.locator(cand.selector);
+      return null;
+    };
+
+    const verifiedElems = [];
+    for (let i = 0; i < snapshot.elems.length; i++) {
+      const item = snapshot.elems[i];
+      let chosenCode = item.playwright_code;
+      let matchCount = null;
+      let verified = false;
+      let unique = false;
+
+      if (verifyUniqueness && i < 120) {
+        let bestFallback = null;
+        for (const cand of item.candidates || []) {
+          try {
+            const loc = resolveCandidateLocator(cand);
+            if (!loc) continue;
+            const cnt = await loc.count();
+            if (cnt === 1) {
+              chosenCode = cand.code;
+              matchCount = 1;
+              verified = true;
+              unique = true;
+              break;
+            }
+            if (cnt > 0 && (!bestFallback || cnt < bestFallback.cnt)) {
+              bestFallback = { code: cand.code, cnt };
+            }
+          } catch (_) {}
+        }
+        if (!unique && bestFallback) {
+          chosenCode = bestFallback.code;
+          matchCount = bestFallback.cnt;
+          verified = true;
+          result.strictModeWarnings.push(
+            `[${item.region}] Locator trùng lặp (${bestFallback.cnt} matches): ${chosenCode} — nên thu hẹp scope hoặc dùng .filter()/.nth()`
+          );
+        }
+      }
+
+      const { candidates: _dropCandidates, ...cleanItem } = item;
+      const finalItem = {
+        ...cleanItem,
+        playwright_code: chosenCode,
+        verified,
+        unique,
+        matchCount
+      };
+      verifiedElems.push(finalItem);
+      if (result.locatorsByRegion[finalItem.region]) {
+        result.locatorsByRegion[finalItem.region].push(finalItem);
+      }
+    }
 
     result.headings = snapshot.headings;
     result.visibleTextSample = snapshot.visibleTextSample;
-    result.locators[targetPage] = snapshot.elems;
+    result.locators[targetPage] = verifiedElems;
   } catch (err) {
     result.errors.push(err.message || String(err));
   } finally {
@@ -428,6 +705,8 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
       issueKey,
       project,
       targetPage,
+      authType: resolvedAuthType,
+      scopeSelector: scopeSelector || null,
       issueKeyUrl,
       webBaseUrl,
       resolvedUrl,
@@ -437,7 +716,11 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
       probeStatus,
       skipLogin,
       loginSuccess: result.loginSuccess,
+      stepsExecuted: result.stepsExecuted,
       locatorCount: pageLocators.length,
+      uniqueLocatorCount: pageLocators.filter(l => l.unique).length,
+      strictModeWarnings: result.strictModeWarnings.slice(0, 30),
+      regionCounts: Object.fromEntries(Object.entries(result.locatorsByRegion).map(([k, v]) => [k, v.length])),
       headings: result.headings,
       visibleTextSample: result.visibleTextSample,
       consoleErrors: result.consoleErrors,
@@ -447,7 +730,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
       screenshotAfter,
       locatorsData: result,
       login_locators: result.locators.login || {},
-      page_locators: pageLocators.slice(0, 50),
+      page_locators: pageLocators.slice(0, 150),
       errors: result.errors,
       capturedAt: result.capturedAt,
       exitCode: ok ? 0 : 1,
@@ -1054,11 +1337,18 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
 
     let loginAttempted = false;
     if (shouldLogin) {
-      const username = String(payload.username || mergedEnv.TRADING_USERNAME || mergedEnv.UAT_USERNAME || '').trim();
-      const password = String(payload.password || mergedEnv.TRADING_PASSWORD || mergedEnv.UAT_PASSWORD || '').trim();
+      const resolvedAuthType = String(
+        payload.authType || (/dadmin|admin|dashboard/i.test(targetUrl) ? 'dashboard' : 'trading')
+      ).toLowerCase().trim();
+      const username = resolvedAuthType === 'dashboard'
+        ? String(payload.username || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_USERNAME || mergedEnv.UAT_USERNAME || '').trim()
+        : String(payload.username || mergedEnv.TRADING_USERNAME || mergedEnv.DASHBOARD_USERNAME || mergedEnv.UAT_USERNAME || '').trim();
+      const password = resolvedAuthType === 'dashboard'
+        ? String(payload.password || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_PASSWORD || mergedEnv.UAT_PASSWORD || '').trim()
+        : String(payload.password || mergedEnv.TRADING_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.UAT_PASSWORD || '').trim();
       if (username && password) {
-        const userSelector = 'input[name="username"], input[type="text"], input[placeholder*="tài khoản"], input[placeholder*="username"]';
-        const passSelector = 'input[name="password"], input[type="password"]';
+        const userSelector = 'input[placeholder*="Tên đăng nhập"], input[name="username"], input[placeholder*="tài khoản"], input[placeholder*="username"], input[type="text"]';
+        const passSelector = 'input[placeholder*="Mật khẩu"], input[name="password"], input[type="password"]';
         const submitSelector = 'button[type="submit"], button:has-text("Đăng nhập"), button:has-text("Login")';
         if (await page.$(userSelector) && await page.$(passSelector)) {
           loginAttempted = true;
@@ -1066,16 +1356,140 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
           await page.fill(passSelector, password);
           if (await page.$(submitSelector)) {
             await Promise.all([
-              page.waitForNavigation({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {}),
+              page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {}),
               page.click(submitSelector)
             ]);
-            await page.waitForTimeout(2000);
+            await page.waitForTimeout(1500);
+            // Điều hướng quay lại đúng URL đích nếu sau login bị redirect về home/dashboard
+            if (page.url().replace(/\/$/, '') !== targetUrl.replace(/\/$/, '')) {
+              await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+              await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+              await page.waitForTimeout(1000);
+            }
           }
         }
       }
     }
 
     await page.screenshot({ path: baselinePng, fullPage: true });
+
+    // Trích xuất Computed Design System & AS-IS UI Inventory từ Live DOM thật
+    const computedDs = await page.evaluate((currentUrl) => {
+      const rgbToHex = (rgb) => {
+        if (!rgb) return '';
+        const m = String(rgb).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (!m) return '';
+        const toHex = (n) => Number(n).toString(16).padStart(2, '0');
+        return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`.toLowerCase();
+      };
+
+      const isAntd = Boolean(document.querySelector('.ant-layout, .ant-btn, .ant-table, .ant-form'));
+      const isMui = Boolean(document.querySelector('.MuiBox-root, .MuiButton-root, .MuiPaper-root'));
+      const isElPlus = Boolean(document.querySelector('.el-button, .el-table, .el-menu'));
+      const uiLibrary = isAntd ? 'antd' : (isMui ? '@mui/material' : (isElPlus ? 'element-plus' : 'custom'));
+      const framework = isElPlus ? 'vue' : 'react';
+
+      const bodyStyle = getComputedStyle(document.body);
+      const bodyBgHex = rgbToHex(bodyStyle.backgroundColor) || '#ffffff';
+      const r = parseInt(bodyBgHex.slice(1, 3), 16) || 255;
+      const g = parseInt(bodyBgHex.slice(3, 5), 16) || 255;
+      const b = parseInt(bodyBgHex.slice(5, 7), 16) || 255;
+      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const themeMode = luminance < 0.5 ? 'dark' : 'light';
+
+      const colors = {
+        bodyBg: bodyBgHex,
+        bodyText: rgbToHex(bodyStyle.color) || (themeMode === 'dark' ? '#f0f3f6' : '#262626')
+      };
+
+      const sampleMap = [
+        ['headerBg', 'header, .ant-layout-header, .topbar', 'backgroundColor'],
+        ['sidebarBg', 'aside, .ant-layout-sider, nav', 'backgroundColor'],
+        ['cardBg', '.ant-card, .MuiPaper-root, .card', 'backgroundColor'],
+        ['primaryButtonBg', '.ant-btn-primary, .MuiButton-containedPrimary, button[type="submit"]', 'backgroundColor'],
+        ['primaryButtonText', '.ant-btn-primary, .MuiButton-containedPrimary, button[type="submit"]', 'color'],
+        ['tableHeaderBg', 'th, .ant-table-thead > tr > th', 'backgroundColor'],
+        ['inputBorder', 'input, .ant-input, .MuiOutlinedInput-notchedOutline', 'borderColor']
+      ];
+      for (const [key, sel, prop] of sampleMap) {
+        const el = document.querySelector(sel);
+        if (!el) continue;
+        const hex = rgbToHex(getComputedStyle(el)[prop]);
+        if (hex) colors[key] = hex;
+      }
+
+      const headerEl = document.querySelector('header, .ant-layout-header');
+      const siderEl = document.querySelector('aside, .ant-layout-sider');
+      const layoutMetrics = {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        headerHeight: headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 0,
+        sidebarWidth: siderEl ? Math.round(siderEl.getBoundingClientRect().width) : 0
+      };
+
+      const labels = new Set();
+      const buttons = new Set();
+      document.querySelectorAll('h1, h2, h3, label, th, .ant-card-head-title, .ant-tabs-tab').forEach((el) => {
+        const t = (el.innerText || '').replace(/\s+/g, ' ').replace(/\s*:\s*$/, '').trim();
+        if (t && t.length >= 2 && t.length <= 60) labels.add(t);
+      });
+      document.querySelectorAll('button, .ant-btn').forEach((el) => {
+        const t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+        if (t && t.length >= 2 && t.length <= 35) buttons.add(t);
+      });
+
+      return {
+        url: currentUrl,
+        pageTitle: document.title || '',
+        framework,
+        uiLibrary,
+        themeMode,
+        layoutMetrics,
+        tokens: {
+          colors,
+          paletteHexList: [...new Set(Object.values(colors))],
+          typography: {
+            fontFamily: bodyStyle.fontFamily || 'Roboto, -apple-system, sans-serif',
+            fontSize: bodyStyle.fontSize || '14px'
+          },
+          borderRadius: { sm: '4px', md: '6px', lg: '8px' }
+        },
+        labels: Array.from(labels).slice(0, 60),
+        buttons: Array.from(buttons).slice(0, 25),
+        capturedAt: new Date().toISOString()
+      };
+    }, page.url());
+
+    const computedDsPath = path.join(resolvedOutDir, 'asis-computed-design-system.json');
+    fs.writeFileSync(computedDsPath, JSON.stringify(computedDs, null, 2), 'utf8');
+
+    const asisInvJsonPath = path.join(resolvedOutDir, 'asis-inventory.json');
+    const asisInvData = {
+      sourceType: 'live-dom',
+      url: computedDs.url,
+      pageTitle: computedDs.pageTitle,
+      framework: computedDs.framework,
+      uiLibrary: computedDs.uiLibrary,
+      themeMode: computedDs.themeMode,
+      extractedAt: computedDs.capturedAt,
+      filesRead: [{ file: computedDs.url, lines: 0 }],
+      labels: computedDs.labels,
+      buttons: computedDs.buttons,
+      tokens: computedDs.tokens
+    };
+    fs.writeFileSync(asisInvJsonPath, JSON.stringify(asisInvData, null, 2), 'utf8');
+
+    const asisInvMdPath = path.join(resolvedOutDir, 'asis-inventory.md');
+    const asisMd = `# AS-IS UI Inventory (Live DOM) — ${computedDs.pageTitle || computedDs.url}\n\n` +
+      `- **URL thực tế:** \`${computedDs.url}\`\n` +
+      `- **Design System:** \`${computedDs.uiLibrary}\` (${computedDs.themeMode} mode) · Font: \`${computedDs.tokens.typography.fontFamily}\`\n` +
+      `- **Layout Metrics:** Header ${computedDs.layoutMetrics.headerHeight}px · Sidebar ${computedDs.layoutMetrics.sidebarWidth}px\n\n` +
+      `## Nhãn & Trường Dữ Liệu Thực Tế (${computedDs.labels.length})\n` +
+      computedDs.labels.map(l => `- **${l}**`).join('\n') + '\n\n' +
+      `## Nút Thao Tác Thực Tế (${computedDs.buttons.length})\n` +
+      computedDs.buttons.map(b => `- **${b}**`).join('\n') + '\n';
+    fs.writeFileSync(asisInvMdPath, asisMd, 'utf8');
+
     const renderedHtml = await page.evaluate((baseUrl) => {
       let baseTag = document.querySelector('base');
       if (!baseTag) {
@@ -1117,6 +1531,9 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
         finalUrl: page.url(),
         baselinePng,
         snapshotHtml,
+        computedDesignSystem: computedDsPath,
+        asisInventoryJson: asisInvJsonPath,
+        asisInventoryMd: asisInvMdPath,
         loginAttempted,
         executedVia: 'host-bridge:playwright'
       }

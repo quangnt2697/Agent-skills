@@ -48,6 +48,12 @@ const slowMo = parseInt(raw.slowMo ?? (($env && $env.SLOW_MO_MS) || '0'), 10) ||
 const viewportWidth = parseInt(raw.viewportWidth ?? (($env && $env.VIEWPORT_WIDTH) || '1920'), 10) || 1920;
 const viewportHeight = parseInt(raw.viewportHeight ?? (($env && $env.VIEWPORT_HEIGHT) || '1080'), 10) || 1080;
 const playwrightTimeout = parseInt(raw.playwrightTimeout ?? (($env && $env.PLAYWRIGHT_TIMEOUT_MS) || '30000'), 10) || 30000;
+const authType = String(raw.authType || '').trim().toLowerCase();
+const loginUrl = String(raw.loginUrl || '').trim();
+const scopeSelector = String(raw.scopeSelector || '').trim();
+const maxLocators = raw.maxLocators !== undefined ? parseInt(raw.maxLocators, 10) || 250 : undefined;
+const steps = Array.isArray(raw.steps) ? raw.steps.slice(0, 15) : undefined;
+const verifyUniqueness = raw.verifyUniqueness !== undefined ? Boolean(raw.verifyUniqueness) : true;
 
 return [{
   json: {
@@ -57,9 +63,15 @@ return [{
     issueKeyUrl,
     webBaseUrl,
     urlOverride,
+    loginUrl,
+    authType,
     skipLogin,
     tradingUsername,
     tradingPassword,
+    scopeSelector,
+    maxLocators,
+    steps,
+    verifyUniqueness,
     headless,
     slowMo,
     viewportWidth,

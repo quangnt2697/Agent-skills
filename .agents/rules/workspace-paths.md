@@ -26,8 +26,9 @@ workspace/issues/{issueKey}/
 ├── .pipeline-state.json
 ├── source/                         # Input gốc ({issueKey}.pdf, jira-issue.json, multi-source-context.md, refs/)
 ├── spec/                           # BA/PO: final.md, refined.md, refined-draft.md, testability-manifest.json,
-│                                   #        asis-inventory.{json,md}, diagrams/, gap-analysis.md, user-stories.md,
-│                                   #        backlog.md, process-{as-is,to-be}.md, stakeholders.md, push-log.json
+│                                   #        mockup-decision.json, design-system.json, design-tokens.css,
+│                                   #        asis-inventory.{json,md}, tracking-plan.json, diagrams/, gap-analysis.md,
+│                                   #        user-stories.md, backlog.md, process-{as-is,to-be}.md, stakeholders.md, push-log.json
 ├── tech/                           # Kế hoạch kỹ thuật: tech-spec.md, plan.md, todo.md, diagrams/
 ├── test/                           # QA: fixtures/, checklist.md, {issueKey}.feature, steps/,
 │                                   #     result/{junit.xml,report.{html,md},summary.md,test-output.log,coverage/,screenshots/}
@@ -38,7 +39,7 @@ workspace/issues/{issueKey}/
 - **Sprint:** `workspace/sprints/{sprintId}/` gồm `tech/sprint-plan.md` và `trace/{daily-standup-report,blockers-triage,sprint-retrospective-report}.md`.
 - **Adhoc:** `workspace/adhoc/{slug}/trace/{code-review-report,security-audit-report,webperf-report,review-report}.md` (hoặc `database/`, `reports/`).
 - **Archive (> 30 ngày):** `workspace/archive/{issueKey}/` qua `npm run workspace:archive`.
-- **Dọn nháp sau push Jira:** `npm run workspace:clean [issueKey]` (giữ `refined.md`, `final.md`, `testability-manifest.json`, `diagrams/`, `source/` mới nhất; xóa nháp/adf.json/.scratch).
+- **Dọn nháp sau push Jira:** `npm run workspace:clean [issueKey]` (giữ `refined.md`, `final.md`, `testability-manifest.json`, `mockup-decision.json`, `design-system.json`, `design-tokens.css`, `asis-inventory.*`, `tracking-plan.json`, `diagrams/`, `source/` mới nhất; xóa nháp/adf.json/.scratch).
 
 ## 5. Đơn vị công việc không có Jira issueKey
 - `qa-code2spec`: `workspace/issues/{tên_file}/spec/final.md`

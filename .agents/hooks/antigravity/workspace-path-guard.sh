@@ -38,6 +38,13 @@ if [[ -n "$TARGET" ]]; then
     jq -n --arg reason "$PATH_ERR" '{"decision": "deny", "reason": $reason}'
     exit 0
   fi
+
+  # 1b. Kiểm tra Mockup Grounding & Design System Guard (chặn tự bịa mockup.html)
+  MOCKUP_ERR=""
+  if ! MOCKUP_ERR="$(bash "$REPO_ROOT/.agents/hooks/core/check-mockup-grounding.sh" "$TARGET" 2>&1 >/dev/null)"; then
+    jq -n --arg reason "$MOCKUP_ERR" '{"decision": "deny", "reason": $reason}'
+    exit 0
+  fi
 fi
 
 # 2. Kiểm tra Secrets Leak

@@ -69,7 +69,10 @@ exec env ROOT_DIR="$ROOT_DIR" INPUT_JSON="$INPUT" node -e '
   }
 
   for (const fp of filePaths) {
-    if (fp) runCore("check-workspace-path.sh", [fp]);
+    if (fp) {
+      runCore("check-workspace-path.sh", [fp]);
+      runCore("check-mockup-grounding.sh", [fp]);
+    }
   }
 
   if (content) {

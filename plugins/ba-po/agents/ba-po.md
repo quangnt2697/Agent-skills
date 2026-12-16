@@ -53,6 +53,8 @@ mkdir -p workspace/issues/{issueKey}/<root>
 | **Output** | `final.md` ★              | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `refined.md`              | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `refined-draft.md`        | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
+| **Output** | `mockup-decision.json`    | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
+| **Output** | `design-system.json`, `design-tokens.css` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/` |
 | **Output** | `asis-inventory.*`        | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`            |
 | **Output** | `testability-manifest.json`| `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`           |
 | **Output** | `tracking-plan.json` *(nếu có)* | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/`      |

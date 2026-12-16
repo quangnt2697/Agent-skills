@@ -162,7 +162,17 @@ export function cleanIssueWorkspace(issueKey, { rootDir = DEFAULT_PROJECT_ROOT, 
       }
 
       // Xử lý các file trực tiếp dưới spec/
-      if (entry.name === 'refined.md' || entry.name === 'final.md' || entry.name === 'testability-manifest.json') {
+      if (
+        entry.name === 'refined.md' ||
+        entry.name === 'final.md' ||
+        entry.name === 'testability-manifest.json' ||
+        entry.name === 'tracking-plan.json' ||
+        entry.name === 'mockup-decision.json' ||
+        entry.name === 'design-system.json' ||
+        entry.name === 'design-tokens.css' ||
+        entry.name === 'asis-inventory.json' ||
+        entry.name === 'asis-inventory.md'
+      ) {
         recordKeep(fullPath);
       } else if (entry.name === 'refined-draft.md') {
         // Đã có refined.md/final.md -> xóa refined-draft.md
@@ -170,9 +180,10 @@ export function cleanIssueWorkspace(issueKey, { rootDir = DEFAULT_PROJECT_ROOT, 
       } else if (
         /\.(mmd|py|sh)$/i.test(entry.name) ||
         entry.name === 'adf.json' ||
-        entry.name.startsWith('asis-')
+        entry.name === 'asis-snapshot.html' ||
+        entry.name === 'asis-baseline.png'
       ) {
-        // File trung gian: adf.json, parse_svg.py, *.mmd, asis-snapshot.html, asis-baseline.png
+        // File trung gian nặng/nháp: adf.json, parse_svg.py, *.mmd, asis-snapshot.html, asis-baseline.png
         recordDelete(fullPath);
       } else if (/\.(png|jpe?g|svg|webp|gif)$/i.test(entry.name)) {
         if (usedImageNames.has(entry.name)) {
