@@ -40,8 +40,13 @@ for (const cfgPath of candidateConfigPaths) {
 const defaultWebPath = process.env.WEB_TRADING_ROOT || path.resolve(agentSkillsRoot, '..', 'dnse-trading');
 const defaultMobilePath = process.env.MOBILE_TRADING_ROOT || path.resolve(agentSkillsRoot, '..', 'arrow-app');
 
-const webTradingRoot = projects['web-trading'] || process.env.WEB_TRADING_ROOT || defaultWebPath;
-const mobileTradingRoot = projects['mobile-trading'] || process.env.MOBILE_TRADING_ROOT || defaultMobilePath;
+const resolvedMobileFromProjects = projects['mobile-trading'] ||
+  (projects['mobile'] && fs.existsSync(path.join(projects['mobile'], 'arrow-app'))
+    ? path.join(projects['mobile'], 'arrow-app')
+    : projects['mobile']);
+
+const webTradingRoot = projects['web-trading'] || projects['dnse-trading'] || process.env.WEB_TRADING_ROOT || defaultWebPath;
+const mobileTradingRoot = resolvedMobileFromProjects || process.env.MOBILE_TRADING_ROOT || defaultMobilePath;
 
 console.log('🔍 Đang quét Codebase UI Design System...');
 console.log(`   - Web Trading: ${webTradingRoot}`);
@@ -279,7 +284,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'margin-package-select',
     html_snippet: `
 <div class="form-group" data-change="added">
-  <span class="delta-badge">①</span>
   <label class="form-label">Gói Lãi Suất Vay Ký Quỹ</label>
   <div class="select-wrapper">
     <select class="form-select">
@@ -297,7 +301,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'alert-banner',
     html_snippet: `
 <div class="alert-banner warning" data-change="added">
-  <span class="delta-badge">③</span>
   <div class="alert-icon">⚠️</div>
   <div class="alert-content">
     <strong>Cảnh báo Tỷ lệ Ký quỹ:</strong> Tỷ lệ an toàn hiện tại là 38% (tiệm cận ngưỡng Call 35%). Vui lòng kiểm tra trước khi đặt lệnh giải ngân mới.
@@ -337,7 +340,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'deal-card',
     html_snippet: `
 <div class="deal-card" data-change="added">
-  <span class="delta-badge">①</span>
   <div class="deal-header">
     <span class="deal-id">#DEAL-9921</span>
     <span class="badge-status text-gain">Đang Mở</span>
@@ -398,7 +400,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'qr-cash-transfer-box',
     html_snippet: `
 <div class="qr-cash-box text-center" data-change="added">
-  <span class="delta-badge">②</span>
   <div class="qr-image-wrapper">
     <div class="qr-placeholder">[VIETQR CODE]</div>
   </div>
@@ -416,7 +417,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'smart-otp-input',
     html_snippet: `
 <div class="otp-container" data-change="added">
-  <span class="delta-badge">①</span>
   <label class="form-label text-center">Nhập Mã Smart OTP 6 Số</label>
   <div class="otp-cells">
     <span class="otp-cell filled">8</span>
@@ -436,7 +436,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'random-end-tooltip',
     html_snippet: `
 <div class="tooltip-box info" data-change="added">
-  <span class="delta-badge">③</span>
   <span class="info-icon">ℹ️</span>
   <span>Phiên ATC áp dụng cơ chế <strong>Đóng Cửa Ngẫu Nhiên</strong> từ 14:44:30 đến 14:45:00 theo chuẩn KRX. Không được hủy/sửa lệnh.</span>
 </div>`.trim(),
@@ -471,7 +470,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'trailing-stop-config',
     html_snippet: `
 <div class="trailing-config" data-change="added">
-  <span class="delta-badge">①</span>
   <div class="form-group">
     <label class="form-label">Biên Độ Trượt (Trailing Step)</label>
     <div class="input-unit">
@@ -540,7 +538,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'conditional-order-toggle',
     html_snippet: `
 <div class="conditional-toggle" data-change="modified">
-  <span class="delta-badge">②</span>
   <button type="button" class="cond-btn active">Lệnh Chặn (STOP)</button>
   <button type="button" class="cond-btn">Lệnh Xu Hướng</button>
   <button type="button" class="cond-btn">Lệnh Tranh Mua</button>
@@ -585,7 +582,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'quick-order-action-drawer',
     html_snippet: `
 <div class="quick-action-drawer" data-change="added">
-  <span class="delta-badge">①</span>
   <button class="action-btn buy-btn">⚡ Mua Nhanh (MP)</button>
   <button class="action-btn sell-btn">⚡ Bán Nhanh (MP)</button>
   <button class="action-btn cancel-all-btn">Hủy Hết Lệnh Chờ</button>
@@ -613,7 +609,6 @@ const STANDARD_COMPONENTS = {
     class_name: 'fee-tax-breakdown-box',
     html_snippet: `
 <div class="fee-tax-box" data-change="added">
-  <span class="delta-badge">③</span>
   <div class="fee-row"><span>Phí Giao Dịch (Miễn phí DNSE):</span><strong>0 đ</strong></div>
   <div class="fee-row"><span>Phí Trả Sở (0.027%):</span><span>6,615 đ</span></div>
   <div class="fee-row"><span>Thuế TNCN Bán (0.1%):</span><span>0 đ (Lệnh Mua)</span></div>

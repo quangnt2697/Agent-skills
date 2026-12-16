@@ -462,14 +462,14 @@
     "MarginPackageSelect": {
       "name": "Dropdown Chọn Gói Vay Ký Quỹ & Lãi suất Ưu đãi",
       "class_name": "margin-package-select",
-      "html_snippet": "<div class=\"form-group\" data-change=\"added\">\n  <span class=\"delta-badge\">①</span>\n  <label class=\"form-label\">Gói Lãi Suất Vay Ký Quỹ</label>\n  <div class=\"select-wrapper\">\n    <select class=\"form-select\">\n      <option value=\"T10_8.9\">Gói T+10 Ưu đãi (8.9%/năm - Miễn phí 5 ngày đầu)</option>\n      <option value=\"STANDARD_12.5\">Gói Tiêu chuẩn (12.5%/năm - Không giới hạn kỳ)</option>\n    </select>\n  </div>\n  <div class=\"badge-hint text-gain\">Tiết kiệm 3.6%/năm so với gói thông thường</div>\n</div>",
+      "html_snippet": "<div class=\"form-group\" data-change=\"added\">\n  <label class=\"form-label\">Gói Lãi Suất Vay Ký Quỹ</label>\n  <div class=\"select-wrapper\">\n    <select class=\"form-select\">\n      <option value=\"T10_8.9\">Gói T+10 Ưu đãi (8.9%/năm - Miễn phí 5 ngày đầu)</option>\n      <option value=\"STANDARD_12.5\">Gói Tiêu chuẩn (12.5%/năm - Không giới hạn kỳ)</option>\n    </select>\n  </div>\n  <div class=\"badge-hint text-gain\">Tiết kiệm 3.6%/năm so với gói thông thường</div>\n</div>",
       "react_equivalent": "libs/ui/src/Select / MultiSelectSearch",
       "flutter_equivalent": "lib/pages/margin_loan_rate_selection"
     },
     "AlertBanner": {
       "name": "Banner Thông Báo Lỗi / Cảnh báo Call Margin & Khóa Phiên",
       "class_name": "alert-banner",
-      "html_snippet": "<div class=\"alert-banner warning\" data-change=\"added\">\n  <span class=\"delta-badge\">③</span>\n  <div class=\"alert-icon\">⚠️</div>\n  <div class=\"alert-content\">\n    <strong>Cảnh báo Tỷ lệ Ký quỹ:</strong> Tỷ lệ an toàn hiện tại là 38% (tiệm cận ngưỡng Call 35%). Vui lòng kiểm tra trước khi đặt lệnh giải ngân mới.\n  </div>\n</div>",
+      "html_snippet": "<div class=\"alert-banner warning\" data-change=\"added\">\n  <div class=\"alert-icon\">⚠️</div>\n  <div class=\"alert-content\">\n    <strong>Cảnh báo Tỷ lệ Ký quỹ:</strong> Tỷ lệ an toàn hiện tại là 38% (tiệm cận ngưỡng Call 35%). Vui lòng kiểm tra trước khi đặt lệnh giải ngân mới.\n  </div>\n</div>",
       "react_equivalent": "libs/ui/src/Alert",
       "flutter_equivalent": "lib/widgets/app_banner.dart"
     },
@@ -483,7 +483,7 @@
     "DealCard": {
       "name": "Thẻ Chi Tiết Deal Margin & Trạng Thái Lãi Lỗ",
       "class_name": "deal-card",
-      "html_snippet": "<div class=\"deal-card\" data-change=\"added\">\n  <span class=\"delta-badge\">①</span>\n  <div class=\"deal-header\">\n    <span class=\"deal-id\">#DEAL-9921</span>\n    <span class=\"badge-status text-gain\">Đang Mở</span>\n  </div>\n  <div class=\"deal-body\">\n    <div class=\"deal-row\"><span>Mã CP:</span><strong>VND</strong></div>\n    <div class=\"deal-row\"><span>Khối lượng:</span><strong>5,000</strong></div>\n    <div class=\"deal-row\"><span>Giá vốn TB:</span><strong>23,800 đ</strong></div>\n    <div class=\"deal-row\"><span>Lãi/Lỗ:</span><strong class=\"text-gain\">+3,500,000 đ (+2.9%)</strong></div>\n    <div class=\"deal-row\"><span>Gói Vay:</span><span class=\"badge-tag\">T+10 (8.9%)</span></div>\n  </div>\n</div>",
+      "html_snippet": "<div class=\"deal-card\" data-change=\"added\">\n  <div class=\"deal-header\">\n    <span class=\"deal-id\">#DEAL-9921</span>\n    <span class=\"badge-status text-gain\">Đang Mở</span>\n  </div>\n  <div class=\"deal-body\">\n    <div class=\"deal-row\"><span>Mã CP:</span><strong>VND</strong></div>\n    <div class=\"deal-row\"><span>Khối lượng:</span><strong>5,000</strong></div>\n    <div class=\"deal-row\"><span>Giá vốn TB:</span><strong>23,800 đ</strong></div>\n    <div class=\"deal-row\"><span>Lãi/Lỗ:</span><strong class=\"text-gain\">+3,500,000 đ (+2.9%)</strong></div>\n    <div class=\"deal-row\"><span>Gói Vay:</span><span class=\"badge-tag\">T+10 (8.9%)</span></div>\n  </div>\n</div>",
       "react_equivalent": "apps/web/src/pages/Loans / DealItem.tsx",
       "flutter_equivalent": "lib/widgets/deal_card_item.dart"
     },
@@ -504,21 +504,21 @@
     "QrCashTransferBox": {
       "name": "Khung Nạp Tiền Nhanh Qua Mã VietQR",
       "class_name": "qr-cash-transfer-box",
-      "html_snippet": "<div class=\"qr-cash-box text-center\" data-change=\"added\">\n  <span class=\"delta-badge\">②</span>\n  <div class=\"qr-image-wrapper\">\n    <div class=\"qr-placeholder\">[VIETQR CODE]</div>\n  </div>\n  <div class=\"qr-info\">\n    <p>Ngân hàng: <strong>BIDV (Hà Thành)</strong></p>\n    <p>Số tài khoản: <strong>96110001889922</strong></p>\n    <p>Người thụ hưởng: <strong>CTCP CHUNG KHOAN DNSE</strong></p>\n  </div>\n</div>",
+      "html_snippet": "<div class=\"qr-cash-box text-center\" data-change=\"added\">\n  <div class=\"qr-image-wrapper\">\n    <div class=\"qr-placeholder\">[VIETQR CODE]</div>\n  </div>\n  <div class=\"qr-info\">\n    <p>Ngân hàng: <strong>BIDV (Hà Thành)</strong></p>\n    <p>Số tài khoản: <strong>96110001889922</strong></p>\n    <p>Người thụ hưởng: <strong>CTCP CHUNG KHOAN DNSE</strong></p>\n  </div>\n</div>",
       "react_equivalent": "apps/web/src/pages/CashTransfer / VietQRModal.tsx",
       "flutter_equivalent": "lib/pages/cash_transfer/qr_deposit_view.dart"
     },
     "SmartOtpInput": {
       "name": "Ô Nhập 6 Số Mã Xác Thực Smart OTP",
       "class_name": "smart-otp-input",
-      "html_snippet": "<div class=\"otp-container\" data-change=\"added\">\n  <span class=\"delta-badge\">①</span>\n  <label class=\"form-label text-center\">Nhập Mã Smart OTP 6 Số</label>\n  <div class=\"otp-cells\">\n    <span class=\"otp-cell filled\">8</span>\n    <span class=\"otp-cell filled\">9</span>\n    <span class=\"otp-cell filled\">2</span>\n    <span class=\"otp-cell cursor\">|</span>\n    <span class=\"otp-cell\"></span>\n    <span class=\"otp-cell\"></span>\n  </div>\n  <div class=\"otp-timer text-hint text-center\">Mã tự động sinh lại sau <strong>18s</strong></div>\n</div>",
+      "html_snippet": "<div class=\"otp-container\" data-change=\"added\">\n  <label class=\"form-label text-center\">Nhập Mã Smart OTP 6 Số</label>\n  <div class=\"otp-cells\">\n    <span class=\"otp-cell filled\">8</span>\n    <span class=\"otp-cell filled\">9</span>\n    <span class=\"otp-cell filled\">2</span>\n    <span class=\"otp-cell cursor\">|</span>\n    <span class=\"otp-cell\"></span>\n    <span class=\"otp-cell\"></span>\n  </div>\n  <div class=\"otp-timer text-hint text-center\">Mã tự động sinh lại sau <strong>18s</strong></div>\n</div>",
       "react_equivalent": "libs/ui/src/OtpBlockInput",
       "flutter_equivalent": "lib/widgets/smart_otp_input_view.dart"
     },
     "RandomEndTooltip": {
       "name": "Tooltip Cảnh Báo Cơ Chế Đóng Cửa Ngẫu Nhiên Phiên ATC KRX",
       "class_name": "random-end-tooltip",
-      "html_snippet": "<div class=\"tooltip-box info\" data-change=\"added\">\n  <span class=\"delta-badge\">③</span>\n  <span class=\"info-icon\">ℹ️</span>\n  <span>Phiên ATC áp dụng cơ chế <strong>Đóng Cửa Ngẫu Nhiên</strong> từ 14:44:30 đến 14:45:00 theo chuẩn KRX. Không được hủy/sửa lệnh.</span>\n</div>",
+      "html_snippet": "<div class=\"tooltip-box info\" data-change=\"added\">\n  <span class=\"info-icon\">ℹ️</span>\n  <span>Phiên ATC áp dụng cơ chế <strong>Đóng Cửa Ngẫu Nhiên</strong> từ 14:44:30 đến 14:45:00 theo chuẩn KRX. Không được hủy/sửa lệnh.</span>\n</div>",
       "react_equivalent": "libs/ui/src/Tooltip",
       "flutter_equivalent": "lib/widgets/app_tooltip.dart"
     },
@@ -539,7 +539,7 @@
     "TrailingStopConfig": {
       "name": "Khung Thiết Lập Lệnh Xu Hướng (Trailing Stop)",
       "class_name": "trailing-stop-config",
-      "html_snippet": "<div class=\"trailing-config\" data-change=\"added\">\n  <span class=\"delta-badge\">①</span>\n  <div class=\"form-group\">\n    <label class=\"form-label\">Biên Độ Trượt (Trailing Step)</label>\n    <div class=\"input-unit\">\n      <input type=\"text\" class=\"form-input\" value=\"0.5\">\n      <span class=\"unit\">Giá (0.500 đ)</span>\n    </div>\n  </div>\n  <div class=\"form-group\">\n    <label class=\"form-label\">Giá Kích Hoạt Tối Thiểu</label>\n    <input type=\"text\" class=\"form-input\" value=\"25.00\">\n  </div>\n</div>",
+      "html_snippet": "<div class=\"trailing-config\" data-change=\"added\">\n  <div class=\"form-group\">\n    <label class=\"form-label\">Biên Độ Trượt (Trailing Step)</label>\n    <div class=\"input-unit\">\n      <input type=\"text\" class=\"form-input\" value=\"0.5\">\n      <span class=\"unit\">Giá (0.500 đ)</span>\n    </div>\n  </div>\n  <div class=\"form-group\">\n    <label class=\"form-label\">Giá Kích Hoạt Tối Thiểu</label>\n    <input type=\"text\" class=\"form-input\" value=\"25.00\">\n  </div>\n</div>",
       "react_equivalent": "apps/web/src/components/OrderForm/TrailingStopTab.tsx",
       "flutter_equivalent": "lib/pages/conditional_order/trailing_stop_page.dart"
     },
@@ -567,7 +567,7 @@
     "ConditionalOrderToggle": {
       "name": "Bộ Chọn Điều Kiện Kích Hoạt Lệnh (STOP / LIMIT / TRAILING)",
       "class_name": "conditional-order-toggle",
-      "html_snippet": "<div class=\"conditional-toggle\" data-change=\"modified\">\n  <span class=\"delta-badge\">②</span>\n  <button type=\"button\" class=\"cond-btn active\">Lệnh Chặn (STOP)</button>\n  <button type=\"button\" class=\"cond-btn\">Lệnh Xu Hướng</button>\n  <button type=\"button\" class=\"cond-btn\">Lệnh Tranh Mua</button>\n</div>",
+      "html_snippet": "<div class=\"conditional-toggle\" data-change=\"modified\">\n  <button type=\"button\" class=\"cond-btn active\">Lệnh Chặn (STOP)</button>\n  <button type=\"button\" class=\"cond-btn\">Lệnh Xu Hướng</button>\n  <button type=\"button\" class=\"cond-btn\">Lệnh Tranh Mua</button>\n</div>",
       "react_equivalent": "apps/web/src/components/OrderForm/ConditionalTabs.tsx",
       "flutter_equivalent": "lib/pages/conditional_order/conditional_type_selector.dart"
     },
@@ -588,7 +588,7 @@
     "QuickOrderActionDrawer": {
       "name": "Ngăn Kéo Thao Tác Lệnh Nhanh Trên Mobile",
       "class_name": "quick-order-action-drawer",
-      "html_snippet": "<div class=\"quick-action-drawer\" data-change=\"added\">\n  <span class=\"delta-badge\">①</span>\n  <button class=\"action-btn buy-btn\">⚡ Mua Nhanh (MP)</button>\n  <button class=\"action-btn sell-btn\">⚡ Bán Nhanh (MP)</button>\n  <button class=\"action-btn cancel-all-btn\">Hủy Hết Lệnh Chờ</button>\n</div>",
+      "html_snippet": "<div class=\"quick-action-drawer\" data-change=\"added\">\n  <button class=\"action-btn buy-btn\">⚡ Mua Nhanh (MP)</button>\n  <button class=\"action-btn sell-btn\">⚡ Bán Nhanh (MP)</button>\n  <button class=\"action-btn cancel-all-btn\">Hủy Hết Lệnh Chờ</button>\n</div>",
       "react_equivalent": "libs/ui/src/Drawer",
       "flutter_equivalent": "lib/widgets/quick_order_drawer.dart"
     },
@@ -602,7 +602,7 @@
     "FeeTaxBreakdownBox": {
       "name": "Bảng Chi Tiết Tạm Tính Phí Giao Dịch & Thuế TNCN",
       "class_name": "fee-tax-breakdown-box",
-      "html_snippet": "<div class=\"fee-tax-box\" data-change=\"added\">\n  <span class=\"delta-badge\">③</span>\n  <div class=\"fee-row\"><span>Phí Giao Dịch (Miễn phí DNSE):</span><strong>0 đ</strong></div>\n  <div class=\"fee-row\"><span>Phí Trả Sở (0.027%):</span><span>6,615 đ</span></div>\n  <div class=\"fee-row\"><span>Thuế TNCN Bán (0.1%):</span><span>0 đ (Lệnh Mua)</span></div>\n  <div class=\"fee-row total\"><span>Tổng Chi Phí Dự Kiến:</span><strong>6,615 đ</strong></div>\n</div>",
+      "html_snippet": "<div class=\"fee-tax-box\" data-change=\"added\">\n  <div class=\"fee-row\"><span>Phí Giao Dịch (Miễn phí DNSE):</span><strong>0 đ</strong></div>\n  <div class=\"fee-row\"><span>Phí Trả Sở (0.027%):</span><span>6,615 đ</span></div>\n  <div class=\"fee-row\"><span>Thuế TNCN Bán (0.1%):</span><span>0 đ (Lệnh Mua)</span></div>\n  <div class=\"fee-row total\"><span>Tổng Chi Phí Dự Kiến:</span><strong>6,615 đ</strong></div>\n</div>",
       "react_equivalent": "apps/web/src/components/OrderForm/FeeTaxCalculation.tsx",
       "flutter_equivalent": "lib/pages/order_confirmation/fee_tax_summary.dart"
     },

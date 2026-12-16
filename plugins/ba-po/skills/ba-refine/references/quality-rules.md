@@ -192,7 +192,7 @@ Xem [SKILL.md](../SKILL.md) (Mục 4) và [Jira Description Template](../assets/
 Trước khi gọi `jira-push-spec.js`, verify:
 
 - [ ] **Hard Gate:** Chạy `node scripts/validators/validate-ba-refine.js workspace/issues/{issueKey}/spec/refined.md` đạt 100% PASS
-- [ ] **UI Mockup Fidelity:** Nếu có giao diện WEB/APP, đã chạy `node plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js "workspace/issues/{issueKey}/spec/diagrams/mockup.html" "workspace/issues/{issueKey}/spec/asis-inventory.json"` đạt Fidelity Score ≥ 90%
+- [ ] **Mockup Auto-Detect & Design System:** Đã có `spec/mockup-decision.json` (`detect-mockup-need.js`); nếu `REQUIRED`, đã trích xuất `spec/design-system.json` + `design-tokens.css` (hoặc `asis-snapshot.html` / `asis-inventory.json`) và chạy `node plugins/ba-po/skills/ba-design-mockup/assets/validate-mockup-fidelity.js "workspace/issues/{issueKey}/spec/diagrams/mockup.html" "workspace/issues/{issueKey}/spec/asis-inventory.json"` đạt Fidelity Score ≥ 90%
 - [ ] **Testability Manifest:** Đã sinh file `workspace/issues/{issueKey}/spec/testability-manifest.json` đầy đủ contracts và endpoints bàn giao cho QA
 - [ ] **User Story:** Có đầy đủ Role + Goal + Value, KHÔNG chung chung
 - [ ] **Acceptance Criteria:** ≥2 scenarios, dạng Given-When-Then chuẩn Business Gherkin, testable (bao gồm Happy Case, Edge Case, Validation Case)

@@ -29,7 +29,8 @@ Download Jira task → Scan & approve tài liệu → Refine idea (divergent →
 Phase 0: Scan, Trích xuất Từ khóa & Tổng hợp Danh sách (APPROVAL GATE 1)
     - Chuẩn hóa {issueKey}, lấy metadata Jira qua n8n (prepJiraContext)
     - Trích xuất từ khóa từ Tiêu đề Task (extractedKeywords) & quét JQL/CQL tìm task/Confluence liên quan
-    - Nếu có UI: chạy extract-asis-ui.js sinh spec/asis-inventory.json & .md từ nhánh master/main
+    - Tự nhận diện nhu cầu Mockup qua detect-mockup-need.js -> spec/mockup-decision.json (REQUIRED | OPTIONAL_CONFIRM | NOT_NEEDED)
+    - Nếu REQUIRED: tìm kiếm Design System theo 4 tầng (Figma -> Live DOM -> Local Codebase) qua resolve-design-system.js / capture-asis-dom.js / extract-asis-ui.js sinh spec/design-system.json, design-tokens.css & asis-inventory.*
     - Trình danh sách tài liệu & task liên quan cho user duyệt (Gate 1)
     - CHỜ user approve → Tải file thiếu vào workspace/issues/{issueKey}/source/refs/
     ↓
@@ -47,7 +48,7 @@ Phase 2: Phản biện Nghiệp vụ & Tình huống Biên (Convergent)
 Phase 3: Chuẩn hóa Đặc tả 5 Mục & Dựng Mockup Prod-Twin (APPROVAL GATE 2)
     - User chọn hướng đi cuối cùng → Tạo refined-draft.md chuẩn 5 phần Jira
     - Viết Acceptance Criteria dạng Gherkin sạch (KHÔNG @tags, KHÔNG [AC-x.y])
-    - Nếu có UI: gọi ba-design-mockup dựng Prod-Twin mockup đa trạng thái (mockup-case-1..3.png, Fidelity ≥ 90%)
+    - Nếu mockup-decision.json là REQUIRED (hoặc user chốt ở Gate 1): gọi ba-design-mockup dựng Prod-Twin mockup bám sát spec/design-system.json & design-tokens.css (hook check-mockup-grounding.sh chặn nếu thiếu nguồn thật; mockup-case-1..3.png, Fidelity ≥ 90%)
     - Nếu tiêu đề có từ khóa Tracking: gọi ba-design-tracking xuất spec/tracking-plan.json (Snowplow/Iglu io_encapital_*, pass validate-tracking-plan.js); không có từ khóa → SKIP 100%
     - Chạy Hard Gate validate-ba-refine.js → Trình user duyệt nội dung (Gate 2a) → Chốt refined.md
     - Xin phê duyệt trước khi ghi đè Jira Description (Gate 2b)
@@ -63,13 +64,13 @@ Phase 4: Đồng bộ lên Jira & Handoff Kỹ thuật
 - **Scan trước, tải sau (Gate 1):** Trích xuất từ khóa tiêu đề, quét Jira/Confluence liên quan → trình danh sách → user approve → tải
 - **Multi-source & Cache-aware:** Đọc Jira PDF + Confluence pages + attachments, tái sử dụng file đã tải trong `source/refs/`
 - **5 Chiều Nghiệp vụ & Stress-test:** Khai phóng thuần nghiệp vụ (Zero Technical Noise), kiểm định xung đột quy tắc ngành
-- **Prod-Twin UI Mockup (`ba-design-mockup`):** Bóc tách AS-IS từ link/codebase, thiết kế chuẩn Full HD (`1920x1080`) highlight phần mới (`data-change="added|modified"` — KHÔNG chèn huy hiệu `① ② ③` hay bảng `UI Delta Mapping`), kiểm định `validate-mockup-fidelity.js` (Fidelity ≥ 90%)
+- **Prod-Twin UI Mockup (`ba-design-mockup`):** Tự phân loại nhu cầu mockup (`detect-mockup-need.js`), tìm kiếm Design System 4 tầng (`Figma → Live DOM → Local Codebase → Fail-Fast`) tạo `design-system.json` + `design-tokens.css`, thiết kế chuẩn Full HD (`1920x1080`) highlight phần mới (`data-change="added|modified"` — KHÔNG chèn huy hiệu `① ② ③` hay bảng `UI Delta Mapping`), cưỡng chế bằng PreToolUse hook `check-mockup-grounding.sh` và `validate-mockup-fidelity.js` (Fidelity ≥ 90%)
 - **Hard Gate & Clean Gherkin (Gate 2):** Kiểm định cấu trúc 5 mục qua `validate-ba-refine.js` trước khi trình duyệt nội dung (Gate 2a) và xin phép push Jira (Gate 2b)
 
 ## Output
 
 - **Local spec:** `workspace/issues/{issueKey}/spec/refined.md` (kèm `refined-draft.md`)
-- **UI & Testability artifacts:** `workspace/issues/{issueKey}/spec/asis-inventory.*`, `spec/diagrams/mockup-case-*.png`, `spec/tracking-plan.json` *(nếu task tracking)*, `spec/testability-manifest.json`
+- **UI & Testability artifacts:** `workspace/issues/{issueKey}/spec/mockup-decision.json`, `spec/design-system.json`, `spec/design-tokens.css`, `spec/asis-inventory.*`, `spec/diagrams/mockup-case-*.png`, `spec/tracking-plan.json` *(nếu task tracking)*, `spec/testability-manifest.json`
 - **Local references:** `workspace/issues/{issueKey}/source/refs/` (Confluence + attachments)
 - **Jira:** Updated description dạng ADF chuẩn kèm inline mockup images (`mediaSingle` `align-start`, `160px` dọc / `320px` ngang, tự giải Media UUID; KHÔNG comment, KHÔNG label)
 - **Confidence level:** ≥90% required for handoff

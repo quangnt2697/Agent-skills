@@ -408,7 +408,8 @@ async function main() {
         }
     } else {
         console.log(`🛡️  Đang chạy Pre-flight Validation cho spec: ${path.basename(mdFilePath)}...`);
-        const valResult = validateRefinedSpec(mdFilePath);
+        const isDryRunCheck = process.env.DRY_RUN === '1' || args.includes('--dry-run');
+        const valResult = validateRefinedSpec(mdFilePath, { stage: isDryRunCheck ? 'draft' : 'push' });
         if (!valResult.valid) {
             console.error("❌ CẤM PUSH LÊN JIRA — Spec chưa đạt chuẩn nghiệp vụ hoặc vi phạm quy tắc:");
             valResult.errors.forEach(e => console.error(`   - ${e}`));

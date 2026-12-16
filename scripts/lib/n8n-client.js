@@ -189,7 +189,7 @@ export async function pushSpecToJira(rawIssueKey, filePathOrProject = '', option
 
     if (!options.force && !options.dryRun && !isFinalSpec) {
       const { validateRefinedSpec } = await import('../validators/validate-ba-refine.js');
-      const valResult = validateRefinedSpec(resolvedFilePath);
+      const valResult = validateRefinedSpec(resolvedFilePath, { stage: 'push' });
       if (!valResult.valid) {
         throw new Error(`Spec chưa đạt chuẩn pre-flight:\n- ${valResult.errors.join('\n- ')}`);
       }

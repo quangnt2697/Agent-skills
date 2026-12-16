@@ -197,22 +197,62 @@ export function validateRefinedSpec(filePath, options = {}) {
     }
   }
 
-  // Kiểm tra nâng cao khi truyền cờ --ui (isUiTask)
-  if (options.isUiTask) {
+  // Tự động kích hoạt kiểm tra UI khi:
+  // 1) Có cờ --ui / options.isUiTask = true
+  // 2) File `spec/mockup-decision.json` có decision === "REQUIRED"
+  // 3) Mục UI có nhúng ảnh mockup (không phải N/A) VÀ tồn tại `spec/diagrams/mockup.html`
+  let mockupDecision = null;
+  const mockupDecisionPath = path.join(specDir, 'mockup-decision.json');
+  if (fs.existsSync(mockupDecisionPath)) {
+    try {
+      mockupDecision = JSON.parse(fs.readFileSync(mockupDecisionPath, 'utf8'));
+    } catch (_) {}
+  }
+
+  const mockupHtmlPath = path.join(specDir, 'diagrams', 'mockup.html');
+  const uiSectionHasImage = Boolean(
+    uiSectionMatch &&
+    !/^\s*N\/A\b/im.test(uiSectionMatch[1].replace(/<!--[\s\S]*?-->/g, '').trim()) &&
+    /!\[[^\]]*\]\([^)]+\)/.test(uiSectionMatch[1])
+  );
+
+  const effectiveIsUiTask = Boolean(
+    options.isUiTask ||
+    mockupDecision?.decision === 'REQUIRED' ||
+    (uiSectionHasImage && fs.existsSync(mockupHtmlPath))
+  );
+
+  // Nếu mockup-decision.json báo REQUIRED nhưng spec lại ghi N/A -> báo lỗi
+  if (mockupDecision?.decision === 'REQUIRED' && uiSectionMatch && /^\s*N\/A\b/im.test(uiSectionMatch[1].replace(/<!--[\s\S]*?-->/g, '').trim())) {
+    errors.push('[GATE-UI-01] `spec/mockup-decision.json` xác định task BẮT BUỘC có mockup (`decision: "REQUIRED"`), nhưng mục `## 🎨 UI Design / Mockup` đang ghi `N/A`. Hãy dựng mockup theo Design System hoặc chạy `detect-mockup-need.js --override NOT_NEEDED` nếu user đồng ý bỏ qua.');
+  }
+
+  // Kiểm tra nâng cao khi là UI task (tự động nhận diện hoặc truyền --ui)
+  if (effectiveIsUiTask) {
     const asisPath = path.join(specDir, 'asis-inventory.md');
     const asisJsonPath = path.join(specDir, 'asis-inventory.json');
-    const mockupHtmlPath = path.join(specDir, 'diagrams', 'mockup.html');
+    const designSystemPath = path.join(specDir, 'design-system.json');
+    const asisSnapshotPath = path.join(specDir, 'asis-snapshot.html');
 
-    if (!fs.existsSync(asisPath)) {
-      errors.push(`[GATE-UI-01] Task giao diện (WEB/APP) thiếu file bắt buộc: ${asisPath}`);
+    const hasDesignSystem = fs.existsSync(designSystemPath);
+    const hasAsisSnapshot = fs.existsSync(asisSnapshotPath);
+    const hasAsisMd = fs.existsSync(asisPath);
+    const hasAsisJson = fs.existsSync(asisJsonPath);
+
+    if (!hasAsisMd && !hasDesignSystem && !hasAsisSnapshot) {
+      errors.push(`[GATE-UI-01] Task giao diện (WEB/APP) thiếu bằng chứng Design System / AS-IS gốc trong ${specDir} (cần ít nhất 1 trong: design-system.json, asis-snapshot.html, hoặc asis-inventory.md).`);
     }
 
-    if (!fs.existsSync(asisJsonPath)) {
-      warnings.push(`[GATE-UI-01] Chưa tìm thấy file ${asisJsonPath} sinh từ ba-design-mockup.`);
+    if (!hasAsisJson && !hasDesignSystem) {
+      warnings.push(`[GATE-UI-01] Chưa tìm thấy ${asisJsonPath} hoặc ${designSystemPath} sinh từ ba-design-mockup.`);
     }
 
     if (fs.existsSync(mockupHtmlPath)) {
-      const fidelityRes = validateMockupFidelity(mockupHtmlPath, fs.existsSync(asisJsonPath) ? asisJsonPath : '');
+      const fidelityRes = validateMockupFidelity(
+        mockupHtmlPath,
+        hasAsisJson ? asisJsonPath : '',
+        { designSystemPath: hasDesignSystem ? designSystemPath : '' }
+      );
       if (!fidelityRes.valid) {
         fidelityRes.errors.forEach(err => {
           errors.push(`[GATE-UI-01] ${err}`);

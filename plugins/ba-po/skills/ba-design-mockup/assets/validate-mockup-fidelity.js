@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function validateMockupFidelity(htmlPath, inventoryPath) {
+export function validateMockupFidelity(htmlPath, inventoryPath, options = {}) {
   const errors = [];
   const warnings = [];
 
@@ -36,11 +36,47 @@ export function validateMockupFidelity(htmlPath, inventoryPath) {
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '');
 
+  const normHtmlPath = path.resolve(htmlPath).replace(/\\/g, '/');
+  const isIssueWorkspaceMockup = /\/workspace\/issues\/[^/]+\/(?:spec\/diagrams|tech)\//.test(normHtmlPath);
+  const inferredSpecDir = isIssueWorkspaceMockup
+    ? path.resolve(path.dirname(htmlPath), normHtmlPath.includes('/spec/diagrams/') ? '..' : '../spec')
+    : '';
+
+  const resolvedInvPath = inventoryPath || (inferredSpecDir && fs.existsSync(path.join(inferredSpecDir, 'asis-inventory.json'))
+    ? path.join(inferredSpecDir, 'asis-inventory.json')
+    : '');
+  const resolvedDsPath = options.designSystemPath || (inferredSpecDir && fs.existsSync(path.join(inferredSpecDir, 'design-system.json'))
+    ? path.join(inferredSpecDir, 'design-system.json')
+    : '');
+  const hasAsisSnapshot = Boolean(inferredSpecDir && fs.existsSync(path.join(inferredSpecDir, 'asis-snapshot.html')));
+
   let inventory = null;
-  if (inventoryPath && fs.existsSync(inventoryPath)) {
+  if (resolvedInvPath && fs.existsSync(resolvedInvPath)) {
     try {
-      inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'));
+      inventory = JSON.parse(fs.readFileSync(resolvedInvPath, 'utf8'));
     } catch (_) {}
+  }
+
+  let designSystem = null;
+  if (resolvedDsPath && fs.existsSync(resolvedDsPath)) {
+    try {
+      designSystem = JSON.parse(fs.readFileSync(resolvedDsPath, 'utf8'));
+    } catch (_) {}
+  }
+
+  const isLiveDomSnapshot = /__inlined_computed_styles__|ant-design-pro/i.test(htmlContent);
+
+  // Check 0 (HARD-GATE cho workspace issue): Bắt buộc có bằng chứng Design System / AS-IS thật
+  const requireGrounding = options.requireGrounding !== undefined
+    ? Boolean(options.requireGrounding)
+    : isIssueWorkspaceMockup;
+
+  if (requireGrounding) {
+    const hasValidDs = Boolean(designSystem && designSystem.resolved);
+    const hasValidInv = Boolean(inventory && ((Array.isArray(inventory.filesRead) && inventory.filesRead.length > 0) || inventory.sourceType === 'live-dom'));
+    if (!hasValidDs && !hasValidInv && !hasAsisSnapshot && !isLiveDomSnapshot) {
+      errors.push('[HARD-GATE] Thiếu bằng chứng Design System / AS-IS thật (`spec/design-system.json` resolved=true, `spec/asis-snapshot.html`, hoặc `spec/asis-inventory.json` có `filesRead.length > 0`). Cấm tự bịa giao diện.');
+    }
   }
 
   // Check 1: Highlight phần thiết kế mới / sửa đổi cho Client
@@ -124,21 +160,50 @@ export function validateMockupFidelity(htmlPath, inventoryPath) {
   ]);
 
   if (inventory?.tokens?.colors) {
-    Object.keys(inventory.tokens.colors).forEach(c => allowedColors.add(c.toLowerCase()));
+    Object.keys(inventory.tokens.colors).forEach(c => {
+      const val = String(inventory.tokens.colors[c] || c).toLowerCase();
+      if (/^#[0-9a-f]{3,8}$/.test(val)) allowedColors.add(val);
+      if (/^#[0-9a-f]{3,8}$/.test(c.toLowerCase())) allowedColors.add(c.toLowerCase());
+    });
+  }
+  if (designSystem?.tokens?.paletteHexList && Array.isArray(designSystem.tokens.paletteHexList)) {
+    designSystem.tokens.paletteHexList.forEach(c => allowedColors.add(String(c).toLowerCase()));
+  }
+  if (designSystem?.tokens?.colors) {
+    Object.values(designSystem.tokens.colors).forEach(c => {
+      const val = String(c).toLowerCase();
+      if (/^#[0-9a-f]{3,8}$/.test(val)) allowedColors.add(val);
+    });
   }
 
   const hexMatches = htmlContent.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  const uniqueColors = new Set(hexMatches.map(h => h.toLowerCase()));
   const foreignColors = new Set();
-  hexMatches.forEach(h => {
-    const norm = h.toLowerCase();
+  uniqueColors.forEach(norm => {
     if (!allowedColors.has(norm) && !norm.startsWith('#ffffff') && !norm.startsWith('#000000')) {
       foreignColors.add(norm);
     }
   });
 
-  const isLiveDomSnapshot = /__inlined_computed_styles__|ant-design-pro/i.test(htmlContent);
   if (foreignColors.size > 0 && !isLiveDomSnapshot) {
-    warnings.push(`Phát hiện mã màu ngoài palette chuẩn: ${Array.from(foreignColors).slice(0, 5).join(', ')}. Đảm bảo màu sắc được lấy từ codebase hoặc link thực tế của hệ thống.`);
+    const foreignRatio = uniqueColors.size > 0 ? foreignColors.size / uniqueColors.size : 0;
+    if (designSystem?.resolved && foreignColors.size >= 5 && foreignRatio > 0.45) {
+      errors.push(`[DESIGN-SYSTEM] Phát hiện quá nhiều mã màu ngoài Design System (${foreignColors.size}/${uniqueColors.size} màu: ${Array.from(foreignColors).slice(0, 6).join(', ')}). Bắt buộc sử dụng tokens từ spec/design-tokens.css / spec/design-system.json.`);
+    } else {
+      warnings.push(`Phát hiện mã màu ngoài palette chuẩn: ${Array.from(foreignColors).slice(0, 5).join(', ')}. Đảm bảo màu sắc được lấy từ Design System / codebase hoặc link thực tế của hệ thống.`);
+    }
+  }
+
+  // Check 5b: Kiểm tra Typography khớp Design System nếu có design-system.json
+  if (designSystem?.resolved && designSystem.tokens?.typography?.fontFamily && !isLiveDomSnapshot) {
+    const primaryDsFont = designSystem.tokens.typography.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+    if (primaryDsFont && primaryDsFont.length >= 3 && !primaryDsFont.startsWith('-')) {
+      const usesDsFont = new RegExp(primaryDsFont.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(htmlContent) ||
+        /--ds-font-family|design-tokens\.css/i.test(htmlContent);
+      if (!usesDsFont) {
+        warnings.push(`[DESIGN-SYSTEM] Mockup chưa khai báo font chính "${primaryDsFont}" (hoặc biến --ds-font-family) từ design-system.json.`);
+      }
+    }
   }
 
   // Helper: kiểm tra sự hiện diện của một trường/nhãn trong HTML
@@ -198,16 +263,21 @@ export function validateMockupFidelity(htmlPath, inventoryPath) {
   }
 
   if (totalCriteria === 0) {
-    const defaultLabels = [
-      'lệnh', 'giá', 'khối lượng', 'mua', 'bán', 'tài khoản', 'margin',
-      'tiểu khoản', 'sức mua', 'tài sản', 'lãi suất', 'xác nhận', 'xác thực', 'otp', 'giao dịch', 'trạng thái', 'tìm kiếm'
-    ];
-    let matchedFinanceTerms = 0;
-    defaultLabels.forEach(lbl => {
-      if (htmlContent.toLowerCase().includes(lbl)) matchedFinanceTerms++;
-    });
-    totalCriteria = 4;
-    passedCriteria = Math.min(4, matchedFinanceTerms);
+    if (requireGrounding && !isLiveDomSnapshot && !hasAsisSnapshot) {
+      totalCriteria = 1;
+      passedCriteria = 0;
+    } else {
+      const defaultLabels = [
+        'lệnh', 'giá', 'khối lượng', 'mua', 'bán', 'tài khoản', 'margin',
+        'tiểu khoản', 'sức mua', 'tài sản', 'lãi suất', 'xác nhận', 'xác thực', 'otp', 'giao dịch', 'trạng thái', 'tìm kiếm'
+      ];
+      let matchedFinanceTerms = 0;
+      defaultLabels.forEach(lbl => {
+        if (htmlContent.toLowerCase().includes(lbl)) matchedFinanceTerms++;
+      });
+      totalCriteria = 4;
+      passedCriteria = Math.min(4, matchedFinanceTerms);
+    }
   }
 
   const rawScore = totalCriteria > 0 ? (passedCriteria / totalCriteria) * 100 : 95;

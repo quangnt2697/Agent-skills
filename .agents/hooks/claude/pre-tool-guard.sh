@@ -10,6 +10,7 @@ CONTENT="$(echo "$INPUT" | jq -r '.tool_input.content // .tool_input.new_string 
 
 if [[ -n "$FILE_PATH" ]]; then
   bash "${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/core/check-workspace-path.sh" "$FILE_PATH"
+  bash "${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/core/check-mockup-grounding.sh" "$FILE_PATH"
 fi
 
 if [[ -n "$CONTENT" ]]; then

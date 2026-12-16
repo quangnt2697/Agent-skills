@@ -15,7 +15,7 @@ metadata:
 
 ## Input Bắt Buộc & Bằng Chứng Hoàn Thành
 - **Input bắt buộc:** `issueKey` Jira + ý tưởng thô; metadata Jira lấy qua n8n (`prepJiraContext`). Thiếu input thì DỪNG và hỏi lại, không tự điền.
-- **Bằng chứng hoàn thành:** File `refined.md`/`final.md` pass `validate-ba-refine.js`, `testability-manifest.json` tồn tại; chỉ báo đã đẩy Jira khi có phản hồi HTTP thật; không dựng mockup khi chưa có `spec/asis-inventory.md`.
+- **Bằng chứng hoàn thành:** File `refined.md`/`final.md` pass `validate-ba-refine.js`, `spec/mockup-decision.json` và `testability-manifest.json` tồn tại; chỉ báo đã đẩy Jira khi có phản hồi HTTP thật; nếu `mockup-decision.json` là `REQUIRED` thì bắt buộc có `spec/design-system.json` (hoặc `asis-snapshot.html` / `asis-inventory.json`) trước khi dựng mockup (được hook `check-mockup-grounding.sh` cưỡng chế).
 
 ## Tổng quan & Ranh giới Nghiệp vụ (WHAT & WHY)
 
@@ -46,7 +46,10 @@ Tải Jira task thô → Brainstorm 5 chiều nghiệp vụ & phản biện xung
 
 - **Giai đoạn 0 (Thu thập & Đối chiếu Ngành — Gate 1):**
   - Chuẩn hóa `{issueKey}`, gọi n8n `prepJiraContext(issueKey)` (`scripts/lib/n8n-client.js`), quét Confluence/attachments, bóc tách từ khóa tiêu đề (bỏ `[WEB]`/`[APP]`) để tìm task liên quan (có thể bổ trợ `twg-agentic-search` / `twg-context-discovery` cho cross-source search nếu đã cài plugin `atlassian-twg-cli`), đối chiếu quy tắc ngành tại `../../../../references/securities-domain-rules.md`.
-  - **Nếu có thay đổi UI (WEB/APP):** Ủy quyền `ba-design-mockup` trích xuất AS-IS (`capture-asis-dom.js`/`extract-asis-ui.js`, hoặc dùng **Figma Plugin** nếu có link Figma), dựng HTML Full HD `1920x1080`, highlight phần mới (`data-change="added|modified"`), chạy `validate-mockup-fidelity.js` (≥90%) và render ảnh Retina 2x qua `render-mockup.js`.
+  - **Tự nhận diện nhu cầu Mockup (`detect-mockup-need.js`):** Chạy `node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/detect-mockup-need.js --issue {issueKey}` để xuất `spec/mockup-decision.json` (`REQUIRED` | `OPTIONAL_CONFIRM` | `NOT_NEEDED`):
+    - Nếu `NOT_NEEDED` (Backend/API/DB/Infra/Tracking-only/Refactor): bỏ qua mockup, mục `## 🎨 UI Design / Mockup` ghi `N/A`.
+    - Nếu `OPTIONAL_CONFIRM`: trình đề xuất tại **Gate 1** để user chốt `Mockup` hoặc `Skip (N/A)`.
+    - Nếu `REQUIRED`: ủy quyền `ba-design-mockup` tìm kiếm Design System theo thứ tự **Figma → Live DOM (`capture-asis-dom.js`) → Local Codebase (`resolve-design-system.js` / `extract-asis-ui.js`)** tạo `spec/design-system.json` + `design-tokens.css` (và `asis-inventory.*`), rồi mới dựng `mockup.html` ở Giai đoạn 3 (hook `check-mockup-grounding.sh` chặn nếu thiếu nguồn thật).
   - **Nếu tiêu đề task có từ khóa Tracking (`tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `snowplow`, `iglu`...):** Đánh dấu kích hoạt `ba-design-tracking` để thiết kế file tách riêng `workspace/issues/{issueKey}/spec/tracking-plan.json` chuẩn Snowplow/Iglu (`io_encapital_*`). **Nếu tiêu đề KHÔNG có các từ khóa này → MẶC ĐỊNH SKIP 100% phần thiết kế tracking.**
   - Trình bảng tài liệu cho user duyệt tại **Gate 1**.
 - **Giai đoạn 1 (Phân kỳ 5 Chiều Nghiệp vụ):**

@@ -159,15 +159,16 @@ Khi làm việc với các task kiểm thử Web UI, Agent **BẮT BUỘC** thao
    - Trong code POM Python, dùng hàm `resolve_web_url(issue_key)` từ [`web_ui_pom.py`](../assets/web_ui_pom.py).
 
 2. **Tự động Mở Web Headless, Chụp Screenshot & Soi DOM Thật qua n8n → Host Bridge:**
-   - **Với màn hình cần đăng nhập Trading Platform:**
+   - **Với màn hình cần đăng nhập (Trading Platform hoặc Dadmin Backoffice):**
      ```bash
-     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js discoverWebUILocators {issueKey} {targetPage}
+     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js discoverWebUILocators {issueKey} {targetPage} '{"authType":"trading|dashboard","scopeSelector":"...","steps":[...]}'
      ```
+     *Hỗ trợ `authType: "dashboard"` (tự dùng `DASHBOARD_USERNAME`/`DASHBOARD_PASSWORD` cho Dadmin) và `authType: "trading"` (`TRADING_*`), kiểm chứng đăng nhập thật (fail-fast nếu kẹt trang login), không cắt cụt 80 phần tử (`maxLocators` mặc định `250`), hỗ trợ `steps` mở modal/dropdown, trích `<label for>` + ARIA roles đầy đủ (`combobox`, `menuitem`, `checkbox`, `switch`, `th`), loại bỏ tên icon rác và **kiểm chứng Strict-Mode (`matchCount === 1`)** + nhóm `locatorsByRegion`.*
    - **Với URL bất kỳ cần kiểm tra nhanh (không cần đăng nhập hoặc truyền URL riêng):**
      ```bash
      node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js inspectWebPage "<URL>" '{"issueKey":"{issueKey}","targetPage":"inspect"}'
      ```
-   - Host Bridge sẽ tự động mở Playwright `HEADLESS=true` trên máy Host, đăng nhập thật (nếu bật), chụp ảnh lưu vào `workspace/issues/{issueKey}/test/result/screenshots/`, trích xuất `pageTitle`, `headings`, `visibleTextSample`, `consoleErrors` và lưu toàn bộ semantic locators thật vào `workspace/issues/{issueKey}/test/fixtures/locators.json`.
+   - Host Bridge tự động lưu toàn bộ semantic locators đã verify vào `workspace/issues/{issueKey}/test/fixtures/locators.json` (được `scripts/qa/qa-lint.js` kiểm tra bắt buộc — chặn XPath tuyệt đối và selector sai chuẩn như `combobox[...]`) và ảnh vào `test/result/screenshots/`.
 
 3. **Đọc Kết quả DOM & Ảnh Chụp Để Thiết kế POM:**
    - Đọc file `workspace/issues/{issueKey}/test/fixtures/locators.json` và dùng `read_file` xem ảnh chụp trong `test/result/screenshots/` để đối chiếu layout, nhãn nút, form input và trạng thái hiển thị thật.

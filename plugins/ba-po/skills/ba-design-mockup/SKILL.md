@@ -14,7 +14,7 @@ metadata:
 
 ## Input Bắt Buộc & Bằng Chứng Hoàn Thành
 - **Input bắt buộc:** `issueKey`, loại task (`WEB` hoặc `APP`), và nguồn giao diện gốc (link URL màn hình có sẵn hoặc đường dẫn codebase / `screenKey`). Thiếu input thì dừng và hỏi lại, không tự suy diễn.
-- **Bằng chứng hoàn thành:** File `spec/asis-inventory.json`, `spec/asis-inventory.md`, `spec/diagrams/mockup.html`, `validate-mockup-fidelity.js` exit code 0 với Fidelity Score ≥ 90%, tồn tại các file ảnh `mockup-case-1.png` (và `mockup-case-2.png`, `mockup-case-3.png` nếu đa trạng thái) đạt chuẩn độ phân giải (Web tối thiểu Full HD `1920x1080`, Mobile `393x852`) và đã được review trực quan đảm bảo không vỡ layout.
+- **Bằng chứng hoàn thành:** File `spec/mockup-decision.json`, `spec/design-system.json` (+ `spec/design-tokens.css`), `spec/asis-inventory.{json,md}` (hoặc `spec/asis-snapshot.html`), `spec/diagrams/mockup.html`, `validate-mockup-fidelity.js` exit code 0 với Fidelity Score ≥ 90%, tồn tại các file ảnh `mockup-case-1.png` (và `mockup-case-2.png`, `mockup-case-3.png` nếu đa trạng thái) đạt chuẩn độ phân giải (Web tối thiểu Full HD `1920x1080`, Mobile `393x852`) và đã được review trực quan đảm bảo không vỡ layout.
 
 ## Overview & Khi nào sử dụng (Tổng quan)
 
@@ -30,30 +30,38 @@ Thiết kế Mockup giao diện bám sát thực tế (Prod-Twin UI) cho BA/PO t
 
 ## Quy Trình Thực Thi & Tài Liệu Tham Chiếu
 
-### Bước 1: Trích xuất Giao diện & Phong cách Gốc AS-IS (Từ Link hoặc Codebase)
-Lựa chọn phương thức trích xuất tương ứng với nguồn được cung cấp (không tự suy diễn):
+### Bước 0: Tự Nhận Diện Nhu Cầu Mockup & Tìm Kiếm Design System (Bắt Buộc — Hook Cưỡng Chế)
+1. **Phân loại tự động:**
+   ```bash
+   node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/detect-mockup-need.js --issue {issueKey}
+   ```
+   *Xuất `workspace/issues/{issueKey}/spec/mockup-decision.json` (`REQUIRED` | `OPTIONAL_CONFIRM` | `NOT_NEEDED`). Nếu `NOT_NEEDED` → DỪNG và ghi `N/A`.*
+2. **Tìm kiếm Design System theo chuỗi 4 tầng (`Figma → Live DOM → Local Codebase → Fail-Fast`):**
+   ```bash
+   node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/resolve-design-system.js --issue {issueKey}
+   ```
+   *Xuất `spec/design-system.json` và `spec/design-tokens.css` (từ `@dnse/design-token`, `dnse_design_token`, `dnse-trading/libs/ui`, `arrow-app/lib/theme`, Live DOM computed styles hoặc Figma). Nếu không tìm được nguồn thật (exit 1) → DỪNG và hỏi user cung cấp URL/Figma/repo; hook `check-mockup-grounding.sh` sẽ chặn ghi `mockup.html` nếu chưa có nguồn thật.*
 
-**Cách A: Trích xuất trực tiếp từ Link / Live DOM được cung cấp (Ưu tiên khi có link hoặc môi trường chạy thực tế):**
+### Bước 1: Trích xuất Giao diện & Phong cách Gốc AS-IS (Theo Tầng Ưu Tiên)
+Lựa chọn phương thức trích xuất tương ứng với nguồn đã nhận diện (không tự suy diễn):
+
+**Tầng 1 (Ưu tiên nhất): Link Figma (dùng plugin `figma`):**
+- Nếu ticket có link Figma, dùng skill `figma-design-to-code` / `figma-code-connect` trích xuất component tree, design tokens, spacing và typography ra `spec/figma-design-tokens.json` rồi chạy `resolve-design-system.js`.
+
+**Tầng 2: Live DOM & Computed Design System (`capture-asis-dom.js`):**
 ```bash
 node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/capture-asis-dom.js \
   --url "<URL_MÀN_HÌNH_ĐƯỢC_CUNG_CẤP>" \
-  --output "workspace/issues/{issueKey}/spec" --login
+  --output "workspace/issues/{issueKey}/spec" --login --issue {issueKey}
 ```
-*Script sẽ mở trình duyệt ở độ phân giải Full HD (`1920x1080`), chụp ảnh nền `asis-baseline.png` và dump toàn bộ DOM + inline computed CSS styles ra `asis-snapshot.html` để giữ nguyên 100% phong cách gốc. Khi cần so sánh nhanh thay đổi A11y tree giữa AS-IS và bản dựng, dùng `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js runAgentBrowser '{"action":"diff","session":"{issueKey}"}'`.*
+*Hỗ trợ tự động `TRADING_*` và `DASHBOARD_*` (Dadmin), quay lại đúng URL đích sau login, chụp `asis-baseline.png`, dump `asis-snapshot.html`, và tự xuất `asis-computed-design-system.json`, `design-system.json`, `design-tokens.css`, `asis-inventory.{json,md}` (fail-fast exit 1 nếu lỗi).*
 
-**Cách B: Trích xuất từ Codebase được cung cấp (`origin/master` hoặc `origin/main`):**
-1. Tra cứu `references/ui-component-map.json` hoặc cây thư mục của repo được cung cấp.
-2. Chạy script bóc tách tự động:
-   ```bash
-   node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/extract-asis-ui.js \
-     --project web-trading \
-     --screen OrderForm \
-     --output "workspace/issues/{issueKey}/spec"
-   ```
-   *Sinh ra `workspace/issues/{issueKey}/spec/asis-inventory.json` và `workspace/issues/{issueKey}/spec/asis-inventory.md`.*
-
-**Cách C: Trích xuất từ Link Figma (Ưu tiên khi có plugin `figma` trên Antigravity IDE):**
-- Nếu ticket cung cấp link Figma design, ưu tiên dùng skill `figma-design-to-code` / `figma-code-connect` để đọc trực tiếp component tree, design tokens, spacing và typography thay vì chụp thủ công (fallback `scripts/lib/figma-client.js` khi chạy CLI/Codex). Sau khi dựng `mockup.html`, vẫn có thể dùng `chrome-devtools` kiểm tra DOM/layout trực tiếp trước khi chạy `render-mockup.js`.
+**Tầng 3: Local Codebase Production (`origin/main` hoặc `origin/master`):**
+```bash
+node ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-design-mockup/assets/extract-asis-ui.js \
+  --project web-trading --screen {ScreenKey} --output "workspace/issues/{issueKey}/spec"
+```
+*Tự động giải alias `config/projects.json` (`dnse-trading`, `mobile/arrow-app`...), quét động toàn bộ pages/components + i18n + Design Tokens (truyền `--source-path <relDir>` nếu màn hình nằm ngoài map mặc định; fail-fast exit 1 nếu không đọc được file nào).*
 
 ### Bước 2: Khởi tạo Khung Giao diện Chuẩn Độ Phân Giải (Min Full HD `1920x1080` cho Web)
 - **Nếu có `asis-snapshot.html` từ Link/Live DOM:** Sử dụng trực tiếp `asis-snapshot.html` làm khung gốc cho `workspace/issues/{issueKey}/spec/diagrams/mockup.html` và đảm bảo container gốc đạt chuẩn Full HD (`min-width: 1920px; min-height: 1080px`).
