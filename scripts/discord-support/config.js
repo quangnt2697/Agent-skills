@@ -102,11 +102,12 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       staffUserIds,
       replyEnabled: !/^(false|0|no|off)$/i.test(String(env.DISCORD_REPLY_ENABLED ?? fileCfg.discord?.replyEnabled ?? 'true').trim())
     },
-    slack: {
-      webhookUrl: String(env.SLACK_SUPPORT_WEBHOOK_URL || env.SLACK_WEBHOOK_URL || '').trim(),
-      botToken: String(env.SLACK_BOT_TOKEN || '').trim(),
-      channelId: String(env.SLACK_SUPPORT_CHANNEL_ID || env.SLACK_REPORT_CHANNEL_ID || '').trim()
-    },
+    slack: (() => {
+      const webhookUrl = String(env.SLACK_SUPPORT_WEBHOOK_URL || env.SLACK_WEBHOOK_URL || '').trim();
+      const botToken = String(env.SLACK_BOT_TOKEN || '').trim();
+      const channelId = String(env.SLACK_SUPPORT_CHANNEL_ID || (!webhookUrl ? env.SLACK_REPORT_CHANNEL_ID : '') || '').trim();
+      return { webhookUrl, botToken, channelId };
+    })(),
     gemini: {
       apiKey: String(env.GEMINI_API_KEY || '').trim(),
       flashModel: String(env.GEMINI_FLASH_MODEL || 'gemini-flash-lite-latest').trim()

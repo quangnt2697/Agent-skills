@@ -1445,4 +1445,29 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     });
     assert.deepEqual(specificRes.assignedSlackUserIds, ['U_HA']);
   });
+
+  it('sendSlackMessage: truyền channel vào payload webhook khi caller chỉ định tường minh và bỏ qua khi không truyền', async () => {
+    const { sendSlackMessage } = await import('../lib/slack-client.js');
+    const capturedBodies = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (_url, opts) => {
+      capturedBodies.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, text: async () => 'ok' };
+    };
+    try {
+      await sendSlackMessage({
+        text: 'Tin Discord tách kênh',
+        webhookUrl: 'https://hooks.slack.com/services/T000/B000/XXX',
+        channel: 'C0CTE4BKAAK'
+      });
+      await sendSlackMessage({
+        text: 'Tin Jira mặc định',
+        webhookUrl: 'https://hooks.slack.com/services/T000/B000/XXX'
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    assert.equal(capturedBodies[0].channel, 'C0CTE4BKAAK');
+    assert.equal(Object.prototype.hasOwnProperty.call(capturedBodies[1], 'channel'), false);
+  });
 });
