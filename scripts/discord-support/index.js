@@ -11,7 +11,7 @@ import { redactSensitiveText } from '../lib/redact-secrets.js';
 import { sendSlackMessage } from '../lib/slack-client.js';
 import { loadSupportConfig, validateConfig } from './config.js';
 import { DiscordGatewayClient } from './discord-gateway.js';
-import { getChannelInfo, getChannelMessage, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
+import { getChannelInfo, getChannelMessage, getChannelMessages, getGuildActiveThreads, getGuildMember, sendSafeDiscordMessage } from './discord-rest.js';
 import { classifyCustomerIntent } from './intent-classifier.js';
 import { suggestAnswerForQuestion } from './knowledge-engine.js';
 import { buildCustomerAckMessage, buildSlackForumChannelPayload, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
@@ -49,10 +49,14 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const sendDiscord = deps.sendSafeDiscordMessage || sendSafeDiscordMessage;
   const sendSlack = deps.sendSlackMessage || sendSlackMessage;
   const fetchMsg = deps.getChannelMessage || getChannelMessage;
+  const fetchMessages = deps.getChannelMessages || getChannelMessages;
+  const fetchActiveThreads = deps.getGuildActiveThreads || getGuildActiveThreads;
   const fetchChannel = deps.getChannelInfo || getChannelInfo;
   const fetchGuildMember = deps.getGuildMember || getGuildMember;
   const getSuggestion = deps.suggestAnswerForQuestion || suggestAnswerForQuestion;
   const classifyIntent = deps.classifyCustomerIntent || classifyCustomerIntent;
+  const logger = deps.logger || console;
+  let catchupRunning = false;
 
   const channelMetaCache = new Map();
   if (cfg.discord.forumChannelId) {
@@ -502,7 +506,163 @@ export function createSupportEventHandler(cfg, deps = {}) {
     }
   }
 
-  return { handleDispatch, setBotUserId, processCustomerQuestion };
+  async function catchupMissedQuestions({
+    lookbackHours = cfg.catchup?.lookbackHours ?? 72,
+    delayMs = cfg.catchup?.delayMs ?? 1000,
+    nowMs = Date.now()
+  } = {}) {
+    if (cfg.catchup?.enabled === false) return { skipped: 'disabled', forumSent: 0, helpSent: 0, skippedHandled: 0 };
+    if (catchupRunning) return { skipped: 'already_running', forumSent: 0, helpSent: 0, skippedHandled: 0 };
+    catchupRunning = true;
+
+    const cutoffMs = nowMs - Math.max(1, Number(lookbackHours)) * 3600 * 1000;
+    const memberCache = new Map();
+    const resolveMember = async (author, existingMember) => {
+      if (Array.isArray(existingMember?.roles)) return existingMember;
+      const uid = String(author?.id || '');
+      if (!uid || !cfg.discord.guildId || cfg.discord.staffRoleIds.size === 0) return existingMember || null;
+      if (memberCache.has(uid)) return memberCache.get(uid);
+      const fetched = await fetchGuildMember(cfg.discord.botToken, cfg.discord.guildId, uid).catch(() => null);
+      memberCache.set(uid, fetched);
+      return fetched;
+    };
+    const isMsgFromStaff = async (msg) => {
+      if (!msg?.author) return true;
+      if (botUserId && String(msg.author.id) === botUserId) return true;
+      const member = await resolveMember(msg.author, msg.member);
+      return isStaffMember(cfg, msg.author, member);
+    };
+
+    let forumSent = 0;
+    let helpSent = 0;
+    let skippedHandled = 0;
+
+    try {
+      // 1. Quét bù bài Forum tạo trong lookbackHours gần nhất, chưa có trong DB và CHƯA có Staff trả lời
+      if (cfg.discord.guildId && cfg.discord.forumChannelId) {
+        const active = await fetchActiveThreads(cfg.discord.botToken, cfg.discord.guildId).catch(() => ({ threads: [] }));
+        const candidateThreads = [];
+        for (const t of (active?.threads || [])) {
+          const createdMs = Date.parse(t?.thread_metadata?.create_timestamp || '');
+          if (!Number.isFinite(createdMs) || createdMs < cutoffMs) continue;
+          const forumMeta = await resolveForumChannelMeta(t.parent_id);
+          if (!forumMeta) continue;
+          candidateThreads.push({ thread: t, forumMeta, createdMs });
+        }
+        candidateThreads.sort((a, b) => a.createdMs - b.createdMs);
+
+        for (const { thread, forumMeta } of candidateThreads) {
+          const threadId = String(thread.id);
+          if (store.hasProcessedThread(cfg.dbPath, threadId)) continue;
+
+          const msgs = await fetchMessages(cfg.discord.botToken, threadId, 50).catch(() => []);
+          if (!Array.isArray(msgs) || msgs.length === 0) continue;
+          const chronological = [...msgs].reverse();
+          const starter = chronological[0];
+          if (!starter?.author || (await isMsgFromStaff(starter))) continue;
+
+          let hasStaffReply = false;
+          for (const reply of chronological.slice(1)) {
+            if (!reply?.author?.bot && (await isMsgFromStaff(reply))) {
+              hasStaffReply = true;
+              break;
+            }
+          }
+          if (hasStaffReply) {
+            skippedHandled += 1;
+            continue;
+          }
+
+          const { body } = buildBodyWithAttachments(starter.content, starter.attachments);
+          const res = await processCustomerQuestion({
+            channelType: 'forum',
+            channelName: forumMeta.name || 'forum-discussion',
+            guildId: thread.guild_id || cfg.discord.guildId,
+            channelId: String(thread.parent_id),
+            threadId,
+            messageId: String(starter.id || threadId),
+            author: starter.author,
+            questionTitle: thread.name || '',
+            questionBody: body,
+            rawText: starter.content || '',
+            attachments: starter.attachments || []
+          });
+          if (res?.slackSent) {
+            forumSent += 1;
+            if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+          }
+        }
+      }
+
+      // 2. Quét bù tin nhắn #help trong lookbackHours gần nhất, chưa có trong DB và CHƯA có Staff trả lời
+      if (cfg.discord.helpChannelId) {
+        const rawMsgs = await fetchMessages(cfg.discord.botToken, cfg.discord.helpChannelId, 100).catch(() => []);
+        const recent = (Array.isArray(rawMsgs) ? rawMsgs : [])
+          .filter((m) => {
+            const ts = Date.parse(m?.timestamp || '');
+            const validType = m?.type === undefined || m.type === 0 || m.type === 19;
+            return validType && Number.isFinite(ts) && ts >= cutoffMs;
+          })
+          .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+
+        const staffMessages = [];
+        const customerMessages = [];
+        for (const m of recent) {
+          if (m.author?.bot) continue;
+          if (await isMsgFromStaff(m)) {
+            staffMessages.push(m);
+          } else {
+            customerMessages.push(m);
+          }
+        }
+
+        for (const m of customerMessages) {
+          const msgId = String(m.id);
+          if (store.hasProcessedMessage(cfg.dbPath, msgId)) continue;
+
+          const qTs = Date.parse(m.timestamp);
+          const custId = String(m.author?.id || '');
+          const hasStaffReply = staffMessages.some((sm) => {
+            if (Date.parse(sm.timestamp) < qTs) return false;
+            if (String(sm.message_reference?.message_id || '') === msgId) return true;
+            if (custId && Array.isArray(sm.mentions) && sm.mentions.some((u) => String(u?.id) === custId)) return true;
+            if (custId && String(sm.content || '').includes(`<@${custId}>`)) return true;
+            return false;
+          });
+          if (hasStaffReply) {
+            skippedHandled += 1;
+            continue;
+          }
+
+          const { body } = buildBodyWithAttachments(m.content, m.attachments);
+          const res = await processCustomerQuestion({
+            channelType: 'help',
+            channelName: channelMetaCache.get(cfg.discord.helpChannelId)?.name || 'help',
+            guildId: m.guild_id || cfg.discord.guildId,
+            channelId: String(cfg.discord.helpChannelId),
+            threadId: '',
+            messageId: msgId,
+            author: m.author,
+            questionTitle: '',
+            questionBody: body,
+            rawText: m.content || '',
+            attachments: m.attachments || []
+          });
+          if (res?.slackSent) {
+            helpSent += 1;
+            if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+          }
+        }
+      }
+
+      logger.log(`🔄 [catch-up] Hoàn tất kiểm tra ${lookbackHours}h gần nhất: forum=${forumSent}, help=${helpSent}, skippedHandled=${skippedHandled}`);
+      return { forumSent, helpSent, skippedHandled };
+    } finally {
+      catchupRunning = false;
+    }
+  }
+
+  return { handleDispatch, setBotUserId, processCustomerQuestion, catchupMissedQuestions };
 }
 
 function main() {
@@ -520,7 +680,8 @@ function main() {
       helpChannelId: cfg.discord.helpChannelId || '(unset)',
       replyEnabled: cfg.discord.replyEnabled !== false,
       slackConfigured: Boolean(cfg.slack.webhookUrl || (cfg.slack.botToken && cfg.slack.channelId)),
-      scheduler: cfg.scheduler
+      scheduler: cfg.scheduler,
+      catchup: cfg.catchup
     }, null, 2));
     process.exit(validation.valid ? 0 : 1);
   }
@@ -543,6 +704,9 @@ function main() {
       console.log(`   • Forum Channel ID: ${cfg.discord.forumChannelId || 'N/A'}`);
       console.log(`   • Help Channel ID : ${cfg.discord.helpChannelId || 'N/A'}`);
       scheduler.start();
+      if (cfg.catchup?.enabled !== false) {
+        handler.catchupMissedQuestions().catch((err) => console.warn('[catch-up] Lỗi quét bù:', err.message));
+      }
     },
     onDispatch: (t, d) => handler.handleDispatch(t, d)
   });

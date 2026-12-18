@@ -1470,4 +1470,82 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     assert.equal(capturedBodies[0].channel, 'C0CTE4BKAAK');
     assert.equal(Object.prototype.hasOwnProperty.call(capturedBodies[1], 'channel'), false);
   });
+
+  it('Catch-up 72h thông minh: chỉ bắn bù bài Forum & #help chưa có Staff trả lời, bỏ qua bài đã xử lý & bài >72h', async () => {
+    const dbPath = makeTempDb();
+    const slackSentList = [];
+    const nowMs = Date.parse('2026-12-21T02:00:00Z'); // Sáng thứ 2 (09:00 GMT+7)
+    const within72hIso = '2026-12-19T05:00:00Z'; // Thứ 7 (45h trước)
+    const within72hReplyIso = '2026-12-19T06:00:00Z';
+    const older72hIso = '2026-12-16T00:00:00Z'; // 5 ngày trước (> 72h)
+
+    const handler = createSupportEventHandler({
+      dbPath,
+      discord: {
+        botToken: 'tok',
+        guildId: 'g1',
+        forumChannelId: 'forum-1',
+        helpChannelId: 'help-1',
+        staffRoleIds: new Set(['role-staff']),
+        staffUserIds: new Set(),
+        replyEnabled: false
+      },
+      slack: { webhookUrl: 'https://example.invalid/wh', botToken: '', channelId: 'C_TEST' },
+      kb: { enabled: false },
+      catchup: { enabled: true, lookbackHours: 72, delayMs: 0 },
+      acknowledgement: {},
+      filters: {},
+      routing: [{ category: 'market-data', label: 'Market', keywords: ['ohlc', 'nến'], slackUserIds: ['U_HA'] }],
+      defaultSlackUserId: '',
+      fallbackRoundRobinSlackUserIds: ['U_HYHY', 'U_LINH', 'U_HA', 'U_ECH'],
+      allPrimarySlackUserIds: ['U_HYHY', 'U_LINH', 'U_HA', 'U_ECH']
+    }, {
+      botUserId: 'bot-1',
+      logger: { log: () => {}, warn: () => {} },
+      getGuildMember: async (_tok, _gid, uid) => (uid === 'staff-1' ? { roles: ['role-staff'] } : { roles: [] }),
+      getGuildActiveThreads: async () => ({
+        threads: [
+          { id: 'th-unanswered', parent_id: 'forum-1', guild_id: 'g1', name: 'Lỗi nến M5 VN30F1M', thread_metadata: { create_timestamp: within72hIso } },
+          { id: 'th-answered', parent_id: 'forum-1', guild_id: 'g1', name: 'Bài đã có staff trả lời', thread_metadata: { create_timestamp: within72hIso } },
+          { id: 'th-too-old', parent_id: 'forum-1', guild_id: 'g1', name: 'Bài cũ hơn 72h', thread_metadata: { create_timestamp: older72hIso } }
+        ]
+      }),
+      getChannelMessages: async (_tok, cid) => {
+        if (cid === 'th-unanswered') {
+          return [{ id: 'th-unanswered', content: 'Nhờ team kiểm tra nến M5 VN30F1M giúp mình?', timestamp: within72hIso, author: { id: 'cust-1', username: 'Hero', bot: false } }];
+        }
+        if (cid === 'th-answered') {
+          return [
+            { id: 'r-staff', content: 'Team đã kiểm tra rồi anh nhé', timestamp: within72hReplyIso, author: { id: 'staff-1', username: 'LinhPham', bot: false } },
+            { id: 'th-answered', content: 'Hỏi về API đặt lệnh?', timestamp: within72hIso, author: { id: 'cust-2', username: 'Khach2', bot: false } }
+          ];
+        }
+        if (cid === 'help-1') {
+          return [
+            { id: 'h-staff-reply', type: 19, timestamp: within72hReplyIso, content: 'Bạn thử lại nhé', author: { id: 'staff-1', username: 'LinhPham', bot: false }, message_reference: { message_id: 'h-handled' } },
+            { id: 'h-unanswered', type: 0, timestamp: within72hIso, content: 'Cho mình hỏi lấy dữ liệu ohlc như nào ạ?', author: { id: 'cust-3', username: 'Khach3', bot: false } },
+            { id: 'h-handled', type: 0, timestamp: within72hIso, content: 'Lỗi 401 khi gọi API đặt lệnh?', author: { id: 'cust-4', username: 'Khach4', bot: false } },
+            { id: 'h-chitchat', type: 0, timestamp: within72hIso, content: 'Cảm ơn team ạ', author: { id: 'cust-5', username: 'Khach5', bot: false } }
+          ];
+        }
+        return [];
+      },
+      sendSafeDiscordMessage: async () => ({ id: 'x' }),
+      sendSlackMessage: async (p) => { slackSentList.push(p); return { ok: true }; }
+    });
+
+    const first = await handler.catchupMissedQuestions({ nowMs, delayMs: 0 });
+    assert.equal(first.forumSent, 1);
+    assert.equal(first.helpSent, 1);
+    assert.equal(first.skippedHandled, 2);
+    assert.equal(slackSentList.length, 2);
+    assert.ok(slackSentList[0].blocks[0].text.text.includes('Lỗi nến M5 VN30F1M'));
+    assert.equal(slackSentList[0].channel, 'C_TEST');
+
+    // Chạy catch-up lần 2 -> không bắn trùng
+    const second = await handler.catchupMissedQuestions({ nowMs, delayMs: 0 });
+    assert.equal(second.forumSent, 0);
+    assert.equal(second.helpSent, 0);
+    assert.equal(slackSentList.length, 2);
+  });
 });

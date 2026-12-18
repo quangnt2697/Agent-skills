@@ -125,6 +125,11 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       weeklySynthDay: Number(env.DISCORD_WEEKLY_SYNTH_DAY ?? fileCfg.scheduler?.weeklySynthDay ?? 0),
       weeklySynthTime: String(env.DISCORD_WEEKLY_SYNTH_TIME || fileCfg.scheduler?.weeklySynthTime || '17:30').trim()
     },
+    catchup: {
+      enabled: !/^(false|0|no|off)$/i.test(String(env.DISCORD_CATCHUP_ENABLED ?? fileCfg.catchup?.enabled ?? 'true').trim()),
+      lookbackHours: Math.max(1, Number(env.DISCORD_CATCHUP_HOURS ?? fileCfg.catchup?.lookbackHours ?? 72)),
+      delayMs: Math.max(0, Number(env.DISCORD_CATCHUP_DELAY_MS ?? fileCfg.catchup?.delayMs ?? 1000))
+    },
     acknowledgement: {
       forum: fileCfg.acknowledgement?.forum ||
         'Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và sẽ phản hồi bạn trong thời gian sớm nhất.',
