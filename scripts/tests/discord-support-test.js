@@ -180,13 +180,15 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
     });
     // Không duplicate: chỉ dùng blocks cấp cao nhất, không có attachments
     assert.equal(payloadNoKb.attachments, undefined);
-    assert.deepEqual(payloadNoKb.blocks.map((b) => b.type), ['header', 'section', 'section']);
-    // Header = tiêu đề bài viết; nội dung chỉ chứa body (không lặp lại tiêu đề)
-    assert.equal(payloadNoKb.blocks[0].text.text, '🆕 DISCORD: Nhu cầu mua dữ liệu lịch sử 3 bước giá');
+    assert.deepEqual(payloadNoKb.blocks.map((b) => b.type), ['header', 'section', 'actions', 'section']);
+    // Header full-width; nội dung full-width; nút Mở Discord ↗ ở dòng riêng (actions) phía trên dòng tag member
+    assert.equal(payloadNoKb.blocks[0].text.text, '🆕 FORUM: Nhu cầu mua dữ liệu lịch sử 3 bước giá');
+    assert.equal(payloadNoKb.blocks[1].accessory, undefined);
     assert.ok(payloadNoKb.blocks[1].text.text.includes('Bên mình cần gói dữ liệu'));
     assert.equal(payloadNoKb.blocks[1].text.text.includes('Nhu cầu mua dữ liệu lịch sử'), false);
-    // Chưa có người riêng → ghi "Đội ngũ hỗ trợ DNSE", tuyệt đối KHÔNG tag <!channel>
-    assert.equal(payloadNoKb.blocks[2].text.text, '📍 *Forum*   ·   👉 Đội ngũ hỗ trợ DNSE');
+    assert.equal(payloadNoKb.blocks[2].elements[0].url, 'https://discord.com/channels/1/2/3');
+    // Chưa có người riêng → ghi "Đội ngũ hỗ trợ DNSE", bỏ loại kênh phía dưới & tuyệt đối KHÔNG tag <!channel>
+    assert.equal(payloadNoKb.blocks[3].text.text, '👉 Đội ngũ hỗ trợ DNSE');
     assert.equal(payloadNoKb.text.includes('<!channel>'), false);
     const noKbStr = JSON.stringify(payloadNoKb);
     assert.equal(noKbStr.includes('SUP-001'), false);
@@ -203,9 +205,10 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
       discordUrl: 'https://discord.com/channels/1/2/3',
       assignedSlackUserId: 'U222'
     });
-    assert.equal(payloadHelp.blocks[0].text.text, '🆕 DISCORD: Câu hỏi mới trên #help');
+    assert.equal(payloadHelp.blocks[0].text.text, '🆕 HELP: Câu hỏi mới trên #help');
     assert.ok(payloadHelp.blocks[1].text.text.includes('Làm sao lấy token OpenAPI?'));
-    assert.equal(payloadHelp.blocks[2].text.text, '📍 *#help*   ·   👉 <@U222>');
+    assert.equal(payloadHelp.blocks[2].type, 'actions');
+    assert.equal(payloadHelp.blocks[3].text.text, '👉 <@U222>');
     assert.ok(payloadHelp.text.startsWith('<@U222>'));
 
     const payloadWithKb = buildSlackSupportPayload({
@@ -222,7 +225,7 @@ describe('message-builder — Phân loại câu hỏi & Slack Notification gọn
         { title: 'DNSE_LIGHTSPEED_API_V1_2.docx', url: 'https://entrade.atlassian.net/wiki/pages/viewpage.action?pageId=3935436803', sourceType: 'confluence-attachment' }
       ]
     });
-    assert.equal(payloadWithKb.blocks.length, 6);
+    assert.equal(payloadWithKb.blocks.length, 7);
     // Ping nằm ở `text` dự phòng để Slack gửi thông báo đẩy, không bị miss
     assert.ok(payloadWithKb.text.startsWith('<@U111>'));
     const jsonStr = JSON.stringify(payloadWithKb);
@@ -1011,10 +1014,10 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
     });
     const cardJson = JSON.stringify(formattedCard);
     assert.equal(cardJson.includes('từ chối\\n'), false);
-    const contextText = formattedCard.blocks[5].elements[0].text;
+    const contextText = formattedCard.blocks[6].elements[0].text;
     assert.ok(contextText.includes('<https://discord.com/channels/1493869736780632176/1569246000328085534|Discord Q&amp;A: Cần hỗ trợ về API Đã add key vào python'));
     assert.equal(contextText.includes('\n'), false);
-    const sugText = formattedCard.blocks[4].text.text;
+    const sugText = formattedCard.blocks[5].text.text;
     assert.ok(sugText.includes('( `github.com/dnse-tech/openapi-sdk` )'));
     assert.equal(sugText.includes('DNSEClient`'), false);
   });
@@ -1336,8 +1339,9 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     });
     assert.equal(followupRes.slackSent, true);
     assert.equal(slackSentList.length, 1);
-    assert.ok(slackSentList[0].blocks[0].text.text.includes('💬 DISCORD: Hỏi tiếp trong: 1 số thắc mắc xin hỗ trợ'));
-    assert.equal(slackSentList[0].blocks[1].accessory.url, 'https://discord.com/channels/g1/thread-old-1/msg-followup-1');
+    assert.ok(slackSentList[0].blocks[0].text.text.includes('💬 FORUM: Hỏi tiếp trong: 1 số thắc mắc xin hỗ trợ'));
+    assert.equal(slackSentList[0].blocks[1].accessory, undefined);
+    assert.equal(slackSentList[0].blocks[2].elements[0].url, 'https://discord.com/channels/g1/thread-old-1/msg-followup-1');
 
     // 3. Khách chỉ cảm ơn -> KHÔNG bị tiêu đề thread đánh lừa, bỏ qua hoàn toàn
     const thankRes = await handler.handleDispatch('MESSAGE_CREATE', {
@@ -1547,5 +1551,39 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     assert.equal(second.forumSent, 0);
     assert.equal(second.helpSent, 0);
     assert.equal(slackSentList.length, 2);
+  });
+
+  it('buildSlackSupportPayload: hiển thị đầy đủ câu hỏi dài không bị cắt ở 500 ký tự và tự tách section khi >2800 ký tự', () => {
+    const mediumQuestion = `${'Đoạn mô tả chi tiết lỗi API OHLC VN30F1M tại thời điểm 14:45. '.repeat(20)}KẾT_THÚC_ĐẦY_ĐỦ`;
+    assert.ok(mediumQuestion.length > 1000);
+    const mediumPayload = buildSlackSupportPayload({
+      channelType: 'forum',
+      questionTitle: 'Test câu hỏi dài',
+      questionBody: mediumQuestion,
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserIds: ['U_HA']
+    });
+    assert.equal(mediumPayload.blocks[0].text.text, '🆕 FORUM: Test câu hỏi dài');
+    assert.equal(mediumPayload.blocks[1].accessory, undefined);
+    assert.equal(mediumPayload.blocks[2].elements[0].url, 'https://discord.com/channels/1/2/3');
+    assert.ok(mediumPayload.blocks[1].text.text.includes('KẾT_THÚC_ĐẦY_ĐỦ'));
+    assert.equal(mediumPayload.blocks[1].text.text.endsWith('…'), false);
+
+    const hugeLines = Array.from({ length: 60 }, (_, i) => `Dòng ${i + 1}: kiểm tra dữ liệu nến M5 VN30F1M 14:45:00 trên OpenAPI production.`).join('\n');
+    assert.ok(hugeLines.length > 3500);
+    const hugePayload = buildSlackSupportPayload({
+      channelType: 'help',
+      questionBody: hugeLines,
+      discordUrl: 'https://discord.com/channels/1/2/3',
+      assignedSlackUserIds: ['U_HA']
+    });
+    const bodySections = hugePayload.blocks.filter((b) => b.type === 'section' && b.text.text.startsWith('> '));
+    assert.ok(bodySections.length >= 2);
+    for (const sec of bodySections) {
+      assert.ok(sec.text.text.length <= 3000);
+    }
+    const merged = bodySections.map((s) => s.text.text).join('\n');
+    assert.ok(merged.includes('Dòng 1:'));
+    assert.ok(merged.includes('Dòng 60:'));
   });
 });
