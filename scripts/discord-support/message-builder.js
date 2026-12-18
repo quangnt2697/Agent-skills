@@ -215,6 +215,45 @@ function formatSlackMemberMention(ref) {
   return `@${clean}`;
 }
 
+function buildQuotedBodyChunks(rawBody, maxEscapedLen = 2800) {
+  const clean = String(rawBody || '').trim();
+  if (!clean) return ['> _(Không có nội dung văn bản)_'];
+
+  // Gộp các dòng trống thừa (VD \n\n trên Discord) để khối quote trên Slack gọn mắt, không bị hở khoảng cách lớn
+  const lines = clean.split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return ['> _(Không có nội dung văn bản)_'];
+  const chunks = [];
+  let current = '';
+
+  const pushQuotedLine = (rawLine) => {
+    const quotedLine = `> ${escapeSlackMrkdwn(rawLine)}`;
+    if (!current) {
+      current = quotedLine;
+      return;
+    }
+    if (current.length + 1 + quotedLine.length <= maxEscapedLen) {
+      current = `${current}\n${quotedLine}`;
+    } else {
+      chunks.push(current);
+      current = quotedLine;
+    }
+  };
+
+  for (const line of lines) {
+    if (escapeSlackMrkdwn(line).length + 2 <= maxEscapedLen) {
+      pushQuotedLine(line);
+    } else {
+      // Dòng đơn quá dài -> cắt theo đoạn nhỏ vẫn giữ nguyên đủ nội dung
+      const sliceSize = Math.floor(maxEscapedLen * 0.75);
+      for (let i = 0; i < line.length; i += sliceSize) {
+        pushQuotedLine(line.slice(i, i + sliceSize));
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.slice(0, 10);
+}
+
 export function buildSlackSupportPayload({
   channelType,
   channelName,
@@ -250,38 +289,39 @@ export function buildSlackSupportPayload({
   const assigneeMention = hasAssignee ? cleanAssignees.map(formatSlackMemberMention).join(', ') : 'Đội ngũ hỗ trợ DNSE';
   const pingMention = hasAssignee ? cleanAssignees.map(formatSlackMemberMention).join(' ') : '';
 
-  // Nội dung: forum mới đã có tiêu đề ở header nên chỉ hiện nội dung; forum_reply & #help hiện nội dung câu hỏi
+  // Nội dung: hiển thị ĐẦY ĐỦ câu hỏi (tự tách nhiều section block nếu dài > 2800 ký tự để không chạm giới hạn 3000 ký tự của Slack)
   const bodyText = isForumPost ? questionBody : (questionBody || questionTitle);
-  const trimmedBody = escapeSlackMrkdwn(truncateText(bodyText, 500));
-  const quotedBody = trimmedBody
-    ? `> ${trimmedBody.replace(/\n+/g, '\n> ')}`
-    : '> _(Không có nội dung văn bản)_';
+  const quotedChunks = buildQuotedBodyChunks(bodyText, 2800);
 
   const headerEmoji = isForumFollowup ? '💬' : '🆕';
+  const channelBadge = (isForumPost || isForumFollowup) ? 'FORUM' : 'HELP';
   const blocks = [
     {
       type: 'header',
-      text: { type: 'plain_text', text: `${headerEmoji} DISCORD: ${headerTitle}`, emoji: true }
+      text: { type: 'plain_text', text: `${headerEmoji} ${channelBadge}: ${headerTitle}`, emoji: true }
     },
-    {
+    ...quotedChunks.map((chunkText) => ({
       type: 'section',
-      text: { type: 'mrkdwn', text: quotedBody },
-      ...(discordUrl
-        ? {
-            accessory: {
+      text: { type: 'mrkdwn', text: chunkText }
+    })),
+    ...(discordUrl
+      ? [{
+          type: 'actions',
+          elements: [
+            {
               type: 'button',
               text: { type: 'plain_text', text: 'Mở Discord ↗', emoji: true },
               style: 'primary',
               url: discordUrl
             }
-          }
-        : {})
-    },
+          ]
+        }]
+      : []),
     {
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: `📍 *${escapeSlackMrkdwn(channelText)}*   ·   👉 ${assigneeMention}`
+        text: `👉 ${assigneeMention}`
       }
     }
   ];
