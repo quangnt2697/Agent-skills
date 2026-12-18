@@ -356,10 +356,11 @@ export async function sendSlackMessage({ text, blocks, attachments, channel, web
         ? markdownToSlackBlocks(text)
         : undefined;
 
-  // 1. Ưu tiên Webhook URL nếu được cấu hình
+  // 1. Ưu tiên Webhook URL nếu được cấu hình (hỗ trợ override `channel` khi caller truyền tường minh)
   if (targetWebhook && targetWebhook.startsWith('http')) {
     const payload = {
       text: formattedText,
+      ...(channel ? { channel } : {}),
       ...(resolvedBlocks && resolvedBlocks.length > 0 ? { blocks: resolvedBlocks } : {}),
       ...(attachments && attachments.length > 0 ? { attachments } : {}),
       ...(threadTs ? { thread_ts: threadTs } : {})
