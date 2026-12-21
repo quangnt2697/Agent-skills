@@ -172,9 +172,9 @@ if (!isUnlink) {
     }
   }
 
-  // Chỉ đồng bộ các thư mục script cần thiết cho skills (lib/ và sync/)
+  // Chỉ đồng bộ các thư mục script cần thiết cho skills (lib/, sync/, qa/)
   // Không copy toàn bộ scripts/ để tránh nhúng test files, n8n-nodes, db scripts vào global config
-  const SCRIPTS_SUBDIRS_TO_SYNC = ['lib', 'sync'];
+  const SCRIPTS_SUBDIRS_TO_SYNC = ['lib', 'sync', 'qa'];
   if (fs.existsSync(sourceScriptsDir)) {
     for (const subDir of SCRIPTS_SUBDIRS_TO_SYNC) {
       const srcSub = path.join(sourceScriptsDir, subDir);
@@ -212,7 +212,7 @@ function buildLeanGlobalAgentsMd() {
 ## 2. Đường Dẫn, Dữ Liệu & Công Cụ Bắt Buộc
 - **Workspace Output:** Mọi artifact phải nằm dưới \`workspace/issues/{issueKey}/\`, \`workspace/sprints/{sprintId}/\` hoặc \`workspace/adhoc/{slug}/\` (\`rules/workspace-paths.md\`). Cấm tạo \`reports/\`, \`docs/\`, \`output/\` ở gốc dự án.
 - **Dữ liệu chứng khoán:** Đọc từ Metabase UAT / TimescaleDB (\`\${METABASE_UAT_DB_TIMESCALE_ID}\`, ưu tiên v3); cấm bịa mã/giá vi phạm biên độ. Tra cứu nghiệp vụ tại \`~/.gemini/config/references/securities-domain-rules.md\`.
-- **QA API/WS:** Bắt buộc đọc \`sdk-map.json\` của \`qa-auto-design\` trước khi viết code test mới.
+- **QA API/WS & Bảo mật:** Bắt buộc lập \`Input Field Inventory\` (14 loại field — \`input-validation-matrix.md\`), phủ \`@security\` 4 nền tảng API/WS/Web/Mobile (\`security-testing-scenarios.md\`), đọc \`sdk-map.json\` trước khi viết code test mới và kiểm định bằng \`qa-validate.js\` / \`qa-lint.js\`.
 - **Web UI / Playwright:** ỦY QUYỀN qua \`scripts/lib/n8n-client.js\` (Host Runner Bridge); cấm tự chạy Chromium trong shell sandbox. (Ngoại lệ: dùng plugin Chrome DevTools cho CWV/a11y/cookie/memory; dùng \`ba-design-flowchart/assets/export.py\` để render diagram HTML tĩnh).
 - **n8n-First:** Ưu tiên \`scripts/lib/n8n-client.js\` cho Jira/Confluence/Standup; nếu n8n offline → báo \`npm run n8n\` và DỪNG.
 - **Git & Confidence:** Không commit trực tiếp vào \`main\`/\`master\` (\`rules/git-workflow.md\`); luôn kèm \`## 📊 Confidence Assessment\` (\`rules/confidence-level.md\`).
@@ -259,6 +259,6 @@ if (isUnlink) {
   console.log(`🎉 [Antigravity / Gemini CLI] Hoàn tất thiết lập ${successCount}/${subPlugins.length} plugins!`);
   console.log('');
   console.log('📌 Giờ đây khi mở bất kỳ project nào trong Google Antigravity IDE hoặc Gemini CLI,');
-  console.log('   tất cả 31 skills và 6 agents sẽ được nhận diện và thực thi an toàn (không bị chặn ranh giới file).');
+  console.log('   tất cả 32 skills và 6 agents sẽ được nhận diện và thực thi an toàn (không bị chặn ranh giới file).');
 }
 console.log('='.repeat(65));

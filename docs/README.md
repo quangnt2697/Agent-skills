@@ -28,10 +28,10 @@ Cẩm nang áp dụng Agent Skills vào quy trình thực tế của đội ngũ
 ### [guides/agents.md](guides/agents.md)
 Chi tiết về **6 Agent Personas** và sự phân tách giữa 3 tầng (*Persona — Skill — Slash Command*):
 - **BA/PO (`ba-po`):** Phân tích yêu cầu, mài giũa ý tưởng, dựng sơ đồ Editorial & Prod-Twin UI Mockup (10 skills).
-- **QA/SDET (`qa`):** Thiết kế Checklist BVA + Gherkin, sinh code Automation POM, chạy test & đồng bộ Squash TM (6 skills).
+- **QA/SDET (`qa`):** Thiết kế Checklist 7 trục (`Input Field Inventory` 14 loại field API/WS + Bảo mật 4 nền tảng API/WS/Web/Mobile) & Gherkin, sinh code Automation POM (`qa-lint.js` parity), chạy test & đồng bộ Squash TM (6 skills).
 - **Scrum Master (`scrum-master`):** Lập kế hoạch Sprint, Daily Standup (lưu báo cáo vào `trace/`), xử lý điểm nghẽn, tổng kết Sprint (4 skills).
 - **Code Reviewer (`code-reviewer`):** Đánh giá code đa chiều 5 trục và đơn giản hóa mã nguồn (2 skills).
-- **Security Auditor (`security-auditor`):** Kiểm toán an ninh mã nguồn theo OWASP Top 10 & Supply-chain (`security-code-audit`).
+- **Security Auditor (`security-auditor`):** Kiểm toán an ninh mã nguồn 16 danh mục (OWASP Top 10, Fintech TOCTOU, WebSocket, Mobile MASVS & Supply-chain) qua `security-code-audit`.
 - **Web Performance Auditor (`web-performance-auditor`):** Đo lường và tối ưu Core Web Vitals (`webperf-core-vitals`).
 
 ### [guides/skill-anatomy.md](guides/skill-anatomy.md)
@@ -88,7 +88,7 @@ Hướng dẫn vận hành **Discord Support Bot** (tự động ghi nhận câu
 ## 📖 3. Tài Liệu Gốc Liên Quan Ở Thư Mục Root
 
 - [../AGENTS.md](../AGENTS.md) — Luật cốt lõi (Core Rules), Vai trò và Quy trình Pipeline của toàn bộ Workspace.
-- [../CATALOG.md](../CATALOG.md) — Bảng tra cứu nhanh toàn diện 31 Skills, 30 Slash Commands, 6 Personas và bộ lệnh CLI.
+- [../CATALOG.md](../CATALOG.md) — Bảng tra cứu nhanh toàn diện 32 Skills, 30 Slash Commands, 6 Personas và bộ lệnh CLI.
 - [../LEARNING-ROADMAP.md](../LEARNING-ROADMAP.md) — Lộ trình làm chủ hệ thống theo từng cột mốc (15 phút, 1 giờ, nửa ngày, Làm chủ chuyên sâu).
 - [../CLAUDE.md](../CLAUDE.md) — Chỉ dẫn dự án và các bất biến kiến trúc dành cho Agent.
 - [../CONTRIBUTING.md](../CONTRIBUTING.md) — Hướng dẫn đóng góp và 10 cổng kiểm định tự động (`npm test`).

@@ -156,6 +156,8 @@ export function exportChatGptBundle(outDir = path.join(REPO_ROOT, 'dist', 'chatg
     'plugins/ba-po/skills/ba-spec/references/workflow-and-phases.md',
   ]));
   files.set('02-BUNDLE-QA-SDET-SKILLS.md', collectPluginBundle('qa', 'Bộ Kỹ Năng QA / SDET (6 Skills)', [
+    'plugins/qa/skills/qa-test-design/references/input-validation-matrix.md',
+    'plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md',
     'plugins/qa/skills/qa-test-design/references/gherkin-patterns.md',
     'plugins/qa/skills/qa-test-design/references/qa-testing-checklist.md',
     'plugins/qa/skills/qa-auto-design/references/test_logging_guidelines.md',

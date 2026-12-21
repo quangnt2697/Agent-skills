@@ -7,10 +7,12 @@
  *   2. Traceability giữa Checklist và Feature (@CL-*, @CHK-*, @AC-*)
  *   3. Data Grounding Policy (G1 & G2 rules, data-grounding.json)
  *   4. Client Tracking Coverage (tự động bật nếu tồn tại spec/tracking-plan.json)
+ *   5. Security Surface Coverage Gate (API / WS / Web / Mobile)
+ *   6. Input Field Validation Coverage & Examples Depth (API / WS)
  *
  * Sử dụng:
  *   node scripts/qa/qa-validate.js <feature-file-hoặc-thư-mục>
- *   node scripts/qa/qa-validate.js --checklist <checklist.md> [--tracking-plan <tracking-plan.json>] <feature-file>
+ *   node scripts/qa/qa-validate.js --checklist <checklist.md> [--tracking-plan <tracking-plan.json>] [--require-security] [--require-validation] <feature-file>
  */
 
 import fs from 'node:fs';
@@ -19,6 +21,8 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 let checklistPath = '';
 let trackingPlanArg = '';
+let requireSecurityArg = false;
+let requireValidationArg = false;
 let targetPath = '';
 
 for (let i = 0; i < args.length; i++) {
@@ -28,6 +32,10 @@ for (let i = 0; i < args.length; i++) {
   } else if (args[i] === '--tracking-plan') {
     trackingPlanArg = args[i + 1] || '';
     i++;
+  } else if (args[i] === '--require-security') {
+    requireSecurityArg = true;
+  } else if (args[i] === '--require-validation') {
+    requireValidationArg = true;
   } else if (!targetPath) {
     targetPath = args[i];
   }
@@ -72,9 +80,11 @@ const report = {
   warnings: []
 };
 
-// 1. Kiểm tra Traceability nếu có checklist
+// 1. Kiểm tra Traceability & Test Profile nếu có checklist
 let checklistSet = null;
 let acSet = new Set();
+let checklistProfiles = [];
+let hasInputFieldInventory = false;
 if (checklistPath && fs.existsSync(checklistPath)) {
   try {
     const clContent = fs.readFileSync(checklistPath, 'utf8');
@@ -82,6 +92,15 @@ if (checklistPath && fs.existsSync(checklistPath)) {
     checklistSet = new Set(matches);
     const acMatches = clContent.match(/\bAC-\d+(?:\.\d+)?\b/g) || [];
     acSet = new Set(acMatches);
+
+    const profileMatch = clContent.match(/<!--\s*TEST_PROFILE:\s*([^>]+?)-->/i);
+    if (profileMatch) {
+      checklistProfiles = profileMatch[1]
+        .split(/[,|/;+\s]+/)
+        .map((p) => p.trim().toUpperCase())
+        .filter(Boolean);
+    }
+    hasInputFieldInventory = /^##\s+Input Field Inventory\b/im.test(clContent);
   } catch (err) {
     report.failures.push({ rule: 'checklist-read', message: `Cannot read checklist: ${err.message}` });
   }
@@ -109,6 +128,7 @@ for (const file of featureFiles) {
 
   // Rule 2: Feature block has at least one tag
   let featureHasTag = false;
+  const featureTags = [];
   if (featureLines.length > 0) {
     for (let i = 0; i < lines.length; i++) {
       if (/^\s*Feature:/.test(lines[i])) {
@@ -116,7 +136,7 @@ for (const file of featureFiles) {
           const prev = lines[j].trim();
           if (prev.startsWith('@')) {
             featureHasTag = true;
-            break;
+            featureTags.push(...prev.split(/\s+/).filter((t) => t.startsWith('@')));
           } else if (prev !== '' && !prev.startsWith('#')) {
             break;
           }
@@ -227,6 +247,23 @@ for (const file of featureFiles) {
           rule: 'missing-examples',
           message: `Scenario Outline '${sc.name}' is missing an Examples: table`
         });
+      } else {
+        const lowerTags = sc.tags.map((t) => t.toLowerCase());
+        if (lowerTags.includes('@validation') || lowerTags.includes('@security')) {
+          const examplesSection = sc.rawText.split(/Examples:/i).slice(1).join('\n');
+          const tableRows = examplesSection
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l.startsWith('|') && l.endsWith('|'));
+          const dataRowCount = Math.max(0, tableRows.length - 1);
+          if (dataRowCount < 2) {
+            report.warnings.push({
+              file,
+              rule: 'validation-examples-depth',
+              message: `Scenario Outline '${sc.name}' (@validation/@security) only has ${dataRowCount} data row(s) in Examples — should cover ≥ 2 concrete invalid/security cases`
+            });
+          }
+        }
       }
     } else {
       const exchangeMatches = sc.rawText.match(/\b(HOSE|HNX|UPCoM|Phái\s*sinh)\b/gi) || [];
@@ -387,6 +424,77 @@ for (const file of featureFiles) {
         message: `Cannot parse tracking plan ${resolvedTrackingPath}: ${err.message}`
       });
     }
+  }
+
+  // 5. Security Surface Coverage Gate (API / WS / Web / Mobile)
+  const allFileTagsLower = new Set([
+    ...featureTags.map((t) => t.toLowerCase()),
+    ...scenarios.flatMap((sc) => sc.tags.map((t) => t.toLowerCase()))
+  ]);
+
+  const hasProfileSecuritySurface = checklistProfiles.some((p) =>
+    /(API|WS|WEBSOCKET|UI|WEB|MOBILE|APP|STATE)/.test(p)
+  );
+  const hasTagSecuritySurface = [
+    '@api', '@rest', '@graphql', '@ws', '@websocket', '@web-ui', '@ui', '@mobile', '@app'
+  ].some((t) => allFileTagsLower.has(t));
+
+  const hasSecurityScenario = scenarios.some((sc) =>
+    sc.tags.some((t) => t.toLowerCase() === '@security')
+  );
+
+  if ((requireSecurityArg || hasProfileSecuritySurface) && !hasSecurityScenario) {
+    report.failures.push({
+      file,
+      rule: 'security-coverage',
+      message: 'Active surface (API/WS/Web/Mobile) requires at least 1 @security scenario per security-testing-scenarios.md'
+    });
+  } else if (hasTagSecuritySurface && !hasSecurityScenario) {
+    report.warnings.push({
+      file,
+      rule: 'security-coverage',
+      message: 'Feature targets API/WS/Web/Mobile surface but has no @security scenario — review security-testing-scenarios.md'
+    });
+  }
+
+  // 6. Input Field Validation Coverage Gate (API / WS)
+  const hasApiWsProfile = checklistProfiles.some((p) => /(API|WS|WEBSOCKET)/.test(p));
+  const hasApiWsTag = ['@api', '@rest', '@graphql', '@ws', '@websocket'].some((t) => allFileTagsLower.has(t));
+  const hasValidationScenario = scenarios.some((sc) =>
+    sc.tags.some((t) => t.toLowerCase() === '@validation')
+  );
+  const hasNegativeScenario = scenarios.some((sc) =>
+    sc.tags.some((t) => t.toLowerCase() === '@negative')
+  );
+  const hasEdgeOrBoundaryScenario = scenarios.some((sc) =>
+    sc.tags.some((t) => ['@edge-case', '@edge', '@boundary', '@bva'].includes(t.toLowerCase()))
+  );
+
+  if (requireValidationArg || hasApiWsProfile) {
+    if (checklistPath && fs.existsSync(checklistPath) && !hasInputFieldInventory) {
+      report.failures.push({
+        file,
+        rule: 'input-field-inventory',
+        message: 'API/WS checklist with TEST_PROFILE requires a "## Input Field Inventory" table per input-validation-matrix.md'
+      });
+    }
+    if (!hasValidationScenario || !hasNegativeScenario || !hasEdgeOrBoundaryScenario) {
+      const missingVal = [];
+      if (!hasValidationScenario) missingVal.push('@validation');
+      if (!hasNegativeScenario) missingVal.push('@negative');
+      if (!hasEdgeOrBoundaryScenario) missingVal.push('@edge-case/@boundary');
+      report.failures.push({
+        file,
+        rule: 'input-validation-coverage',
+        message: `API/WS feature lacks full input validation coverage: missing ${missingVal.join(', ')} (see input-validation-matrix.md)`
+      });
+    }
+  } else if (hasApiWsTag && !hasValidationScenario) {
+    report.warnings.push({
+      file,
+      rule: 'input-validation-coverage',
+      message: 'API/WS feature has no @validation scenario — review 14 input field types in input-validation-matrix.md'
+    });
   }
 }
 

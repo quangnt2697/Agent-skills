@@ -26,13 +26,14 @@ $ARGUMENTS chứa Jira issue key (VD: G3PTP-16825).
 
 3. **Giai đoạn 3: Sinh Mã Kiểm thử (Test Script Generation):**
    - Sinh code test trong `workspace/issues/{issueKey}/test/steps/test_*.py` bao phủ 100% scenario trong file `.feature`.
-   - Gắn decorators truy vết `@pytest.mark.scenario`, `@pytest.mark.jira`.
+   - Ánh xạ đủ 100% `Scenario Outline` + `Examples` gắn `@validation` / `@negative` / `@edge-case` / `@security` sang `@pytest.mark.parametrize(..., ids=...)` theo Single-Field Mutation (không gộp hoặc rút gọn ca lỗi); gắn `@pytest.mark.security` và assert Security Negative Invariants (không rò rỉ stack trace/SQL/PII theo `automation_rules.md` Section 3.7).
+   - Gắn decorators truy vết `@pytest.mark.scenario`, `@pytest.mark.cl`, `@pytest.mark.jira`.
    - No-mock policy trên UAT: gọi Real Base URLs (`openapi-uat`, `ws-openapi-uat`).
    - Áp dụng các testing patterns: Smart waits, Trigger-Listen-Verify (Order States).
 
-4. **Giai đoạn 4: Thẩm định Cú pháp & Bàn giao (Validation & Handoff):**
+4. **Giai đoạn 4: Thẩm định Cú pháp, Lint & Bàn giao (Validation & Handoff):**
    - Rà soát code sạch (không `print()`, không comment rác, assertions đúng tầng).
-   - Chạy `pytest "workspace/issues/{issueKey}/test/steps" -o python_files="test_*.py *_test.py" --collect-only` để đảm bảo 100% test cases hợp lệ về cú pháp.
+   - Chạy `pytest "workspace/issues/{issueKey}/test/steps" -o python_files="test_*.py *_test.py" --collect-only` và `node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-lint.js {issueKey}` (xác minh cú pháp, số test, parity `@security` và `@pytest.mark.parametrize`).
    - Bàn giao mã test và hướng dẫn chạy `/qa-run-test {issueKey}` để thực thi toàn trình và xuất báo cáo.
 
 ## Output

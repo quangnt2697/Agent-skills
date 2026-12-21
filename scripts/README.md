@@ -10,7 +10,7 @@ Thư mục `scripts/` chứa toàn bộ các công cụ dòng lệnh (CLI), kị
 scripts/
 ├── README.md                 # Tài liệu tổng quan cấu trúc & hướng dẫn sử dụng scripts
 │
-├── tests/                    # Toàn bộ Unit Test Suite (43 file test suites, 322 test cases)
+├── tests/                    # Toàn bộ Unit Test Suite (44 file test suites, 337 test cases)
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
@@ -35,7 +35,8 @@ scripts/
 │   ├── n8n-client-test.js           # Kiểm thử n8n fast-path client, CA certs & retry logic
 │   ├── no-mattermost-test.js        # Kiểm thử ngăn chặn rò rỉ cấu hình Mattermost cũ
 │   ├── qa-init-test.js              # Kiểm thử khởi tạo thư mục test, fixtures & scaffolding
-│   ├── qa-validate-test.js          # Kiểm thử quy tắc checklist & BDD syntax
+│   ├── qa-lint-test.js              # Kiểm thử lint mã test & parity @security/@validation/@pytest.mark.parametrize
+│   ├── qa-validate-test.js          # Kiểm thử quy tắc checklist, Input Field Inventory, security 4 nền tảng & BDD syntax
 │   ├── repo-sync-test.js            # Kiểm thử remote-mirror sync toàn bộ nhánh local & 2-tier scanning
 │   ├── review-diff-validator-test.js# Kiểm thử đối chiếu dòng code review với git diff
 │   ├── run-evals-test.js            # Kiểm thử runner đánh giá trigger rank-1
@@ -104,7 +105,10 @@ scripts/
 ├── evals/                    # Runner đánh giá chất lượng kỹ năng (Routing & Behavioral Evals)
 │   └── run-evals.js                 # Runner thực thi Tier 2 (lexical trigger) & Tier 3 (behavioral)
 │
-├── qa/                       # Tiện ích hỗ trợ QA Automation & quét tái sử dụng
+├── qa/                       # Tiện ích hỗ trợ QA Automation, kiểm định Gherkin/Test & quét tái sử dụng
+│   ├── check-sdk.js                 # Kiểm tra môi trường SDK openapi-tyk/Python trước khi sinh mã test
+│   ├── qa-lint.js                   # Lint mã test Pytest/Playwright, Web UI locator gate & parity @security/@validation
+│   ├── qa-validate.js               # Kiểm định Gherkin, traceability, 3-tier AC, Input Field Inventory & security 4 nền tảng
 │   └── reuse-scan.js                # Quét và gợi ý tái sử dụng class/fixture/helper có sẵn (tích hợp AST outline)
 │
 ├── lib/                      # Các thư viện dùng chung cốt lõi (14 Core Libraries)
@@ -142,7 +146,7 @@ scripts/
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm test` | Chạy toàn bộ pipeline: 10 validators + 43 unit test suites (322 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm test` | Chạy toàn bộ pipeline: 10 validators + 44 unit test suites (337 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
 | `npm run lint` | Alias của `npm run validate` | `npm run validate` |
 | `npm run pretest` | Alias chuẩn bị kiểm thử (tự động build commands & Codex metadata) | `npm run build` |
 | `npm run validate` | Chạy toàn bộ 10 cổng kiểm định hệ thống | Cả 10 script kiểm định dưới đây |
@@ -156,7 +160,7 @@ scripts/
 | `npm run validate:icons` | Gate 8: Kiểm tra thư viện icon gallery của flowchart | `node plugins/ba-po/skills/ba-design-flowchart/assets/build_icons_gallery.mjs --check` |
 | `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 36 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
 | `npm run validate:tokens` | Gate 10: Kiểm định ngân sách token cho 32 file SKILL.md | `node scripts/validators/validate-skill-tokens.js` |
-| `npm run test:unit` | Thực thi toàn bộ 43 file unit test suites (322 test cases) | `node --test scripts/tests/*-test.js` |
+| `npm run test:unit` | Thực thi toàn bộ 44 file unit test suites (337 test cases) | `node --test scripts/tests/*-test.js` |
 | `npm run evals` | Đo lường độ nhạy kích hoạt kỹ năng (Rank-1 trigger rate ≥ 90%) | `node scripts/evals/run-evals.js --min-rank1 90` |
 
 ### 2. Quản lý Không gian Làm việc & Snapshot (Workspace & Checkpoints)

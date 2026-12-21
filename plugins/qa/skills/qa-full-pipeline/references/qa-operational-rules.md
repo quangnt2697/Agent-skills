@@ -16,8 +16,10 @@ Tài liệu này chứa các quy tắc sống còn mà QA Agent **bắt buộc**
 - **Log chuẩn:** Tuân thủ [test_logging_guidelines.md](../../qa-auto-design/references/test_logging_guidelines.md) — format `[TIMESTAMP] [LEVEL] [SERVICE] [TRACE_ID] - MESSAGE | CONTEXT`, 4 quy tắc vàng, 4 thẻ tiếng Việt.
 - **Order State Transitions:** Chi tiết trong [order_state_testing.md](../../qa-auto-design/references/order_state_testing.md).
 
-## 4. Thiết Kế Kịch Bản BDD Gherkin
+## 4. Thiết Kế Kịch Bản BDD Gherkin, Input Validation & Bảo Mật 4 Nền Tảng
 - **Quy tắc Tham số hóa Đa sàn / Đa mã (Multi-Symbol Parameterization):** Khi kiểm thử tính năng liên quan đến từ 2 sàn hoặc 2 mã chứng khoán có đặc thù phiên/khung giờ/topic khác nhau, **BẮT BUỘC** phải tách riêng Scenario độc lập hoặc sử dụng `Scenario Outline` kèm bảng `Examples` tham số hóa chi tiết. **CẤM TUYỆT ĐỐI** viết scenario gộp chung làm mờ ranh giới thời gian và kênh dữ liệu.
+- **Input Field Inventory & 14 Loại Field (API / WS):** Trước khi viết `checklist.md` và `.feature` cho API/WS, BẮT BUỘC kiểm kê 100% trường request và phủ đủ các ca validate/edge/negative theo `plugins/qa/skills/qa-test-design/references/input-validation-matrix.md` (Single-Field Mutation + Cross-Field, ánh xạ 1-1 sang `@pytest.mark.parametrize` ở `qa-auto-design`).
+- **Bảo mật 4 Nền Tảng (`@security`):** Mọi task có bề mặt **API / WebSocket / Web UI / Mobile App** BẮT BUỘC phủ đủ nhóm kiểm thử bảo mật tương ứng theo `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md` (Auth/IDOR/BFLA/Mass Assignment/Injection/TOCTOU/CSWSH/XSS/Cookie-Storage/MASVS Biometric-DeepLink-Pinning) và assert không rò rỉ stack trace/PII trong code automation.
 
 ## 5. Cơ Chế Phân Loại Lỗi Thông Minh (Smart Failure Triage & Self-Fix Gate)
 Khi thực thi test (`qa-run-test` trong `qa-full-pipeline`), nếu test fail, Agent BẮT BUỘC phân loại lỗi theo 3 nhóm trước khi quyết định hành động:

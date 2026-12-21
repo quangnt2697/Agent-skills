@@ -220,3 +220,31 @@ Dành cho các ứng dụng tích hợp LLM / AI Agent. Tham khảo [OWASP GenAI
 ### 14.3. OAuth / JWT & Token Hygiene
 - [ ] **Token Replay & Revocation:** OTP/2FA và refresh token có single-use + TTL ngắn + hủy ngay sau khi dùng/logout không?
 - [ ] **Evidence Hygiene trong Log/Audit:** Toàn bộ `Authorization`, `Cookie`, `otp`, `apiSecret`, số CCCD/tài khoản ngân hàng có được mask trước khi ghi log ứng dụng hoặc báo cáo QA/Security không?
+
+---
+
+## 15. WebSocket Security & Mobile App Security (OWASP MASVS)
+
+### 15.1. WebSocket Security (WS / WSS / MDDS / Trading Stream)
+- [ ] **WSS & Handshake Auth:** Bắt buộc `wss://` trên môi trường mạng công khai; xác thực token ngay tại bước handshake (`401`/`403`), từ chối message trước khi auth hoàn tất.
+- [ ] **CSWSH & Origin Validation:** Kiểm tra header `Origin` theo allowlist ở server (đặc biệt khi dùng cookie/session auth) để chống Cross-Site WebSocket Hijacking.
+- [ ] **Topic Authorization & IDOR (Subscription Hijacking):** Xác minh `accountNo` thuộc sở hữu phiên hiện tại và quyền tier (`normal`/`vip`/`ultimate`) cho từng kênh `subscribe`; chặn wildcard trái phép (`*`, `#`, `order_events.*`).
+- [ ] **Mid-Session Token Revocation:** Có lắng nghe sự kiện logout/thu hồi token để chủ động đóng socket (`4001`/`1008`) hoặc dừng push dữ liệu riêng tư không?
+- [ ] **Frame Size & Flooding Guard:** Có giới hạn `maxFrameSize` (đóng `1009`), giới hạn số kết nối đồng thời, rate limit message/sec và xử lý an toàn frame JSON/MsgPack hỏng không?
+
+### 15.2. Mobile App Security (iOS & Android — OWASP MASVS)
+- [ ] **Biometrics, PIN & OTP:** Kết quả FaceID/TouchID gắn với Keychain/Keystore cryptographic object (không chỉ boolean flag client); sai PIN vượt ngưỡng khóa tạm thời; giao dịch nhạy cảm bắt buộc SmartOTP single-use; logout thu hồi token server-side.
+- [ ] **Local Storage & Logcat/Console Hygiene:** Không lưu plaintext mật khẩu/PIN/OTP/token/CCCD trong `SharedPreferences`/`UserDefaults`/SQLite/Cache; không in thông tin nhạy cảm ra `Logcat`/`NSLog`/Crashlytics.
+- [ ] **Screen Capture & Clipboard:** Màn hình số dư/PIN/OTP/eKYC bật `FLAG_SECURE` (Android) và privacy blur khi vào App Switcher (iOS/Android); trường nhạy cảm chặn copy hoặc tự xóa clipboard.
+- [ ] **Deep Link, Universal Link & WebView:** Validate toàn bộ tham số Deep Link trước khi định tuyến/gọi API; WebView chỉ cho phép allowlist domain tin cậy, tắt `setAllowFileAccess`/`javascript:` scheme nguy hiểm, không nhúng token lên URL query.
+- [ ] **Transport & Lifecycle:** Chặn HTTP cleartext (`usesCleartextTraffic="false"` / ATS); bật SSL/Certificate Pinning fail-closed (nếu áp dụng); đưa app về background vượt idle timeout bắt buộc re-auth.
+
+---
+
+## 16. Ánh Xạ Sang Kịch Bản Kiểm Thử QA (Security-to-QA Handoff)
+
+Khi cần chuyển hóa các hạng mục bảo mật trên (API / WS / Web / Mobile) và kiểm định đầu vào theo từng loại field sang `checklist.md`, `{issueKey}.feature` và automation test:
+- **Thiết kế Checklist & Gherkin (`qa-test-design`):**
+  - Bộ quy tắc sinh kịch bản bảo mật 4 nền tảng: `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md`
+  - Ma trận validate 14 loại input field API/WS: `plugins/qa/skills/qa-test-design/references/input-validation-matrix.md`
+- **Sinh mã Automation (`qa-auto-design`):** `plugins/qa/skills/qa-auto-design/references/automation_rules.md` (Section 3.7).

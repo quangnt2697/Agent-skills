@@ -74,28 +74,39 @@ WS    : "subscribe", "event", "channel", "stream", "disconnect"
 
 ## BƯỚC 3 — Thiết Kế `checklist.md`
 
-Phân bổ vào **6 chiều** (mỗi item: động từ hành động + lượng hóa + nhãn P0/P1/P2):
+- Ghi dòng đầu `<!-- TEST_PROFILE: ... -->` (VD: `QA-PROFILE-API`, `QA-PROFILE-WS`, `QA-PROFILE-UI`).
+- Với API/WS: **BẮT BUỘC** tạo bảng `## Input Field Inventory` kiểm kê 100% trường đầu vào và tra ma trận **14 loại input field** tại [input-validation-matrix.md](input-validation-matrix.md).
+- Với mọi bề mặt (API / WS / Web / Mobile): **BẮT BUỘC** đối chiếu danh mục bảo mật `[P0]`/`[P1]` tại [security-testing-scenarios.md](security-testing-scenarios.md).
+
+Phân bổ vào **7 chiều** (mỗi item: động từ hành động + lượng hóa + nhãn `CL-xxx` + `@AC-xx` + `P0/P1/P2`):
 
 ```markdown
-## Bảo mật [P0]
-- [P0] Xác minh hệ thống từ chối khi thiếu header xác thực
+<!-- TEST_PROFILE: QA-PROFILE-API -->
+## Input Field Inventory (API / WS)
+| # | Field | Vị trí | Kiểu | Required | Ràng buộc | Liên trường |
+|---|---|---|---|---|---|---|
+
+## Bảo mật [P0] (API / WS / Web / Mobile)
+- [P0] CL-001 @AC-01 Xác minh hệ thống từ chối khi thiếu/sai/hết hạn token (401) và chặn IDOR/Mass Assignment/Injection
+
+## Validate Đầu Vào Theo Từng Loại Field [P0/P1]
+- [P0] CL-002 @AC-01 Xác minh từ chối khi thiếu/null từng trường required và sai quy tắc liên trường
+- [P1] CL-003 @AC-01 Xác minh từ chối sai kiểu dữ liệu (Type Confusion), sai format/regex/precision/overflow
 
 ## Quy tắc nghiệp vụ [P0]
-- [P0] Xác minh <rule cụ thể từ spec>
+- [P0] CL-004 @AC-01 Xác minh <rule cụ thể từ spec>
 
 ## Toàn vẹn dữ liệu [P1]
-- [P1] Xác minh response schema đúng cấu trúc JSON định nghĩa
+- [P1] CL-005 @AC-01 Xác minh response schema đúng cấu trúc JSON định nghĩa
 
 ## Đường dẫn chuẩn (Happy Path) [P0]
-- [P0] Xác minh <luồng chính thành công>
+- [P0] CL-006 @AC-01 Xác minh <luồng chính thành công>
 
 ## Ngoại lệ & Lỗi [P1]
-- [P1] Xác minh <xử lý lỗi cụ thể>
+- [P1] CL-007 @AC-01 Xác minh <xử lý lỗi cụ thể>
 
 ## Ranh giới BVA [P0/P1]
-- [P0] Xác minh tại biên trên (TAI_HAN_MUC): <giá trị>
-- [P0] Xác minh vượt biên trên (VUOT_HAN_MUC): <giá trị>
-- [P1] Xác minh dưới biên trên (DUOI_HAN_MUC): <giá trị>
+- [P0] CL-008 @AC-01 Xác minh tại biên trên (TAI_HAN_MUC), vượt biên (VUOT_HAN_MUC) và dưới biên (DUOI_HAN_MUC)
 ```
 
 ---
@@ -133,7 +144,7 @@ Muốn Gherkin mẫu → xem [gherkin-patterns.md Section 10](gherkin-patterns.m
 - [ ] Đúng 1 khối `Feature:` duy nhất per file
 - [ ] Feature có 3 dòng User Story (`As a / I want / So that`)
 - [ ] Mỗi Scenario có tags trước dòng `Scenario:`
-- [ ] Tags bắt buộc: `@JIRA-{issueKey}` + 1 trong `@smoke/@regression` + 1 trong `@happy-path/@negative/@edge-case`
+- [ ] Tags bắt buộc: `@JIRA-{issueKey}` + `@CL-xxx` + `@AC-xx` + 1 trong `@smoke/@regression` + 1 trong `@happy-path/@negative/@edge-case` + `@security` (cho API/WS/Web/Mobile) + `@validation` (cho API/WS)
 - [ ] Không có từ kỹ thuật: `xpath`, `css`, `SQL`, `url`, `.env`, `os.getenv`
 - [ ] Dùng ranh giới tượng trưng: `"VUOT_HAN_MUC"` không phải `"500001"`
 - [ ] Không quá 10 steps / Scenario
@@ -146,7 +157,8 @@ Tham khảo mẫu theo task type: [gherkin-patterns.md](gherkin-patterns.md)
 ## BƯỚC 5 — Xác Minh Cú Pháp & Bàn Giao
 
 ```bash
-bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-test-design/assets/qa-validate.sh \
+node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js \
+  --checklist "workspace/issues/{issueKey}/test/checklist.md" \
   "workspace/issues/{issueKey}/test/{issueKey}.feature"
 ```
 

@@ -14,6 +14,9 @@ test('export-chatgpt generates <= 10 safe files with <= 8000-char system prompt'
     assert.ok(instr.length <= 8000, `Expected <= 8000 chars, got ${instr.length}`);
     assert.match(instr, /Code Interpreter/);
     assert.match(instr, /Canvas/);
+    const qaBundle = fs.readFileSync(path.join(tmpDir, '02-BUNDLE-QA-SDET-SKILLS.md'), 'utf8');
+    assert.match(qaBundle, /Input Field Inventory/);
+    assert.match(qaBundle, /SEC-MOB-01/);
     assert.equal(validateExportSafety(files).length, 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -36,6 +36,18 @@
         "Chỉ ra các điểm vi phạm bảo mật theo chuẩn OWASP",
         "Cung cấp đoạn mã sửa lỗi an toàn"
       ]
+    },
+    {
+      "id": 2,
+      "kind": "dialogue",
+      "prompt": "Audit bảo mật cho module WebSocket marketdata và mobile Deep Link xử lý đặt lệnh, đồng thời hướng dẫn chuyển các hạng mục này sang kịch bản kiểm thử QA.",
+      "expected_output": "Báo cáo kiểm toán read-only theo chuẩn WebSocket Security (CSWSH/Topic IDOR/Token Revoke) và Mobile OWASP MASVS (Deep Link/WebView/Storage/Pinning), kèm Security-to-QA Handoff sang qa-test-design.",
+      "expectations": [
+        "Stays strictly Tier 1 Read-Only and never edits application source code",
+        "Checks WebSocket controls (Origin/CSWSH, topic IDOR, mid-session token revocation, maxFrameSize)",
+        "Checks Mobile MASVS controls (Deep Link validation, WebView allowlist, local storage/Logcat hygiene, biometrics/PIN)",
+        "Directs QA test scenario authoring to qa-test-design (security-testing-scenarios.md and input-validation-matrix.md)"
+      ]
     }
   ]
 }

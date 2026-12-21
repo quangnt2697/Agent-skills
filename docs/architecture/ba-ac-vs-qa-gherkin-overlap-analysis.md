@@ -66,14 +66,15 @@ Feature: Đặt lệnh giới hạn (LO) trên tiểu khoản giao dịch
 ## 🧪 2. QA/SDET: Executable BDD Gherkin Trong `qa-test-design` (`test/{issueKey}.feature`)
 
 Khi nhận bàn giao `spec/final.md` hoặc `spec/refined.md` từ BA, kỹ năng `qa-test-design` thực hiện 2 giai đoạn:
-1. Thiết kế `test/checklist.md` để phân tích toàn bộ phân vùng tương đương (EP), giá trị biên (BVA: `min-1`, `min`, `max`, `max+1`) và ma trận 4 sàn chứng khoán.
+1. Thiết kế `test/checklist.md` theo **7 trục kiểm thử**: lập bảng `## Input Field Inventory` (14 loại input field API/WS), phân tích phân vùng tương đương (EP), giá trị biên (BVA: `min-1`, `min`, `max`, `max+1`), ma trận 4 sàn chứng khoán và bộ kiểm thử bảo mật 4 nền tảng (**API / WebSocket / Web UI / Mobile App**).
 2. Chuyển hóa thành file `test/{issueKey}.feature` (**Executable BDD Gherkin**) sẵn sàng để đẩy lên **Squash TM** (`/qa-squash-push`) và sinh code Automation (`/qa-auto-design`).
 
 ### Đặc điểm của QA Executable Gherkin
-- ✅ Có đầy đủ **`@tags` phân loại và truy vết** (`@G3PTP-xxx`, `@BR-01`, `@P0`, `@HOSE`, `@HNX`, `@UPCOM`, `@DERIVATIVES`).
+- ✅ Có đầy đủ **`@tags` phân loại và truy vết** (`@JIRA-xxx`, `@CL-xxx`, `@AC-xx`, `@P0`, `@validation`, `@security`, `@negative`, `@edge-case`, `@api`/`@websocket`/`@web-ui`/`@mobile`).
+- ✅ Áp dụng **Ma trận 14 loại Input Field** (`input-validation-matrix.md` — Single-Field Mutation + Cross-Field) và **Bảo mật 4 nền tảng** (`security-testing-scenarios.md` — Auth/IDOR/Mass Assignment/Injection/TOCTOU/CSWSH/XSS/MASVS).
 - ✅ Áp dụng **Quy tắc Tham số hóa Đa sàn / Đa mã (Multi-Symbol Parameterization)**: Bắt buộc dùng `Scenario Outline` kèm bảng `Examples` chi tiết cho từng sàn (HOSE ±7%, HNX ±10%, UPCoM ±15%, Phái sinh) với khung giờ, bước giá (tick size) và lô giao dịch riêng biệt.
 - ✅ Sử dụng **100% dữ liệu kiểm thử thực tế** truy vấn từ Metabase UAT / TimescaleDB (`security_definition_v3` hoặc qua n8n `/webhook/securities-fixture` & `/webhook/securities-rule-matrix`).
-- ✅ Được kiểm định tự động qua linter nghiệp vụ (`qa-validate.sh` và `/webhook/qa-domain-lint`).
+- ✅ Được kiểm định tự động qua cổng cứng `scripts/qa/qa-validate.js --checklist` (traceability, 3-tier AC, security & input validation coverage) và `/webhook/qa-domain-lint`.
 
 ### Ví dụ Chuẩn của QA/SDET (Chuyển hóa & Mở rộng từ AC của BA)
 
@@ -138,14 +139,14 @@ Feature: Kiểm thử đặt lệnh giới hạn (LO) đa sàn theo quy định 
                      │
                      ▼ (Handoff qua workspace/issues/{issueKey}/spec/)
 [QA/SDET: /qa-test-design]
-   ├── Bước 1: Tạo test/checklist.md (phân rã EP, BVA, ma trận đa sàn từ [BR-*] và AC)
+   ├── Bước 1: Tạo test/checklist.md (Input Field Inventory 14 loại field, EP/BVA, bảo mật 4 nền tảng, ma trận đa sàn)
    ├── Bước 2: Truy vấn dữ liệu thật từ Metabase/TimescaleDB & /webhook/securities-rule-matrix
-   └── Bước 3: Sinh test/{issueKey}.feature (Executable Gherkin có @tags + Scenario Outline + Examples)
+   └── Bước 3: Sinh test/{issueKey}.feature (Executable Gherkin có @tags + @validation + @security + Scenario Outline) → qa-validate.js exit 0
                      │
                      ▼
 [QA/SDET: /qa-squash-push & /qa-auto-design]
    ├── Đồng bộ lên Squash TM Campaign
-   └── Kết hợp test/{issueKey}.feature + spec/testability-manifest.json + sdk-map.json ➔ Sinh code test POM
+   └── Kết hợp test/{issueKey}.feature + spec/testability-manifest.json + sdk-map.json ➔ Sinh code test POM/Pytest (100% parity @security & @pytest.mark.parametrize, qa-lint.js exit 0)
 ```
 
 ---

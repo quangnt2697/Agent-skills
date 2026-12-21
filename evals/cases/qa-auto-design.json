@@ -79,6 +79,18 @@
         "Does not copy mock numbers from Few-shot examples",
         "Recommends invoking ba-interview-me to clarify acceptance criteria"
       ]
+    },
+    {
+      "id": 4,
+      "kind": "dialogue",
+      "prompt": "Sinh mã Pytest automation từ file .feature có Scenario Outline @validation (nhiều loại input field) và các scenario @security (IDOR, Mass Assignment, CSWSH).",
+      "expected_output": "Mã test dùng @pytest.mark.parametrize với Single-Field Mutation, gắn @pytest.mark.security / @pytest.mark.validation, assert không rò rỉ stack trace và pass qa-lint.js.",
+      "expectations": [
+        "Maps 100% of @validation Scenario Outline Examples rows to @pytest.mark.parametrize with explicit ids and Single-Field Mutation",
+        "Marks security tests with @pytest.mark.security covering IDOR, Mass Assignment, and WS CSWSH/Topic IDOR",
+        "Asserts Security Negative Invariants (no stack trace, SQL, or sensitive PII leakage in error responses)",
+        "Verifies syntax and parity with pytest --collect-only and scripts/qa/qa-lint.js"
+      ]
     }
   ]
 }

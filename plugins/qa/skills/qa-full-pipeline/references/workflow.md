@@ -9,12 +9,13 @@ Phase 0: Validation (Pre-flight)
          └─ Check spec/final.md exists from BA/PO
 
 Phase 1: Test Design (qa-test-design)
-         ├─ Generate Checklist
-         └─ Generate Gherkin (.feature files) + qa-validate.js (exit 0)
+         ├─ Generate Checklist (+ Input Field Inventory cho API/WS & Security 4 nền tảng)
+         └─ Generate Gherkin (.feature files) + qa-validate.js --checklist (exit 0)
 
 Phase 2: Test Automation (qa-auto-design)
          ├─ Recon & Generate POM/Service
-         ├─ Generate test_*.py
+         ├─ Generate test_*.py (100% parity @security & @validation parametrize)
+         ├─ Verify: pytest --collect-only & qa-lint.js (exit 0)
          └─ Self-fix loop (syntax errors tối đa 1 vòng)
 
 Phase 3: Test Execution (qa-run-test)
@@ -68,9 +69,9 @@ Theo hợp đồng tự trị (`autonomy-contract.md`), tự động chạy ti�
 
 ## 7. Verification Checklist (Xác minh kết thúc)
 - [ ] Cả 4 phase đều có artifact tồn tại.
-- [ ] `qa-validate.sh` exit code = 0.
+- [ ] `qa-validate.js --checklist` exit code = 0 (đạt traceability, 3-tier AC coverage, security 4 nền tảng và `Input Field Inventory` cho API/WS).
 - [ ] Số scenario trong `.feature` $\ge$ số mục P0 trong checklist.
-- [ ] Số test case ở Phase 2 $\ge$ số scenario.
+- [ ] `pytest --collect-only` và `qa-lint.js` exit code = 0 (số test case $\ge$ số scenario, bảo toàn `@pytest.mark.security` và `@pytest.mark.parametrize`).
 - [ ] Có kết quả thực thi thật ở Phase 3 (tổng test > 0).
 - [ ] `trace-check.js --stage=all` đã chạy, `trace/matrix.md` tồn tại.
 - [ ] Squash push chỉ chạy sau khi pass rate ≥ 90% (hoặc bị bỏ qua bởi `--no-squash`).

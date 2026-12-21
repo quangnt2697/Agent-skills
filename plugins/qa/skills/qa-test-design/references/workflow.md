@@ -13,24 +13,27 @@
 
 ### Giai đoạn 1: Thiết kế Checklist Thực thi (`checklist.md`)
 - **Nguồn:** Đọc `workspace/issues/{issueKey}/spec/final.md`.
-- **Phân loại:** Phân bổ vào 6 chiều kiểm thử chuẩn (Bảo mật, Quy tắc, Toàn vẹn, Dữ liệu, Đường dẫn, Ngoại lệ).
-- **Nguyên tắc:** Mỗi item viết bắt đầu bằng động từ hành động, lượng hoá rõ, gán nhãn [P0], [P1], hoặc [P2].
+- **Kiểm kê trường đầu vào (API / WS):** Bắt buộc lập bảng `## Input Field Inventory` liệt kê 100% trường request và áp dụng đủ **14 loại quy tắc validate** trong [input-validation-matrix.md](input-validation-matrix.md).
+- **Bảo mật 4 nền tảng (API / WS / Web / Mobile):** Áp dụng đầy đủ danh mục `[P0]`/`[P1]` trong [security-testing-scenarios.md](security-testing-scenarios.md) khớp với `TEST_PROFILE` của task.
+- **Phân loại:** Phân bổ vào 7 chiều kiểm thử chuẩn (Bảo mật 4 nền tảng, Validate theo từng loại Field, Quy tắc nghiệp vụ, Toàn vẹn dữ liệu, Đường dẫn chuẩn, Ranh giới BVA, Ngoại lệ & Resilience).
+- **Nguyên tắc:** Mỗi item viết bắt đầu bằng động từ hành động, lượng hoá rõ, gán nhãn `[P0]`, `[P1]`, hoặc `[P2]` và ánh xạ `@AC-xx`.
 - **Output:** `workspace/issues/{issueKey}/test/checklist.md`
 
 ### Giai đoạn 2: Thiết kế Kịch bản BDD Gherkin (`{issueKey}.feature`)
 - **Đúng 1 file `.feature`** duy nhất cho toàn bộ task.
 - Chứa 1 khối `Feature:` kèm 3 dòng User Story (As a / I want / So that).
-- Ánh xạ 1-1 từ Checklist sang Gherkin.
-- Gắn tag bắt buộc: `@smoke`, `@regression`, `@happy-path`, `@negative`, `@tier`, `@JIRA-{issueKey}`, `@domain-securities`.
+- Ánh xạ 1-1 từ Checklist sang Gherkin qua `@CL-xxx` và `@AC-xx`.
+- Gắn tag bắt buộc: `@smoke`/`@regression`, `@happy-path`/`@negative`/`@edge-case`, `@validation` (cho API/WS), `@security` (cho API/WS/Web/Mobile), `@api`/`@websocket`/`@web-ui`/`@mobile`, `@JIRA-{issueKey}`, `@domain-securities`.
+- Dùng `Scenario Outline` + `Examples` cho ma trận validate input (mỗi dòng kiểm thử 1 biến lỗi trên nền payload hợp lệ) và các vector bảo mật.
 - Bọc payload JSON vào doc strings (`"""..."""`), không viết trên 1 dòng dài.
 - **Output:** `workspace/issues/{issueKey}/test/{issueKey}.feature`
 
 ### Giai đoạn 3: Xác minh Cú pháp & Bàn giao
-Chạy script kiểm tra định dạng Gherkin:
+Chạy script kiểm tra định dạng Gherkin, traceability, security & validation coverage:
 ```bash
-bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-test-design/assets/qa-validate.sh "workspace/issues/{issueKey}/test/{issueKey}.feature"
+node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js --checklist "workspace/issues/{issueKey}/test/checklist.md" "workspace/issues/{issueKey}/test/{issueKey}.feature"
 ```
-- Nếu lỗi: Kích hoạt Self-fix Loop (sửa lỗi $\le$ 3 vòng).
+- Nếu lỗi: Kích hoạt Self-fix Loop (tối đa 1 vòng duy nhất theo `autonomy-contract.md`).
 - Nếu pass: Gợi ý chạy `/qa-auto-design {issueKey}` hoặc `/qa-squash-push {issueKey}`.
 
 ## 3. Anti-patterns (Cấm kỵ)
@@ -48,13 +51,13 @@ bash ${AGENT_SKILLS_HOME:-.}/plugins/qa/skills/qa-test-design/assets/qa-validate
 - Bỏ qua bước xác minh `qa-validate.sh`.
 
 ## 5. Xác minh (Verification Checklist)
-- [ ] Tồn tại `checklist.md` (đủ 6 chiều, gán P0/P1/P2).
+- [ ] Tồn tại `checklist.md` (có `<!-- TEST_PROFILE: ... -->`, bảng `Input Field Inventory` cho API/WS, đủ bảo mật 4 nền tảng phù hợp, gán P0/P1/P2).
 - [ ] Đã thực hiện data grounding, có file `data-grounding.json` trong `test/fixtures/`.
 - [ ] Tồn tại `{issueKey}.feature` (1 khối Feature, có User Story).
-- [ ] Mọi Scenario ánh xạ 1-1 về checklist, có gắn tags chuẩn.
+- [ ] Mọi Scenario ánh xạ 1-1 về checklist, có gắn tags chuẩn (`@security`, `@validation`, `@negative`, `@edge-case`, `@boundary`).
 - [ ] Dùng ranh giới tượng trưng (`TAI_HAN_MUC`).
 - [ ] Dữ liệu định danh đã được grounded vào UAT hoặc có nhãn `[DATA-ASSUMED]`.
 - [ ] Sạch bóng biến code, selector, query SQL.
-- [ ] Pass 100% khi chạy `qa-validate.sh`.
+- [ ] Pass 100% khi chạy `qa-validate.js`.
 
 ---

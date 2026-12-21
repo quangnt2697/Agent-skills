@@ -122,17 +122,12 @@ def step_impl(context):
 
 ---
 
-### Security Test: Thuộc Security-Auditor (hoặc QA)
+### Security Test: Phối Hợp Security-Auditor (White-box Audit) + QA/SDET (Black/Grey-box `@security`)
 
-**Khi nào:**
-- Penetration testing
-- Vulnerability scanning
-- Auth/authorization testing
-
-**Ai viết:**
-- ✅ Security-Auditor persona (agent)
-- ✅ QA có thể viết basic security tests (SQL injection, XSS)
-- ✅ DEV fix vulnerabilities found
+**Phân tách rõ ranh giới:**
+- **Security-Auditor (`security-code-audit` — Tier 1 Read-Only):** Quét tĩnh mã nguồn, dependencies, luồng tainted data `Source → Sink` theo 16 danh mục (OWASP Top 10, Fintech/GraphQL TOCTOU, WebSocket Security, Mobile OWASP MASVS) và xuất `security-audit-report.md` / `findings.json`.
+- **QA/SDET (`qa-test-design` + `qa-auto-design`):** Thiết kế và tự động hóa các kịch bản kiểm thử bảo mật thực thi trên UAT cho **4 nền tảng (API / WebSocket / Web UI / Mobile App)** theo `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md` và **14 loại input field API/WS** theo `input-validation-matrix.md` (Auth/IDOR/BFLA/Mass Assignment/Injection/TOCTOU/CSWSH/XSS/Cookie-Storage/MASVS Biometric-DeepLink-Pinning), kiểm định parity qua `qa-validate.js` & `qa-lint.js`.
+- **DEV:** Vá lỗ hổng bảo mật trong mã nguồn ứng dụng dựa trên báo cáo audit hoặc bug từ QA.
 
 ---
 

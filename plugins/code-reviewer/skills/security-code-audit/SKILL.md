@@ -34,6 +34,7 @@ Quét mã nguồn phát hiện lỗ hổng OWASP Top 10 & Fintech/GraphQL/TOCTOU
 - **Khi KHÔNG sử dụng:**
   - Review kiến trúc, clean code và coverage nghiệp vụ → Dùng `cr-review-code-and-quality`.
   - Đơn giản hóa mã nguồn hoặc dọn dẹp test code → Dùng `cr-code-simplification`.
+  - Thiết kế kịch bản kiểm thử bảo mật & validate input (API/WS/Web/Mobile) trong `checklist.md` / `.feature` → Dùng `qa-test-design` (`plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md` và `plugins/qa/skills/qa-test-design/references/input-validation-matrix.md`).
   - Penetration testing trên môi trường live hoặc quét hạ tầng mạng máy chủ.
 
 ## 2. Quy Trình Thực Hiện & Kiến Trúc 6 Pha Chống Ảo Giác
@@ -57,7 +58,7 @@ Quét mã nguồn phát hiện lỗ hổng OWASP Top 10 & Fintech/GraphQL/TOCTOU
 ## 3. Tài Nguyên Mở Rộng (Level 3 - Progressive Disclosure)
 - 📖 [audit-phases.md](references/audit-phases.md): Chi tiết 6 pha, hợp đồng prompt Verifier độc lập, 7-Question Validation Gate và Evidence Hygiene.
 - 📖 [finding-schema.json](references/finding-schema.json): JSON Schema chuẩn cho `coverage-ledger.json` và `findings.json`.
-- 📖 [security-checklist.md](references/security-checklist.md): Bảng kiểm 13 danh mục OWASP, STRIDE, GraphQL/IDOR và Race Condition (TOCTOU) Fintech.
+- 📖 [security-checklist.md](references/security-checklist.md): Bảng kiểm 16 danh mục OWASP, STRIDE, GraphQL/IDOR, Race Condition (TOCTOU) Fintech, WebSocket Security, Mobile MASVS và Security-to-QA Handoff.
 
 ## 4. Quy Tắc Output File (Output File Rules)
 

@@ -16,16 +16,19 @@ KHÔNG được bỏ qua Giai đoạn 1 — checklist là nguồn sự thật du
 ## Quy trình
 
 1. **Giai đoạn 1: Thiết kế Checklist thực thi:**
-   - Phân nhóm theo 6 chiều kiểm thử (Bảo mật P0, Quy tắc nghiệp vụ P0, Happy path P0, Validation P1, Routing P1, Edge cases P2).
-   - Viết từng item bắt đầu bằng động từ hành động, lượng hoá cụ thể, gán nhãn P0/P1/P2.
+   - Ghi header `<!-- TEST_PROFILE: ... -->` (`QA-PROFILE-API`, `QA-PROFILE-WS`, `QA-PROFILE-UI`, `QA-PROFILE-STATE`, ...).
+   - Với API / WebSocket: **BẮT BUỘC** lập bảng `## Input Field Inventory` kiểm kê 100% trường đầu vào và áp dụng đầy đủ **14 loại quy tắc validate** trong `plugins/qa/skills/qa-test-design/references/input-validation-matrix.md`.
+   - Với mọi bề mặt **API / WS / Web / Mobile**: **BẮT BUỘC** đối chiếu danh mục bảo mật `[P0]`/`[P1]` trong `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md`.
+   - Phân nhóm theo **7 chiều kiểm thử** (Bảo mật 4 nền tảng P0, Validate theo từng loại Field P0/P1, Quy tắc nghiệp vụ P0, Toàn vẹn dữ liệu P1, Đường dẫn chuẩn P0, Ranh giới BVA P0/P1, Ngoại lệ & Resilience P2).
+   - Viết từng item bắt đầu bằng động từ hành động, lượng hoá cụ thể, gán nhãn `CL-xxx`, `@AC-xx` và `P0/P1/P2`.
    - Lưu tại `workspace/issues/{issueKey}/test/checklist.md`.
 2. **Giai đoạn 2: Thiết kế Kịch bản BDD Gherkin:**
    - Ánh xạ 1-1 từ checklist sang scenarios Given/When/Then trong duy nhất 1 file `{issueKey}.feature`.
    - Viết bằng ngôn ngữ thuần nghiệp vụ (Ubiquitous Language), tuyệt đối không để lộ biến code/kỹ thuật.
-   - Sử dụng Ranh giới Tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`, `TRONG_NGUONG`) và BVA 3 giá trị cho tài chính.
+   - Sử dụng `Scenario Outline` + `Examples` (≥ 2 dòng/bảng, mỗi dòng chỉ làm sai đúng 1 trường trên nền hợp lệ) cho ma trận `@validation` và `@security`; dùng Ranh giới Tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`, `TRONG_NGUONG`) và BVA 3 giá trị cho tài chính.
    - Lưu tại `workspace/issues/{issueKey}/test/{issueKey}.feature`.
 3. **Giai đoạn 3: Xác minh Cú pháp & Bàn giao:**
-   - Chạy `node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js --checklist workspace/issues/{issueKey}/test/checklist.md workspace/issues/{issueKey}/test/{issueKey}.feature` và tự sửa lỗi cú pháp (Self-fix Loop ≤ 1 vòng duy nhất).
+   - Chạy `node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js --checklist workspace/issues/{issueKey}/test/checklist.md workspace/issues/{issueKey}/test/{issueKey}.feature` (kiểm định cú pháp, traceability, `@security` 4 nền tảng, `Input Field Inventory` & `@validation` API/WS) và tự sửa lỗi cú pháp (Self-fix Loop ≤ 1 vòng duy nhất).
    - Bàn giao 2 artifacts và hướng dẫn chạy `/qa-auto-design {issueKey}` để sinh code hoặc `/qa-squash-push {issueKey}` để đẩy lên Squash TM.
 
 ## Output

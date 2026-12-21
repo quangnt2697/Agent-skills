@@ -134,9 +134,13 @@ def test_ten_scenario(fixture_1, fixture_2):
     # [KẾT QUẢ] Assert + Log verdict
 ```
 
-**7 Assertions bắt buộc (REST API):** Request Schema → Status Code → Response Schema → Business Fields → Error Detail → SLA → Headers
+**7 Assertions bắt buộc (REST API):** Request Schema → Status Code → Response Schema → Business Fields → Error Detail (+ Security Negative Invariants: không lộ stack trace/SQL/PII) → SLA → Headers
 
 **8 Assertions bắt buộc (GraphQL):** HTTP Status Code → `errors` field → Response Schema → Selection Set Coverage → Business Fields → Error Message → SLA → Content-Type
+
+**Validation & Security Parity (Bắt buộc — xem [automation_rules.md Section 3.7](automation_rules.md)):**
+- Mọi `Scenario Outline` gắn `@validation` / `@negative` / `@edge-case` / `@security` PHẢI ánh xạ đủ 100% dòng `Examples:` sang `@pytest.mark.parametrize(..., ids=...)` (Single-Field Mutation — mỗi case chỉ làm sai đúng 1 trường, trừ Cross-Field).
+- Mọi kịch bản `@security` (API / WS / Web / Mobile) PHẢI gắn `@pytest.mark.security` và assert đầy đủ Security Invariants (không rò rỉ stack trace/PII, chặn IDOR/Mass Assignment/CSWSH/XSS/Deep Link trái phép).
 
 **Đối với Scenario `@data-accuracy` (Verify tính chính xác dữ liệu so với Metabase UAT):**
 - Đọc `data-grounding.json` → lấy tất cả item có `"kind": "accuracy-reference"`.
@@ -185,5 +189,6 @@ pytest "workspace/issues/{issueKey}/test/steps" \
 - [ ] Không hardcode URL, token, account, symbol trong code
 - [ ] Log format: `[TIMESTAMP] [LEVEL] [SERVICE] [TRACE_ID] - MESSAGE | CONTEXT`
 - [ ] Không dùng ký tự cây `├─`, `└─`, `▶` trong log
-- [ ] Mỗi Scenario trong `.feature` có đúng 1 test method tương ứng
+- [ ] Mỗi Scenario trong `.feature` có đúng 1 test method tương ứng (100% `@security` và `Scenario Outline` `@validation` được phủ đầy đủ bằng `@pytest.mark.parametrize`)
+- [ ] Mọi test lỗi/bảo mật đều assert không rò rỉ stack trace/SQL/PII (`assert_no_sensitive_leak`)
 - [ ] `# reuse-scan:` comment ở đầu `conftest.py` ghi rõ nguồn kế thừa
