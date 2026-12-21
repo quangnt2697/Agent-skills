@@ -67,6 +67,9 @@ metadata:
 
 - **Giai đoạn 3 (Sinh Mã Kiểm thử `test_*.py`):**
   - Ánh xạ 1-1 từng Scenario Gherkin thành test case. Sử dụng marker ID liên kết: `@pytest.mark.cl("CL-xxx")`.
+  - **Bao phủ 100% Validation / Edge / Negative / Security (BẮT BUỘC — xem [automation_rules.md Section 3.7](references/automation_rules.md)):**
+    - Mọi `Scenario Outline` gắn `@validation`, `@negative`, `@edge-case`, `@security` BẮT BUỘC ánh xạ đầy đủ từng dòng `Examples` sang `@pytest.mark.parametrize(..., ids=...)` kèm marker `@pytest.mark.validation` / `@pytest.mark.security` / `@pytest.mark.negative` / `@pytest.mark.edge_case`. **CẤM** rút gọn, gộp nhiều trường sai vào 1 payload đơn lẻ, hoặc bỏ sót dòng kiểm thử.
+    - Mọi test lỗi (`4xx`/`5xx`) và bảo mật BẮT BUỘC assert **Security Negative Invariants** (đúng `status_code` + `errorCode`/`message`, KHÔNG rò rỉ stack trace/SQL/PII, KHÔNG ghi đè trường Mass Assignment, KHÔNG trả dữ liệu chéo tài khoản IDOR/WS).
   - Gắn tag, decorator và áp dụng chuẩn ghi log 4 thẻ tiếng Việt (`[KỊCH BẢN]`, `[ĐẦU VÀO]`, `[HỆ THỐNG TRẢ RA]`, `[KẾT QUẢ]`).
   - Gắn comment `# test-intent: <mục tiêu>` đầu mỗi test function.
   - Toàn bộ tham số kiểm thử gọi từ `.env` hoặc fixture động. Cấm hardcode (`https?://`, `wss?://` ngoài `.env`).
@@ -86,7 +89,7 @@ metadata:
     pytest "workspace/issues/{issueKey}/test/steps" -o python_files="test_*.py *_test.py" --collect-only
     node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-lint.js {issueKey}
     ```
-  - `qa-lint.js` sẽ kiểm tra: Phủ đủ Scenario, cấm sleep/mock/hardcode, assert đúng tầng.
+  - `qa-lint.js` sẽ kiểm tra: Phủ đủ Scenario, bảo toàn `@security` và `Scenario Outline` parametrize, cấm sleep/mock/hardcode, assert đúng tầng.
   - Nếu có lỗi cú pháp/lint file test vừa sinh ➤ Tự sửa tối đa 1 vòng duy nhất trong test/ (tuân thủ autonomy-contract.md).
   - Cập nhật kết quả vào `workspace/issues/{issueKey}/.pipeline-state.json`; DỪNG và gợi ý `/qa-run-test`.
 

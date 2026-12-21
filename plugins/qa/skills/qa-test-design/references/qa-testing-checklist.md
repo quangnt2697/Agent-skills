@@ -167,11 +167,13 @@ Scenario Outline: Hiển thị dữ liệu theo thị trường <thị_trường
 
 ## 5. Validation Domain Tài chính — Checklist Baseline
 
-### 5.1. Bảo mật & Phân quyền (P0)
-- [ ] Xác nhận API từ chối request thiếu API key / token
-- [ ] Xác nhận hệ thống chặn khi accountNo không thuộc sở hữu API key
-- [ ] Xác nhận token hết hạn → trả 401 Unauthorized
-- [ ] Xác nhận cross-account access bị chặn
+### 5.1. Bảo mật & Phân quyền — 4 Nền Tảng API / WS / Web / Mobile (P0)
+> 📖 **Bộ quy tắc đầy đủ theo 4 nền tảng:** Xem [security-testing-scenarios.md](security-testing-scenarios.md) (OWASP API Top 10, WS Security/CSWSH, Web XSS/CSRF/Storage, Mobile MASVS) và [input-validation-matrix.md](input-validation-matrix.md) (14 loại input field API/WS).
+
+- [ ] **API (REST/GraphQL):** Thiếu/sai/hết hạn/revoked token & HMAC signature → `401`; IDOR/BOLA (`accountNo`/`orderId` của user khác, kể cả GraphQL nested resolver) → `403`/`404`; BFLA (user `normal` gọi API `admin`/`vip`) → `403`; Mass Assignment (`role`/`tier`/`feeRate`/`status`) bị chặn; Injection (SQLi/NoSQLi/CRLF) & SSRF bị chặn; Response 4xx/5xx không lộ stack trace/SQL/PII.
+- [ ] **WebSocket (WS):** Handshake auth sai/hết hạn → từ chối; `Origin` lạ (CSWSH) bị chặn; Subscribe `accountNo` user khác / kênh VIP / wildcard `*` bị từ chối; thu hồi token giữa phiên đóng kết nối; cross-tenant isolation tuyệt đối; frame quá cỡ/malformed/flooding bị kiểm soát.
+- [ ] **Web UI:** Chống XSS (Reflected/Stored/DOM) trên input & URL params; Cookie phiên có `HttpOnly`, `Secure`, `SameSite`; không lưu mật khẩu/PIN/OTP/secret trong `localStorage`/`sessionStorage`/URL; Logout + Back không lộ cache (`no-store`); chống CSRF, Clickjacking (`X-Frame-Options`/`CSP`), Client-side bypass, Open Redirect.
+- [ ] **Mobile App (iOS/Android — MASVS):** Hủy Biometric/sai PIN vượt ngưỡng bị khóa; không lưu plaintext token/PIN/PII trong local storage/Logcat/Console; màn hình nhạy cảm bật `FLAG_SECURE`/privacy blur khi vào App Switcher; Deep Link/WebView validate tham số & allowlist domain; HTTPS/WSS + Certificate Pinning (fail-closed); background vượt idle timeout bắt re-auth.
 
 ### 5.2. Tính toàn vẹn Giao dịch (P0)
 - [ ] Xác nhận số dư trước giao dịch − giá trị giao dịch = số dư sau giao dịch
@@ -221,9 +223,11 @@ Scenario Outline: Hiển thị dữ liệu theo thị trường <thị_trường
 | `@happy-path`        | Kịch bản luồng thành công              | 🟡 Trung bình |
 | `@negative`          | Kịch bản lỗi / từ chối                 | 🟡 Trung bình |
 | `@edge-case`         | Biên, bất thường, race condition       | 🟢 Thấp       |
+| `@validation`        | Kiểm thử validate từng loại input field (API/WS) | 🔴 Cao |
 | `@api`               | Test cấp API                           | -             |
-| `@ui`                | Test cấp UI                            | -             |
-| `@ws`                | Test WebSocket                         | -             |
+| `@ui` / `@web-ui`    | Test cấp Web UI                        | -             |
+| `@mobile`            | Test cấp Mobile App (iOS / Android)    | -             |
+| `@ws` / `@websocket` | Test WebSocket                         | -             |
 | `@tier`              | Phân tầng User Tier (normal, vip...)   | -             |
 | `@rate-limit`        | Giới hạn tần suất và Quota             | -             |
 | `@security`          | Bảo mật / Phân quyền                   | 🔴 Cao        |
@@ -284,15 +288,18 @@ Scenario Outline: Hiển thị dữ liệu theo thị trường <thị_trường
 | URL không tồn tại | `POST /api/v1/nonexistent` | 404 Not Found |
 | Method đúng | `POST /api/v1/orders` | 200 OK |
 
-### 8.3. Kiểm tra Payload
+### 8.3. Kiểm tra Payload & Ma Trận 14 Loại Input Field (API & WS)
 
-| Kịch bản | Request body | Kết quả mong đợi |
-|----------|-------------|-----------------|
-| Body rỗng | `{}` | 400 Bad Request |
-| Thiếu field bắt buộc | Bỏ một field bắt buộc | 400 + tên field trong lỗi |
-| Sai kiểu dữ liệu | Chuỗi khi cần số | 400 + lỗi type mismatch |
-| Field lạ không xác định | Thêm `"unknown_field": "value"` | Bỏ qua hoặc 400 (tùy strict) |
-| Field bắt buộc là null | `"price": null` | 400 Bad Request |
+> 📖 **BẮT BUỘC tham chiếu đầy đủ 14 loại input field** (String, Identifier/UUID/Symbol, Integer/Overflow, Decimal/Tick/Precision, Boolean, Enum, Date/Range, Array/Batch, Nested Object/Mass Assignment, Email/Phone/URL/File, Pagination/Sort/Search, Headers/Idempotency, WS Frame, Cross-Field) tại [input-validation-matrix.md](input-validation-matrix.md).
+
+| Kịch bản | Request body / Field mutation | Kết quả mong đợi |
+|----------|-------------------------------|------------------|
+| Body rỗng / JSON hỏng | `{}` hoặc JSON thiếu dấu ngoặc | 400 Bad Request (không 500) |
+| Thiếu field bắt buộc / Null | Bỏ từng required field hoặc gán `null` | 400/422 + chỉ rõ tên field lỗi |
+| Sai kiểu dữ liệu (Type Confusion) | Chuỗi thay số, `true` thay int, `100.5` thay int, `{}` thay mảng | 400/422 Type Mismatch |
+| Vi phạm biên BVA / Precision / Overflow | `min-1`, `max+1`, `0`, số âm, `INT64_MAX+1`, quá số chữ số thập phân | 400/422 + thông báo giới hạn |
+| Sai định dạng / Cross-Field | Sai ISO date (`2026-02-30`), `fromDate > toDate`, `LO` thiếu `price` | 400/422 + lỗi nghiệp vụ |
+| Field lạ / Mass Assignment (`@security`) | Thêm `"unknown_field"` hoặc `"role": "ADMIN"` / `"feeRate": 0` | Bỏ qua an toàn hoặc 400, KHÔNG ghi đè thuộc tính hệ thống |
 
 ### 8.4. Concurrency, Rate Limiting & Idempotency
 

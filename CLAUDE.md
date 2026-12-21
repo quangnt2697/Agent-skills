@@ -69,3 +69,5 @@ npm run bridge:status
 - **Security Assurance Case (Host Bridge & Runtime):** [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md)
 - **UI Component Map cho BA Mockup:** [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json)
 - **SDK Index cho QA Automation:** [`plugins/qa/skills/qa-auto-design/references/sdk-map.json`](plugins/qa/skills/qa-auto-design/references/sdk-map.json)
+- **Ma Trận Validate 14 Loại Input Field (API/WS):** [`plugins/qa/skills/qa-test-design/references/input-validation-matrix.md`](plugins/qa/skills/qa-test-design/references/input-validation-matrix.md)
+- **Bộ Quy Tắc Kiểm Thử Bảo Mật 4 Nền Tảng (API/WS/Web/Mobile):** [`plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md`](plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md)

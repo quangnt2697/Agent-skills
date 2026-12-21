@@ -103,6 +103,10 @@ Nếu cần lưu báo cáo:
 
 Bám sát các lỗ hổng vào bộ tiêu chuẩn OWASP Top 10 dành cho Ứng dụng LLM (OWASP Top 10 for LLM Applications) nếu có liên quan.
 
+### 7. Bảo mật WebSocket & Mobile App (OWASP MASVS — nếu có)
+- **WebSocket:** Xác thực tại bước handshake (bắt buộc `wss://`), kiểm tra `Origin` chống CSWSH, phân quyền topic/IDOR theo `accountNo` & tier, thu hồi kết nối khi token bị revoke giữa phiên, giới hạn `maxFrameSize` và rate limit chống flooding.
+- **Mobile App (iOS/Android):** Biometrics gắn với Keychain/Keystore (không bypass client), không lưu plaintext token/PIN/PII trong local storage hay Logcat/Console, bật `FLAG_SECURE`/privacy blur cho màn hình nhạy cảm, validate chặt Deep Link & allowlist WebView, chặn HTTP cleartext và kiểm tra Certificate Pinning (nếu yêu cầu).
+
 ## Phân loại Mức độ Nghiêm trọng (Severity Classification)
 
 | Mức độ                      | Tiêu chí                                                                                 | Hành động                              |
@@ -163,4 +167,5 @@ Bám sát các lỗ hổng vào bộ tiêu chuẩn OWASP Top 10 dành cho Ứng 
 
 - **Gọi trực tiếp khi:** người dùng muốn chạy một đợt review chuyên sâu về bảo mật trên một thay đổi, một file, hoặc một thành phần hệ thống cụ thể.
 - **Gọi thông qua:** lệnh `/security-audit`.
+- **Chuyển giao sang QA (Security-to-QA Handoff):** Khi cần chuyển hóa phát hiện bảo mật hoặc tiêu chuẩn OWASP/MASVS/WS thành kịch bản kiểm thử thực thi (`checklist.md` & `.feature`), người dùng kích hoạt `/qa-test-design` tham chiếu `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md` và `input-validation-matrix.md`.
 - **Không bao giờ gọi từ một persona khác.** Nếu `code-reviewer` phát hiện ra một thứ gì đó đòi hỏi phải đánh giá bảo mật sâu hơn, chính người dùng hoặc một slash command sẽ tự khởi tạo đợt kiểm tra đó — chứ không phải do reviewer tự gọi. Xem [docs/guides/agents.md](../../../docs/guides/agents.md).

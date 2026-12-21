@@ -403,6 +403,88 @@ assert str(body[item["field"]]) == str(current_value), f"[MISMATCH] ..."
 
 ---
 
+## 3.7. Quy Tắc Automation Cho Input Validation Theo Loại Field & Bảo Mật 4 Nền Tảng (API · WS · Web · Mobile)
+
+> 📖 **Đối chiếu nguồn chuẩn:** Mọi test case `@validation` và `@security` phải ánh xạ 1-1 với `checklist.md` và `{issueKey}.feature` thiết kế từ `plugins/qa/skills/qa-test-design/references/input-validation-matrix.md` và `plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md`.
+
+### 3.7.1. Nguyên Tắc Bắt Buộc Khi Sinh Code Validation & Negative/Edge
+
+1. **Single-Field Mutation (Độc lập từng trường):** Bắt đầu từ `base_valid_payload()` (dữ liệu đã grounding từ UAT/fixture), sau đó mỗi test case trong `@pytest.mark.parametrize` chỉ làm sai **đúng 1 trường** (trừ nhóm Cross-Field) để không che khuất lỗi validation giữa các trường.
+2. **Không Rút Gọn `Scenario Outline`:** Số phần tử trong `@pytest.mark.parametrize` PHẢI bằng đúng số dòng `Examples:` trong `.feature`, có `id="..."` rõ ràng (VD: `pytest.param("quantity", True, 400, id="qty_bool_type_confusion")`) để báo cáo hiển thị chính xác từng ca lỗi.
+3. **Security Negative Invariants (Chặn Lộ Thông Tin Nội Bộ):** Mọi test negative/validation/security **BẮT BUỘC** gọi helper kiểm tra không rò rỉ nội bộ trên body lỗi:
+   ```python
+   FORBIDDEN_LEAK_PATTERNS = (
+       "traceback (most recent call last)",
+       "syntax error at or near",
+       "select ",
+       "insert into ",
+       "sqlalchemy",
+       "psycopg",
+       "nullpointerexception",
+       "at java.",
+       "passwordhash",
+       "secretkey",
+   )
+
+   def assert_no_sensitive_leak(raw_text: str):
+       lower = (raw_text or "").lower()
+       for pat in FORBIDDEN_LEAK_PATTERNS:
+           assert pat not in lower, f"[SECURITY-LEAK] Phản hồi lỗi làm lộ thông tin nội bộ: '{pat}'"
+   ```
+
+### 3.7.2. Pattern Data-Driven Validation Cho 14 Loại Input Field (API & WS)
+
+```python
+import copy
+import pytest
+
+_OMIT = object()
+
+def mutate_payload(base: dict, field: str, value) -> dict:
+    """Chỉ làm hỏng đúng 1 trường trên nền payload hợp lệ (Single-Field Mutation)."""
+    payload = copy.deepcopy(base)
+    if value is _OMIT:
+        payload.pop(field, None)
+    else:
+        payload[field] = value
+    return payload
+
+@pytest.mark.scenario("Từ chối yêu cầu khi trường sai kiểu dữ liệu, định dạng hoặc vi phạm biên")
+@pytest.mark.cl("CL-VAL-02")
+@pytest.mark.validation
+@pytest.mark.negative
+@pytest.mark.edge_case
+@pytest.mark.parametrize("field,bad_value,expected_status", [
+    pytest.param("symbol", _OMIT, 400, id="symbol_omitted"),
+    pytest.param("symbol", None, 400, id="symbol_null"),
+    pytest.param("symbol", "   ", 400, id="symbol_whitespace_only"),
+    pytest.param("quantity", 0, 400, id="qty_zero"),
+    pytest.param("quantity", -100, 400, id="qty_negative"),
+    pytest.param("quantity", 100.5, 400, id="qty_float_for_int"),
+    pytest.param("quantity", True, 400, id="qty_bool_type_confusion"),
+    pytest.param("quantity", 9_223_372_036_854_775_808, 400, id="qty_int64_overflow"),
+    pytest.param("price", "NaN", 400, id="price_nan"),
+    pytest.param("fromDate", "2026-02-30", 400, id="date_invalid_calendar"),
+])
+def test_api_field_validation_matrix(api_service, valid_base_payload, field, bad_value, expected_status):
+    # test-intent: Xác minh backend từ chối đúng từng loại lỗi input field và không lộ stack trace
+    payload = mutate_payload(valid_base_payload, field, bad_value)
+    status_code, body, headers, elapsed_ms = api_service.submit(payload)
+    assert status_code == expected_status
+    assert_no_sensitive_leak(str(body))
+```
+
+### 3.7.3. Pattern Automation Bảo Mật Cho 4 Nền Tảng (`@pytest.mark.security`)
+
+| Nền tảng | Nhóm test bắt buộc phải sinh code khi `.feature` có `@security` | Kỹ thuật Pytest/Playwright/Appium chuẩn |
+|---|---|---|
+| **REST / GraphQL API** | Auth (`401`), IDOR/BOLA (`403`/`404` dùng 2 session `user_a` vs `user_b`), BFLA, Mass Assignment, Injection (`' OR '1'='1' --`, CRLF), SSRF (`127.0.0.1`), CORS (`Origin: https://evil.example`), TOCTOU | Dùng 2 fixture tài khoản tách biệt từ `.env` (`USER_A_*`, `USER_B_*`); test Mass Assignment phải gọi `GET` xác minh thuộc tính cấm không đổi; test TOCTOU dùng `asyncio.gather` hoặc `concurrent.futures.ThreadPoolExecutor` bắn đồng thời `N` request và assert `success_count == 1` |
+| **WebSocket (WS)** | Handshake Auth sai (`401`/`403`), CSWSH (`extra_headers={"Origin": "https://evil.example"}`), Topic IDOR (`user_a` subscribe `accountNo` của `user_b`), Wildcard `*`, Frame quá cỡ / JSON hỏng, Mid-session token revoke | Dùng `websockets.connect(..., extra_headers=...)`, bọc `asyncio.wait_for(..., timeout=5.0)`, assert nhận error ACK hoặc `ConnectionClosedError` / `InvalidStatusCode` và `0` event rò rỉ |
+| **Web UI (Playwright)** | XSS (Reflected/Stored/DOM), Cookie flags (`HttpOnly`/`Secure`/`SameSite`), Client Storage/URL không lộ PII/secret, Logout + `page.go_back()`, Clickjacking header (`X-Frame-Options`/`CSP`), Client-side bypass | Kiểm tra `page.evaluate("() => window.__xss")` là `None`; đọc `context.cookies()` kiểm tra `httpOnly`/`secure`/`sameSite`; đọc `localStorage`/`sessionStorage` chắc chắn không chứa mật khẩu/PIN/OTP; kiểm tra header response `X-Frame-Options`/`Content-Security-Policy` |
+| **Mobile (Appium / Mobile Emulation)** | Biometric cancel / sai PIN lockout, Deep Link độc hại (`driver.execute_script("mobile: deepLink", ...)`), Background vượt idle timeout (`driver.background_app(idle_sec)`), Double-tap chống trùng lệnh, kiểm tra không lộ secret trong log thiết bị | Assert màn hình yêu cầu xác thực lại sau `background_app`; assert Deep Link chứa `accountNo` lạ hoặc `javascript:` bị chặn; dùng `pytest.mark.security` và không hardcode PIN/OTP |
+
+---
+
 ## 4. Quy Tắc Chuyên Biệt Cho WebSocket Testing (Event-driven)
 
 1. **Connection State:** Kiểm tra kết nối thành công với Auth chuẩn. Có báo lỗi (401/403) khi Auth sai. Xử lý kịch bản disconnect/reconnect.

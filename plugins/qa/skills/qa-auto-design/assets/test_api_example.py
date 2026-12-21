@@ -21,11 +21,44 @@ Sơ đồ 7 assertions cho mỗi test case API:
   [7] Headers         → Content-Type, CORS, Rate-Limit headers
 """
 
+import copy
 import time
 import uuid
 import pytest
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
+
+_OMIT = object()
+
+FORBIDDEN_LEAK_PATTERNS = (
+    "traceback (most recent call last)",
+    "syntax error at or near",
+    "select ",
+    "insert into ",
+    "sqlalchemy",
+    "psycopg",
+    "nullpointerexception",
+    "at java.",
+    "passwordhash",
+    "secretkey",
+)
+
+
+def mutate_payload(base: dict, field: str, value) -> dict:
+    """Single-Field Mutation: chỉ làm sai đúng 1 trường trên nền payload hợp lệ."""
+    payload = copy.deepcopy(base)
+    if value is _OMIT:
+        payload.pop(field, None)
+    else:
+        payload[field] = value
+    return payload
+
+
+def assert_no_sensitive_leak(raw_text: str):
+    """Security Negative Invariant: phản hồi lỗi không được lộ stack trace / SQL / secrets."""
+    lower = (raw_text or "").lower()
+    for pat in FORBIDDEN_LEAK_PATTERNS:
+        assert pat not in lower, f"[SECURITY-LEAK] Phản hồi lỗi làm lộ thông tin nội bộ: '{pat}'"
 
 
 # ==========================================================
@@ -150,22 +183,31 @@ class TestCreateOrderAPI:
             # Assertion [7]: Headers
             assert "application/json" in headers.get("Content-Type", "")
 
-    @pytest.mark.scenario("Từ chối tạo lệnh khi thiếu trường bắt buộc")
+    @pytest.mark.scenario("Từ chối tạo lệnh khi trường đầu vào thiếu, sai kiểu hoặc vi phạm biên")
     @pytest.mark.jira("JIRA-123")
+    @pytest.mark.validation
     @pytest.mark.negative
-    @pytest.mark.parametrize("missing_field,expected_code", [
-        ("symbol",   "MISSING_SYMBOL"),
-        ("quantity", "MISSING_QUANTITY"),
-        ("price",    "MISSING_PRICE"),
+    @pytest.mark.edge_case
+    @pytest.mark.parametrize("field,bad_value,expected_code", [
+        pytest.param("symbol", _OMIT, "MISSING_SYMBOL", id="symbol_omitted"),
+        pytest.param("symbol", None, "MISSING_SYMBOL", id="symbol_null"),
+        pytest.param("symbol", "   ", "INVALID_SYMBOL", id="symbol_whitespace"),
+        pytest.param("quantity", _OMIT, "MISSING_QUANTITY", id="qty_omitted"),
+        pytest.param("quantity", 0, "INVALID_QUANTITY", id="qty_zero"),
+        pytest.param("quantity", -100, "INVALID_QUANTITY", id="qty_negative"),
+        pytest.param("quantity", True, "INVALID_TYPE", id="qty_bool_type_confusion"),
+        pytest.param("quantity", 9_223_372_036_854_775_808, "INVALID_QUANTITY", id="qty_int64_overflow"),
+        pytest.param("price", _OMIT, "MISSING_PRICE", id="price_omitted"),
     ])
-    def test_create_order_missing_field(self, api_service, missing_field, expected_code):
+    def test_create_order_field_validation_matrix(self, api_service, field, bad_value, expected_code):
         """
-        Given nhà đầu tư đã xác thực
-        When đặt lệnh thiếu trường bắt buộc <missing_field>
-        Then hệ thống trả về HTTP 400 và mã lỗi <expected_code>
+        Given nhà đầu tư đã xác thực và chuẩn bị payload nền hợp lệ
+        When làm hỏng duy nhất trường <field> với giá trị <bad_value>
+        Then hệ thống trả về HTTP 400, mã lỗi <expected_code> và không lộ stack trace
         """
+        # test-intent: Xác minh validate đơn trường theo 14 loại input field và chặn rò rỉ nội bộ
         base = {"symbol": "VNM", "side": "BUY", "quantity": 100, "price": 50_000.0}
-        payload = {k: v for k, v in base.items() if k != missing_field}
+        payload = mutate_payload(base, field, bad_value)
 
         status_code, body, headers, elapsed_ms = api_service.create_order(payload)
 
@@ -175,11 +217,12 @@ class TestCreateOrderAPI:
         # Assertion [3]: Response Schema (Error format)
         error_resp = ExampleErrorResponse(**body)
 
-        # Assertion [5]: Error Detail — code và message đúng spec
+        # Assertion [5]: Error Detail & Security Negative Invariant
         assert error_resp.code == expected_code, (
             f"Expected error code '{expected_code}', got '{error_resp.code}'"
         )
         assert error_resp.message, "message lỗi không được rỗng"
+        assert_no_sensitive_leak(str(body))
 
         # Assertion [6]: SLA
         assert elapsed_ms < 2_000, f"SLA vi phạm: {elapsed_ms:.0f}ms"
@@ -208,10 +251,11 @@ class TestCreateOrderAPI:
         # Assertion [2]: Status Code
         assert resp.status_code == 401, f"Expected 401, got {resp.status_code}"
 
-        # Assertion [3] + [5]: Response Schema & Error Detail
+        # Assertion [3] + [5]: Response Schema, Error Detail & Security Negative Invariant
         body = resp.json()
         error_resp = ExampleErrorResponse(**body)
         assert error_resp.code in ("UNAUTHORIZED", "INVALID_TOKEN", "AUTH_REQUIRED")
+        assert_no_sensitive_leak(str(body))
 
         # Assertion [6]: SLA — auth reject phải nhanh < 500ms
         assert elapsed_ms < 500, f"Auth rejection quá chậm: {elapsed_ms:.0f}ms"

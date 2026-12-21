@@ -42,8 +42,8 @@ Tất cả lệnh được định nghĩa đồng bộ qua TOML (`plugins/*/comm
 
 | Command | Tham số | Đầu ra chính | Mục đích & Khi nào dùng |
 |---|---|---|---|
-| `/qa-test-design` | `{issueKey}` | `checklist.md` + `.feature` | Thiết kế bộ test 2 giai đoạn: Checklist BVA/EP + Kịch bản BDD Gherkin. |
-| `/qa-auto-design` | `{issueKey}` | Test Automation code | Sinh mã test tự động Playwright/Pytest (tái sử dụng SDK Index). |
+| `/qa-test-design` | `{issueKey}` | `checklist.md` + `.feature` | Thiết kế bộ test 7 trục: `Input Field Inventory` (14 loại field API/WS), BVA/EP, Bảo mật 4 nền tảng (API/WS/Web/Mobile) & BDD Gherkin. |
+| `/qa-auto-design` | `{issueKey}` | Test Automation code | Sinh mã test tự động Playwright/Pytest (SDK Index, 100% parity `@security` & `@validation` parametrize, `qa-lint.js`). |
 | `/qa-run-test` | `{issueKey}` | `report.md` + `test-output.log` | Chạy test automation, ghi nhận 100% request/response log. |
 | `/qa-full-pipeline` | `{issueKey} [--auto]` | Full Test Suite + Report | Chạy toàn bộ pipeline QA 1 lệnh (Design → Push → Auto → Run). |
 | `/qa-code2spec` | `{path}` | Reverse-engineered Spec | Dịch ngược mã nguồn và commit history thành đặc tả nghiệp vụ. |
@@ -55,7 +55,7 @@ Tất cả lệnh được định nghĩa đồng bộ qua TOML (`plugins/*/comm
 |---|---|---|---|
 | `/cr-review` | `[mrUrl/branch]` | Review assessment | Đánh giá code đa chiều (Kiến trúc, logic, hiệu năng, clean code, testability). |
 | `/cr-code-simplify` | `[path]` | Simplified code | Tối ưu hóa, làm gọn mã nguồn và test mock mà không đổi hành vi logic. |
-| `/security-audit` | `[path]` | Security audit report + JSON | Kiểm toán bảo mật 6 pha chuẩn OWASP Top 10, kiểm định Schema & lọc PII. |
+| `/security-audit` | `[path]` | Security audit report + JSON | Kiểm toán bảo mật 6 pha chuẩn 16 danh mục (OWASP Top 10, Fintech TOCTOU, WebSocket, Mobile MASVS) & Security-to-QA Handoff. |
 | `/webperf-audit` | `[url]` | CWV report | Đo lường và tối ưu Core Web Vitals (LCP, FID/INP, CLS). |
 
 ### 2.4. Điều phối Agile & Quản lý Dự án — Scrum Master (`plugins/scrum-master` — 4 lệnh)
@@ -125,15 +125,15 @@ graph TD
 | **ba-po** | `ba-design-flowchart` | Render sơ đồ Editorial | Tạo flowchart, ERD, sequence diagram |
 | **ba-po** | `ba-design-mockup` | Dựng Mockup Prod-Twin | Thiết kế giao diện WEB/APP bám sát codebase, kiểm định Fidelity Score ≥ 90% |
 | **ba-po** | `ba-design-tracking` | Thiết kế Client Tracking Snowplow/Iglu | Tiêu đề task có từ khóa tracking/theo dõi thao tác (`io_encapital_*`, `spec/tracking-plan.json`) |
-| **qa** | `qa-test-design` | Thiết kế Checklist + Gherkin | Khi nhận `final.md` để lên phương án test |
-| **qa** | `qa-auto-design` | Viết Automation code chuẩn POM | Sinh mã Playwright/Pytest từ Gherkin |
+| **qa** | `qa-test-design` | Thiết kế Checklist + Gherkin (7 trục) | Lập `Input Field Inventory` (14 loại field), bảo mật 4 nền tảng API/WS/Web/Mobile & BDD |
+| **qa** | `qa-auto-design` | Viết Automation code chuẩn POM | Sinh mã Playwright/Pytest từ Gherkin (parity `@security` & `@validation` parametrize) |
 | **qa** | `qa-run-test` | Chạy test & xuất báo cáo log | Thực thi test suite, đo lường trung thực |
 | **qa** | `qa-full-pipeline` | Full pipeline QA tự động | Chạy 1 lệnh từ Design tới Report |
 | **qa** | `qa-code2spec` | Dịch ngược mã nguồn thành spec | Đối chiếu code thực tế với yêu cầu |
 | **qa** | `qa-squash-push` | Đẩy test cases lên Squash TM | Đồng bộ Gherkin vào Campaign Test Plan |
 | **code-reviewer** | `cr-review-code-and-quality` | Review code đa chiều 5 trục | Đánh giá MR/PR trước khi merge (kèm `CONSTRAINTS.md` Ratchet & `check-silencing-guard.js`) |
 | **code-reviewer** | `cr-code-simplification` | Đơn giản hóa mã nguồn | Rút gọn code phức tạp nhưng giữ nguyên logic |
-| **code-reviewer** | `security-code-audit` | Quét bảo mật OWASP Top 10 | Kiểm toán an ninh mã nguồn |
+| **code-reviewer** | `security-code-audit` | Quét bảo mật 16 danh mục OWASP/WS/MASVS | Kiểm toán an ninh mã nguồn & Security-to-QA Handoff |
 | **code-reviewer** | `webperf-core-vitals` | Kiểm toán Core Web Vitals | Đo lường LCP, INP, CLS trên trang web |
 | **scrum-master** | `sm-sprint-planning` | Lập kế hoạch Sprint tự động | Tính velocity, chốt sprint backlog |
 | **scrum-master** | `sm-daily-standup` | Báo cáo Daily Standup tự động | Họp standup, lưu báo cáo trace |
@@ -216,7 +216,9 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Domain Chứng khoán & Fintech** | [`references/securities-domain-rules.md`](references/securities-domain-rules.md) | Luật KRX, phiên giao dịch HOSE/HNX/UPCoM, tick size, tính toán sức mua |
 | **SDK Index Tra cứu Code Test** | [`plugins/qa/skills/qa-auto-design/references/sdk-map.json`](plugins/qa/skills/qa-auto-design/references/sdk-map.json) | Bản đồ tái sử dụng class Auth, Trading API, MarketData API, WS Client |
 | **Quy chuẩn Subagents Handoff** | [`docs/architecture/subagent-handoff-protocol.md`](docs/architecture/subagent-handoff-protocol.md) | Phân quyền Tool Scoping, Context Window cách ly và quy trình bàn giao |
-| **Quy tắc Vận hành QA** | [`plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md`](plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md) | Chuẩn mực ghi log 100%, tham số hóa đa sàn, cấm hardcode giá |
+| **Quy tắc Vận hành QA** | [`plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md`](plugins/qa/skills/qa-full-pipeline/references/qa-operational-rules.md) | Chuẩn mực ghi log 100%, tham số hóa đa sàn, input validation & bảo mật 4 nền tảng |
+| **Ma Trận Validate 14 Loại Field (API/WS)** | [`plugins/qa/skills/qa-test-design/references/input-validation-matrix.md`](plugins/qa/skills/qa-test-design/references/input-validation-matrix.md) | Quy tắc `Input Field Inventory` và Single-Field Mutation cho 14 loại input field API/WS |
+| **Kịch Bản Bảo Mật 4 Nền Tảng (QA)** | [`plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md`](plugins/qa/skills/qa-test-design/references/security-testing-scenarios.md) | Bộ quy tắc sinh checklist & Gherkin `@security` cho API, WebSocket, Web UI & Mobile (MASVS) |
 | **Chiến lược n8n & Host Bridge** | [`docs/architecture/n8n-integration-strategy.md`](docs/architecture/n8n-integration-strategy.md) | Kiến trúc n8n Fast-Path Fabric, Host Runner Bridge & CA doanh nghiệp |
 | **Security Assurance Case** | [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md) | Mô hình mối đe dọa (T1–T6) & ranh giới tin cậy cho runtime cục bộ |
 | **Editorial Diagram Style Guide** | [`plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md`](plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md) | Chuẩn thiết kế sơ đồ phẳng, tinh tế, typography hiện đại |

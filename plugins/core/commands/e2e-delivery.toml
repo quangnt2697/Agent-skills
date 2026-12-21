@@ -62,14 +62,14 @@ Phase 6: cr-review         [CR]     Kiểm tra chất lượng mã test, asserti
 - **Cổng chuyển:** File `final.md` tồn tại, không rỗng, không có câu hỏi 🔴 Critical chưa giải quyết.
 
 ### Phase 2: qa-test-design — Thiết kế Checklist & Gherkin
-- **Thực thi:** Gọi skill `qa-test-design` với đầu vào `spec/final.md`.
+- **Thực thi:** Gọi skill `qa-test-design` với đầu vào `spec/final.md` (lập `Input Field Inventory` 14 loại field cho API/WS và phủ `@security` cho bề mặt API/WS/Web/Mobile).
 - **Output:** `workspace/issues/{issueKey}/test/checklist.md` và `test/{issueKey}.feature`.
-- **Cổng chuyển:** Script `qa-validate.js --checklist` exit 0, số scenario Gherkin ≥ số checklist item P0.
+- **Cổng chuyển:** Script `qa-validate.js --checklist` exit 0 (đạt traceability, 3-tier AC coverage, security & input validation coverage), số scenario Gherkin ≥ số checklist item P0.
 
 ### Phase 3: qa-auto-design — Sinh Mã Kiểm Thử Tự Động
-- **Thực thi:** Gọi skill `qa-auto-design`, kế thừa SDK map và DOM recon.
+- **Thực thi:** Gọi skill `qa-auto-design`, kế thừa SDK map và DOM recon; ánh xạ đủ 100% `@security` và `Scenario Outline` `@validation` sang `@pytest.mark.parametrize`.
 - **Output:** `workspace/issues/{issueKey}/test/steps/test_*.py` và fixtures.
-- **Cổng chuyển:** `pytest --collect-only` exit 0 (scripts parse OK). Nếu lỗi syntax/import, tự sửa tối đa 1 vòng duy nhất theo `autonomy-contract.md`.
+- **Cổng chuyển:** `pytest --collect-only` và `qa-lint.js {issueKey}` đều exit 0. Nếu lỗi syntax/import, tự sửa tối đa 1 vòng duy nhất theo `autonomy-contract.md`.
 
 ### Phase 4: qa-run-test — Thực Thi Kiểm Thử & Ghi Log
 - **Thực thi:** Kích hoạt n8n runner thực thi test suite (Pytest).

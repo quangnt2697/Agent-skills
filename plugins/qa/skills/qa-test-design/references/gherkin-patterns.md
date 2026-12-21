@@ -165,13 +165,14 @@ Feature: [Chứng khoán] Kiểm soát giới hạn {giá/khối lượng/tiền
 |---|---|:---:|
 | `@JIRA-{issueKey}` | Truy vết về Jira task | ✅ |
 | `@domain-securities` | Task thuộc domain chứng khoán | Nếu fintech |
-| `@api` / `@websocket` / `@web-ui` | Phân loại kỹ thuật | ✅ |
+| `@api` / `@websocket` / `@web-ui` / `@mobile` | Phân loại bề mặt kỹ thuật | ✅ |
 | `@smoke` | Kiểm thử khói — chạy đầu tiên | P0 bắt buộc |
 | `@regression` | Test hồi quy đầy đủ | Mặc định |
 | `@happy-path` | Luồng thành công chính | ✅ |
 | `@negative` | Kiểm thử lỗi và từ chối | ✅ |
-| `@boundary` | Kiểm thử biên BVA | Nếu có giá trị số |
-| `@security` | Kiểm thử bảo mật / xác thực | Cho auth flows |
+| `@validation` | Validate chi tiết theo từng loại input field API/WS | ✅ cho API/WS |
+| `@boundary` | Kiểm thử biên BVA | Nếu có giá trị số/độ dài |
+| `@security` | Kiểm thử bảo mật (API / WS / Web / Mobile) | ✅ cho 4 nền tảng |
 | `@edge-case` | Kịch bản ngoại lệ | Khi phát hiện |
 | `@P0` / `@P1` / `@P2` | Mức ưu tiên (Web UI tasks) | Cho Web UI |
 
@@ -462,7 +463,7 @@ And không có trường nào bị null khi Metabase UAT có giá trị
 
 ---
 
-## 10. Client Tracking — Snowplow & Iglu (`QA-PROFILE-TRACKING`)
+## 11. Client Tracking — Snowplow & Iglu (`QA-PROFILE-TRACKING`)
 
 > Chỉ sử dụng khi task có `spec/tracking-plan.json`. Giữ ngôn ngữ nghiệp vụ sạch (không nhét XPath/JS/code SDK vào `.feature`).
 
@@ -495,3 +496,69 @@ Scenario: Đảm bảo chống trùng sự kiện và không phát sinh Snowplow
   Then Hệ thống client chỉ gửi tối đa 1 sự kiện Snowplow "io_encapital_module_action"
   And Không có trường không cho phép null nào mang giá trị rỗng hoặc sai kiểu dữ liệu
 ```
+
+---
+
+## 12. Input Field Validation (API & WS) — `Scenario Outline` Theo Loại Trường
+
+> 📖 **Danh mục đầy đủ 14 loại input field:** [input-validation-matrix.md](input-validation-matrix.md).
+> **Nguyên tắc vàng:** Mỗi dòng `Examples` chỉ làm sai **đúng 1 trường** trên nền payload hợp lệ (trừ nhóm Cross-Field) để không che khuất lỗi giữa các trường.
+
+```gherkin
+@regression @validation @negative @api @JIRA-{issueKey} @CL-VAL-01 @AC-01
+Scenario Outline: Từ chối yêu cầu API khi thiếu hoặc gửi rỗng/null trường bắt buộc <field_name>
+  Given Nhà đầu tư đã xác thực hợp lệ và chuẩn bị payload nền đầy đủ
+  When Gửi yêu cầu tới endpoint với trường "<field_name>" ở trạng thái "<invalid_state>"
+  Then Hệ thống từ chối với mã HTTP "400" và mã lỗi "<expected_error_code>"
+  And Phản hồi lỗi không để lộ stack trace hay thông tin cấu trúc nội bộ
+
+  Examples:
+    | field_name | invalid_state | expected_error_code |
+    | symbol     | OMITTED       | MISSING_SYMBOL      |
+    | symbol     | NULL          | MISSING_SYMBOL      |
+    | symbol     | EMPTY_STRING  | INVALID_SYMBOL      |
+    | quantity   | OMITTED       | MISSING_QUANTITY    |
+    | quantity   | NULL          | MISSING_QUANTITY    |
+
+@regression @validation @edge-case @negative @api @JIRA-{issueKey} @CL-VAL-02 @AC-01
+Scenario Outline: Từ chối yêu cầu khi trường <field_name> sai kiểu dữ liệu, định dạng hoặc vi phạm biên <case_desc>
+  Given Nhà đầu tư đã xác thực hợp lệ và chuẩn bị payload nền đầy đủ
+  When Gửi yêu cầu tới endpoint với trường "<field_name>" có giá trị thuộc nhóm "<case_desc>"
+  Then Hệ thống từ chối với mã HTTP "400" và mã lỗi "<expected_error_code>"
+
+  Examples:
+    | field_name | case_desc                      | expected_error_code |
+    | quantity   | SO_AM_HOAC_BANG_KHONG          | INVALID_QUANTITY    |
+    | quantity   | SO_THAP_PHAN_THAY_SO_NGUYEN    | INVALID_TYPE        |
+    | quantity   | TRAN_SO_NGUYEN_INT64           | INVALID_QUANTITY    |
+    | quantity   | BOOLEAN_THAY_SO_NGUYEN         | INVALID_TYPE        |
+    | price      | VUOT_SO_CHU_SO_THAP_PHAN       | INVALID_PRECISION   |
+    | fromDate   | NGAY_KHONG_TON_TAI_30_THANG_02 | INVALID_DATE_FORMAT |
+    | fromDate   | TU_NGAY_LON_HON_DEN_NGAY       | INVALID_DATE_RANGE  |
+    | limit      | VUOT_GIOI_HAN_PHAN_TRANG_MAX   | INVALID_PAGINATION  |
+
+@regression @validation @negative @websocket @JIRA-{issueKey} @CL-VAL-03 @AC-02
+Scenario Outline: Từ chối khung tin WebSocket không hợp lệ theo loại lỗi <ws_invalid_case>
+  Given Client đã kết nối WebSocket thành công với phiên hợp lệ
+  When Client gửi khung tin chứa lỗi "<ws_invalid_case>"
+  Then Máy chủ trả về thông điệp lỗi chuẩn hóa và không làm gián đoạn kết nối của người dùng khác
+
+  Examples:
+    | ws_invalid_case                  |
+    | THIEU_TRUONG_ACTION              |
+    | KENH_KHONG_TON_TAI               |
+    | DINH_DANG_JSON_KHONG_HOP_LE      |
+    | KICH_THUOC_KHUNG_TIN_VUOT_NGUONG |
+```
+
+---
+
+## 13. Security Testing Patterns (API · WebSocket · Web · Mobile)
+
+> 📖 **Bảng checklist & kịch bản Gherkin chi tiết cho cả 4 nền tảng (OWASP API/Web/Mobile MASVS/WS/Fintech TOCTOU):** xem đầy đủ tại [security-testing-scenarios.md](security-testing-scenarios.md).
+>
+> Tối thiểu mỗi task có bề mặt tương ứng PHẢI phủ:
+> - **API (`@security @api`):** Auth/Token/HMAC (`401`) · IDOR/BOLA (`403`/`404`) · Mass Assignment · Injection (SQLi/NoSQLi/CRLF) · TOCTOU/Idempotency (với luồng tiền/lệnh) · Error Leakage/CORS.
+> - **WebSocket (`@security @websocket`):** Handshake Auth · CSWSH/Origin · Topic IDOR & Tier Escalation & Wildcard Ban · Mid-Session Token Revoke · Frame Size/Flooding.
+> - **Web UI (`@security @web-ui`):** XSS (Reflected/Stored/DOM) · Cookie/Storage Hygiene & Logout Back-button · CSRF/Clickjacking · Client Validation Bypass & Forced Browsing · Open Redirect.
+> - **Mobile (`@security @mobile`):** Biometric/PIN/OTP Bypass & Lockout · Local Storage/Logcat/Screen Capture (`FLAG_SECURE`) · Deep Link/WebView Allowlist · HTTPS/Cert Pinning · Background Idle Re-Auth.

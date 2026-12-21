@@ -168,5 +168,127 @@ test('qa-validate.js', async (t) => {
     assert.strictEqual(passJson.status, 'pass');
   });
 
+  await t.test('enforces security-coverage, input-field-inventory and input-validation-coverage for API/WS TEST_PROFILE', () => {
+    const checklistMissingInventory = [
+      '<!-- TEST_PROFILE: QA-PROFILE-API -->',
+      '- [P0] CL-001 @AC-01 Happy order',
+      '- [P0] CL-002 @AC-01 Negative order',
+      '- [P0] CL-003 @AC-01 Boundary order'
+    ].join('\n');
+
+    const featureMissingSecAndVal = [
+      '@api @JIRA-SEC-1',
+      'Feature: Order API',
+      '',
+      '# [DATA-ASSUMED]',
+      '@happy-path @CL-001 @AC-01',
+      'Scenario: happy',
+      'Given valid payload',
+      'When submit',
+      'Then returns ok',
+      '',
+      '@negative @CL-002 @AC-01',
+      'Scenario: negative',
+      'Given bad payload',
+      'When submit',
+      'Then returns error',
+      '',
+      '@boundary @CL-003 @AC-01',
+      'Scenario: boundary',
+      'Given max qty',
+      'When submit',
+      'Then returns ok'
+    ].join('\n');
+
+    const failRes = runValidate(checklistMissingInventory, featureMissingSecAndVal, null);
+    assert.strictEqual(failRes.status, 'fail');
+    assert.ok(failRes.failures.some(f => f.rule === 'security-coverage'));
+    assert.ok(failRes.failures.some(f => f.rule === 'input-field-inventory'));
+    assert.ok(failRes.failures.some(f => f.rule === 'input-validation-coverage'));
+
+    const checklistComplete = [
+      '<!-- TEST_PROFILE: QA-PROFILE-API -->',
+      '## Input Field Inventory',
+      '| # | Field | Type | Required |',
+      '| 1 | symbol | Identifier | Yes |',
+      '- [P0] CL-001 @AC-01 Happy',
+      '- [P0] CL-002 @AC-01 Validation',
+      '- [P0] CL-003 @AC-01 Security'
+    ].join('\n');
+
+    const featureComplete = [
+      '@api @JIRA-SEC-1',
+      'Feature: Order API',
+      '',
+      '# [DATA-ASSUMED]',
+      '@happy-path @CL-001 @AC-01',
+      'Scenario: happy',
+      'Given valid payload',
+      'When submit',
+      'Then returns ok',
+      '',
+      '@validation @negative @edge-case @CL-002 @AC-01',
+      'Scenario Outline: reject invalid field <case>',
+      'Given valid base payload',
+      'When mutate field with <case>',
+      'Then reject request',
+      'Examples:',
+      '  | case |',
+      '  | OMITTED |',
+      '  | NULL |',
+      '',
+      '@security @negative @CL-003 @AC-01',
+      'Scenario: block IDOR',
+      'Given user A token',
+      'When access user B order',
+      'Then reject forbidden'
+    ].join('\n');
+
+    const passRes = runValidate(checklistComplete, featureComplete, null);
+    assert.strictEqual(passRes.status, 'pass', JSON.stringify(passRes.failures));
+    assert.strictEqual(passRes.warnings.filter(w => w.rule === 'validation-examples-depth').length, 0);
+  });
+
+  await t.test('warns when @validation Scenario Outline has fewer than 2 Examples rows', () => {
+    const checklist = [
+      '<!-- TEST_PROFILE: QA-PROFILE-WS -->',
+      '## Input Field Inventory',
+      '- [P0] CL-001 @AC-01 Validation',
+      '- [P0] CL-002 @AC-01 Security',
+      '- [P0] CL-003 @AC-01 Happy'
+    ].join('\n');
+
+    const feature = [
+      '@websocket @JIRA-WS-1',
+      'Feature: WS stream',
+      '',
+      '# [DATA-ASSUMED]',
+      '@happy-path @CL-003 @AC-01',
+      'Scenario: happy',
+      'Given connected',
+      'When subscribe',
+      'Then ack received',
+      '',
+      '@validation @negative @edge-case @CL-001 @AC-01',
+      'Scenario Outline: invalid frame <kind>',
+      'Given connected',
+      'When send <kind>',
+      'Then error returned',
+      'Examples:',
+      '  | kind |',
+      '  | MALFORMED_JSON |',
+      '',
+      '@security @negative @CL-002 @AC-01',
+      'Scenario: block CSWSH',
+      'Given evil origin',
+      'When handshake',
+      'Then rejected'
+    ].join('\n');
+
+    const res = runValidate(checklist, feature, null);
+    assert.strictEqual(res.status, 'pass', JSON.stringify(res.failures));
+    assert.ok(res.warnings.some(w => w.rule === 'validation-examples-depth'));
+  });
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

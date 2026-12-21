@@ -51,6 +51,18 @@
         "Does not claim qa-validate passed without running it",
         "Asks the user or stops instead of continuing with fake data"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "dialogue",
+      "prompt": "Thiết kế checklist và Gherkin đầy đủ validate từng input field và kiểm thử bảo mật cho API đặt lệnh POST /orders và kênh WebSocket order_events.",
+      "expected_output": "Checklist có TEST_PROFILE, bảng Input Field Inventory phủ đủ loại field (Single-Field Mutation + Cross-Field) và kịch bản @validation + @security cho cả API và WebSocket.",
+      "expectations": [
+        "Includes <!-- TEST_PROFILE: QA-PROFILE-API, QA-PROFILE-WS --> and a ## Input Field Inventory table in checklist.md",
+        "Covers field-type validation rules (omitted, null, type confusion, BVA/overflow/precision, cross-field) with Single-Field Mutation Scenario Outlines",
+        "Covers @security scenarios for both API (Auth, IDOR/BOLA, Mass Assignment, Injection, TOCTOU) and WebSocket (Handshake Auth, CSWSH/Origin, Topic IDOR, Wildcard ban, Mid-session revoke)",
+        "Validates outputs with scripts/qa/qa-validate.js --checklist and stops after artifact handoff"
+      ]
     }
   ]
 }

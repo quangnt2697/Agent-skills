@@ -13,11 +13,12 @@ Tham số:
 - path (optional): Đường dẫn đến thư mục hoặc file cần audit. Mặc định là thư mục hiện tại.
 
 Quy trình thực hiện:
-1. Quét mã nguồn để phát hiện lỗ hổng và kiểm tra theo OWASP Top 10.
+1. Quét mã nguồn để phát hiện lỗ hổng theo 16 danh mục bảo mật (OWASP Top 10, Fintech/GraphQL/IDOR, Race Condition TOCTOU, WebSocket Security/CSWSH, Mobile App OWASP MASVS).
 2. Xuất báo cáo bảo mật chi tiết:
    - Danh sách lỗ hổng (Critical, High, Medium, Low) kèm `file:line` chính xác
-   - Giải thích từng lỗ hổng và code snippet minh họa
+   - Giải thích từng lỗ hổng và code snippet minh họa (đã áp dụng Evidence Hygiene che secrets/PII)
    - Khuyến nghị và hướng dẫn fix cụ thể vào `workspace/issues/{issueKey}/trace/security-audit-report.md` (hoặc `workspace/adhoc/security/trace/security-audit-report.md`).
+   - Nếu cần chuyển hóa phát hiện bảo mật sang `checklist.md` / `.feature` cho API/WS/Web/Mobile → bàn giao sang `/qa-test-design` (`security-testing-scenarios.md` & `input-validation-matrix.md`).
 
 ## 🔒 Scope Boundaries & Immutable Hard Stops (Bắt buộc tuân thủ 100%)
 
