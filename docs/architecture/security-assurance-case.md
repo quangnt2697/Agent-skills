@@ -6,7 +6,7 @@ Tài liệu phân tích mô hình mối đe dọa (Threat Model) và ranh giới
 
 ## 1. Phạm Vi Hệ Thống
 
-1. **Host Runner Bridge (`scripts/lib/host-bridge.js`):** HTTP server cục bộ trên máy macOS Host (`127.0.0.1:5680` / container bridge) cho phép `n8n` và CLI client ủy quyền chạy `pytest`, `squash-push.sh`, `discover-web-locators`, `agent-browser`, `web-vitals`, và `repo-sync`.
+1. **Host Runner Bridge (`scripts/lib/host-bridge.js`):** HTTP server cục bộ trên máy macOS Host (`0.0.0.0:5680` mặc định để tương thích Colima/Docker; bảo vệ bằng Host-header allowlist + source-IP CIDR allowlist `HOST_BRIDGE_ALLOWED_CIDRS` + `x-bridge-token`), cho phép `n8n` và CLI client ủy quyền chạy `pytest`, `squash-push.sh`, `discover-web-locators`, `agent-browser`, `web-vitals`, và `repo-sync`. Endpoint `/health` mặc định chỉ trả `{ok:true}`; thông tin chi tiết (`?verbose=1`) yêu cầu `x-bridge-token`.
 2. **n8n Local Workflows (`n8n-workflows/`, `scripts/lib/n8n-client.js`):** Container Docker chạy cục bộ trên Colima để tích hợp Jira, Confluence, Metabase, Squash TM, Slack.
 3. **Lifecycle Hooks & Memory Store (`.agents/hooks/`, `scripts/lib/memory-store.js`):** Hook `SessionStart`/`SessionEnd`/`PreToolUse`/`PostToolUse` và cơ sở dữ liệu SQLite FTS5 cục bộ tại `.checkpoints/memory.db`.
 

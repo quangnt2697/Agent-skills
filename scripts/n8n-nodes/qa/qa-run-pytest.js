@@ -3,9 +3,26 @@ const fs = require('fs');
 const path = require('path');
 
 const input = $input.first();
-const issueKey = (input.json.issueKey || '').toUpperCase();
-let project = (input.json.project || '').trim();
-const reqTestFiles = (input.json.testFiles || '').trim();
+const payload = input.json || {};
+const issueKey = (payload.issueKey || '').toUpperCase();
+let project = (payload.project || '').trim();
+const reqTestFiles = (payload.testFiles || '').trim();
+const envGet = (k) => {
+  if (typeof $env !== 'undefined' && $env && $env[k] !== undefined) return $env[k];
+  try { return require('process').env[k]; } catch (_) { return undefined; }
+};
+
+const requestParams = {
+  lastFailed: payload.lastFailed === true || payload.lastFailed === 'true',
+  ...(payload.keyword ? { keyword: String(payload.keyword) } : {}),
+  maxfail: payload.maxfail !== undefined ? payload.maxfail : 0,
+  workers: payload.workers !== undefined ? payload.workers : 1,
+  timeoutPerTest: payload.timeoutPerTest !== undefined ? payload.timeoutPerTest : 60,
+  suiteTimeoutMs: payload.suiteTimeoutMs !== undefined ? payload.suiteTimeoutMs : undefined,
+  forceRestart: payload.forceRestart === true || payload.forceRestart === 'true'
+};
+const isAsync = payload.async === true || payload.async === 'true';
+const FORCE_HOST_BRIDGE = String(envGet('FORCE_HOST_BRIDGE') || '').toLowerCase() === 'true';
 
 let procEnv = {};
 let procCwd = '';
@@ -17,11 +34,11 @@ try {
   }
 } catch (_) {}
 
-if (input.json.error || !issueKey) {
-  return [{ json: { stdout: '', stderr: input.json.error || 'Thiếu tham số issueKey.', exitCode: 1, error: { message: input.json.error || 'Thiếu tham số issueKey.' }, project, issueKey, cwd: procCwd } }];
+if (payload.error || !issueKey) {
+  return [{ json: { stdout: '', stderr: payload.error || 'Thiếu tham số issueKey.', exitCode: 4, error: { message: payload.error || 'Thiếu tham số issueKey.' }, errorType: payload.errorType || null, isError: true, project, issueKey, cwd: procCwd } }];
 }
 
-let cwd = ($env && $env.AGENT_WORKSPACE_DIR) || procCwd || '';
+let cwd = envGet('AGENT_WORKSPACE_DIR') || procCwd || '';
 
 let projects = {};
 try {
@@ -38,7 +55,7 @@ if (project) {
   if (projects[project]) {
     cwd = projects[project];
   } else {
-    const scanDirsRaw = (typeof $env !== 'undefined' && $env.PROJECT_SCAN_DIRS) || procEnv.PROJECT_SCAN_DIRS || '';
+    const scanDirsRaw = envGet('PROJECT_SCAN_DIRS') || '';
     const scanDirs = scanDirsRaw.split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
     let foundDir = '';
     for (const sDir of scanDirs) {
@@ -91,7 +108,7 @@ function readBridgeToken() {
       } catch (_) {}
     }
   }
-  return ($env && $env.HOST_BRIDGE_TOKEN) || procEnv.HOST_BRIDGE_TOKEN || '';
+  return envGet('HOST_BRIDGE_TOKEN') || procEnv.HOST_BRIDGE_TOKEN || '';
 }
 
 function callHostBridge(endpoint, bodyObj, timeoutMs = 610000) {
@@ -99,8 +116,8 @@ function callHostBridge(endpoint, bodyObj, timeoutMs = 610000) {
   const https = require('https');
   const { URL } = require('url');
   const { Buffer } = require('buffer');
-  const bridgePort = ($env && $env.HOST_BRIDGE_PORT) || procEnv.HOST_BRIDGE_PORT || '5680';
-  const bridgeUrl = (($env && $env.HOST_BRIDGE_URL) || procEnv.HOST_BRIDGE_URL || `http://host.docker.internal:${bridgePort}`).replace(/\/$/, '');
+  const bridgePort = envGet('HOST_BRIDGE_PORT') || '5680';
+  const bridgeUrl = (envGet('HOST_BRIDGE_URL') || `http://host.docker.internal:${bridgePort}`).replace(/\/$/, '');
   const token = readBridgeToken();
   return new Promise((resolve, reject) => {
     const parsed = new URL(`${bridgeUrl}${endpoint}`);
@@ -136,7 +153,6 @@ function callHostBridge(endpoint, bodyObj, timeoutMs = 610000) {
   });
 }
 
-// Định vị binary pytest khả dụng (.venv của dự án -> PATH -> python3 -m pytest)
 function resolvePytestRunner() {
   const candidates = [
     [path.join(cwd, '.venv', 'bin', 'pytest'), []],
@@ -149,25 +165,48 @@ function resolvePytestRunner() {
     const probe = spawnSync(bin, [...prefixArgs, '--help'], { cwd, encoding: 'utf8', timeout: 5000 });
     if (probe.status === 0) {
       const hasTimeoutPlugin = /--timeout\b/.test(probe.stdout || '');
-      return { bin, prefixArgs, hasTimeoutPlugin };
+      const hasXdist = /--numprocesses\b/.test(probe.stdout || '');
+      return { bin, prefixArgs, hasTimeoutPlugin, hasXdist };
     }
   }
   return null;
 }
 
-const runner = resolvePytestRunner();
+const runner = FORCE_HOST_BRIDGE ? null : resolvePytestRunner();
 
-// Nếu container không có pytest (Alpine), ủy quyền sang Host Runner Bridge trên macOS
+// Nếu container không có pytest (Alpine) hoặc FORCE_HOST_BRIDGE=true, ủy quyền sang Host Runner Bridge
 if (!runner) {
+  const bridgeTimeoutMs = isAsync
+    ? 15000
+    : Number.parseInt(envGet('QA_BRIDGE_TIMEOUT_MS') || '840000', 10);
   try {
     const bridgeRes = await callHostBridge('/run-pytest', {
       issueKey,
       project,
-      testFiles: reqTestFiles
-    });
+      testFiles: reqTestFiles,
+      ...requestParams,
+      async: isAsync
+    }, bridgeTimeoutMs);
     const b = bridgeRes.data || {};
     if (bridgeRes.status >= 400) {
-      return [{ json: { stdout: '', stderr: b.error || b.stderr || `Host Bridge HTTP ${bridgeRes.status}`, exitCode: 4, error: { message: b.error || 'Host Bridge error' }, project, issueKey, cwd } }];
+      return [{ json: { stdout: '', stderr: b.error?.message || b.error || b.stderr || `Host Bridge HTTP ${bridgeRes.status}`, exitCode: 4, errorCode: b.errorCode || null, error: { message: b.error?.message || b.error || 'Host Bridge error', errorCode: b.errorCode || null }, project, issueKey, cwd } }];
+    }
+    if (b.status === 'RUNNING' && b.runId) {
+      return [{
+        json: {
+          _asyncRunning: true,
+          status: 'RUNNING',
+          verdict: 'RUNNING',
+          runId: b.runId,
+          issueKey,
+          project: project || b.project || '',
+          cwd,
+          hostCwd: b.hostCwd || cwd,
+          statusFile: b.statusFile || '',
+          executedVia: 'host-bridge',
+          success: false
+        }
+      }];
     }
     return [{
       json: {
@@ -175,6 +214,15 @@ if (!runner) {
         stderr: b.stderr || '',
         exitCode: typeof b.exitCode === 'number' ? b.exitCode : 1,
         message: b.message || '',
+        verdict: b.verdict || null,
+        errorCode: b.errorCode || null,
+        summary: b.summary || null,
+        failures: b.failures || null,
+        durationSec: b.durationSec !== undefined ? b.durationSec : null,
+        scope: b.scope || null,
+        reportPath: b.reportPath || '',
+        runStatusPath: b.runStatusPath || '',
+        runId: b.runId || null,
         project: b.project || project,
         issueKey,
         cwd,
@@ -214,6 +262,9 @@ if (!fs.existsSync(resultDir)) {
 let target = '';
 if (reqTestFiles) {
   target = path.resolve(cwd, reqTestFiles);
+  if (!path.resolve(target).startsWith(path.resolve(testDir) + path.sep) && path.resolve(target) !== path.resolve(testDir)) {
+    return [{ json: { stdout: '', stderr: 'Từ chối truy cập testFiles ngoài thư mục test của ticket.', exitCode: 4, errorCode: 'TESTPATH_OUTSIDE_TICKET', error: { message: 'TESTPATH_OUTSIDE_TICKET' }, project, issueKey, cwd } }];
+  }
 } else if (fs.existsSync(stepsDir)) {
   target = stepsDir;
 } else if (fs.existsSync(testDir)) {
@@ -227,53 +278,64 @@ const junitFile = path.join(resultDir, 'junit.xml');
 
 const logStream = fs.createWriteStream(logFile);
 
+const perTestTimeout = Math.min(180, Math.max(10, Number.parseInt(requestParams.timeoutPerTest, 10) || 60));
 const args = [
   ...runner.prefixArgs,
   target,
   '-v',
   '--tb=short',
-  ...(runner.hasTimeoutPlugin ? ['--timeout=60'] : []),
+  ...(runner.hasTimeoutPlugin ? [`--timeout=${perTestTimeout}`] : []),
+  '--durations=10',
   '-o', 'python_files=test*.py *test.py test-*.py *-test.py test_*.py *_test.py',
   `--junitxml=${junitFile}`
 ];
+if (requestParams.lastFailed) args.push('--lf');
+if (requestParams.keyword) args.push('-k', String(requestParams.keyword));
+const maxfailNum = Number.parseInt(requestParams.maxfail, 10) || 0;
+if (maxfailNum > 0) args.push(`--maxfail=${maxfailNum}`);
+const workersNum = Number.parseInt(requestParams.workers, 10) || 1;
+if (workersNum > 1 && runner.hasXdist) args.push('-n', String(workersNum), '--dist', 'loadscope');
 
 return new Promise((resolve) => {
   const child = spawn(runner.bin, args, { cwd: cwd, shell: false });
   let stdoutData = '';
   let stderrData = '';
-  
+
   child.stdout.on('data', (data) => {
     stdoutData += data.toString();
     logStream.write(data);
   });
-  
+
   child.stderr.on('data', (data) => {
     stderrData += data.toString();
     logStream.write(data);
   });
-  
+
   let isTimeout = false;
+  const suiteTimeoutMs = Number.parseInt(envGet('QA_SUITE_TIMEOUT_MS') || '780000', 10);
   const timer = setTimeout(() => {
     isTimeout = true;
-    child.kill('SIGKILL');
-  }, 600000);
-  
+    try { child.kill('SIGINT'); } catch (_) {}
+    setTimeout(() => { try { child.kill('SIGTERM'); } catch (_) {} }, 2500);
+    setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) {} }, 5500);
+  }, suiteTimeoutMs);
+
   child.on('close', (code, signal) => {
     clearTimeout(timer);
     logStream.end();
-    
+
     let exitCode = code;
     let message = '';
-    
+
     if (isTimeout || signal === 'SIGKILL') {
       exitCode = 124;
-      message = 'SUITE TIMEOUT: Chạy test quá 10 phút';
+      message = 'SUITE TIMEOUT: Chạy test quá thời gian cho phép';
     }
-    
+
     resolve([{
       json: {
-        stdout: stdoutData,
-        stderr: stderrData,
+        stdout: stdoutData.slice(-65536),
+        stderr: stderrData.slice(-65536),
         exitCode: exitCode !== null ? exitCode : 1,
         message: message,
         project: project,
@@ -284,7 +346,7 @@ return new Promise((resolve) => {
       }
     }]);
   });
-  
+
   child.on('error', (err) => {
     clearTimeout(timer);
     logStream.end();

@@ -362,3 +362,125 @@ test('host-bridge: Host-header DNS rebinding guard, /agent-browser validation, a
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('host-bridge: async run, lock theo issueKey, /run-status, /run-cancel, selective flags, health minimal', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-async-'));
+  const stepsDir = path.join(tmp, 'workspace', 'issues', 'HB-2', 'test', 'steps');
+  const otherSteps = path.join(tmp, 'workspace', 'issues', 'OTHER-1', 'test', 'steps');
+  fs.mkdirSync(stepsDir, { recursive: true });
+  fs.mkdirSync(otherSteps, { recursive: true });
+  fs.writeFileSync(path.join(otherSteps, 'test_other.py'), 'def test_other():\n    assert True\n', 'utf8');
+  fs.writeFileSync(
+    path.join(stepsDir, 'test_async_case.py'),
+    'import time\n\ndef test_slow():\n    time.sleep(2)\n    assert True\n\ndef test_fail_case():\n    assert 1 == 2\n',
+    'utf8'
+  );
+  const token = ensureBridgeToken(tmp);
+  const server = createHostBridgeServer({ rootDir: tmp, token });
+  const port = await listenEphemeral(server);
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const auth = { 'Content-Type': 'application/json', 'x-bridge-token': token };
+
+  try {
+    const healthNoTok = await fetch(`${baseUrl}/health?verbose=1`);
+    const hMin = await healthNoTok.json();
+    assert.equal(hMin.ok, true);
+    assert.equal(hMin.rootDir, undefined);
+
+    const healthVerbose = await fetch(`${baseUrl}/health?verbose=1`, { headers: { 'x-bridge-token': token } });
+    const hFull = await healthVerbose.json();
+    assert.equal(hFull.ok, true);
+    assert.ok(hFull.rootDir);
+
+    const unauthorizedStatus = await fetch(`${baseUrl}/run-status?issueKey=HB-2`);
+    assert.equal(unauthorizedStatus.status, 401);
+
+    const outsideTicket = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', testFiles: path.join(otherSteps, 'test_other.py') })
+    });
+    assert.equal(outsideTicket.status, 403);
+
+    const badKeyword = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', keyword: 'test;rm -rf /' })
+    });
+    assert.equal(badKeyword.status, 400);
+
+    const start1 = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', async: true, keyword: 'test_fail_case' })
+    });
+    assert.equal(start1.status, 202);
+    const run1 = await start1.json();
+    assert.ok(run1.runId);
+
+    const conflict = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', async: true })
+    });
+    assert.equal(conflict.status, 409);
+
+    let statusJson = null;
+    for (let i = 0; i < 80; i++) {
+      const st = await fetch(`${baseUrl}/run-status?runId=${encodeURIComponent(run1.runId)}&issueKey=HB-2`, { headers: { 'x-bridge-token': token } });
+      statusJson = await st.json();
+      if (statusJson.finished) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(statusJson.finished, true);
+    assert.equal(statusJson.verdict, 'FAIL');
+    assert.ok(statusJson.summary && statusJson.summary.failed === 1);
+    const reportPath = path.join(tmp, 'workspace', 'issues', 'HB-2', 'test', 'result', 'report.md');
+    assert.ok(fs.existsSync(reportPath));
+    const reportText = fs.readFileSync(reportPath, 'utf8');
+    assert.match(reportText, /Failed Tests/);
+    assert.match(reportText, /PARTIAL RUN \(filter\)/);
+    assert.ok(fs.existsSync(path.join(tmp, 'workspace', 'issues', 'HB-2', 'test', 'result', 'run-history.jsonl')));
+
+    // Cancel run mới
+    const start2 = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', async: true, keyword: 'test_slow' })
+    });
+    assert.equal(start2.status, 202);
+    const run2 = await start2.json();
+    await new Promise((r) => setTimeout(r, 250));
+    const cancelRes = await fetch(`${baseUrl}/run-cancel`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ runId: run2.runId })
+    });
+    assert.equal(cancelRes.status, 200);
+    let cancelStatus = null;
+    for (let i = 0; i < 60; i++) {
+      const st = await fetch(`${baseUrl}/run-status?runId=${encodeURIComponent(run2.runId)}`, { headers: { 'x-bridge-token': token } });
+      cancelStatus = await st.json();
+      if (cancelStatus.finished) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(cancelStatus.finished, true);
+    assert.equal(cancelStatus.verdict, 'CANCELLED');
+    assert.equal(fs.existsSync(path.join(tmp, '.n8n-data', 'locks', 'pytest-HB-2.lock')), false);
+
+    // Retro-compat: sync run vẫn trả 200
+    const syncRes = await fetch(`${baseUrl}/run-pytest`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ issueKey: 'HB-2', keyword: 'test_fail_case' })
+    });
+    assert.equal(syncRes.status, 200);
+    const syncJson = await syncRes.json();
+    assert.equal(syncJson.exitCode, 1);
+    assert.equal(syncJson.verdict, 'FAIL');
+    assert.ok(syncJson.summary && syncJson.summary.failed === 1);
+  } finally {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

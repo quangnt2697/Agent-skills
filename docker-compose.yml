@@ -18,7 +18,9 @@ services:
       - NODE_EXTRA_CA_CERTS=/home/node/.n8n/corporate-ca.pem
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - N8N_RUNNERS_MODE=internal
-      - N8N_RUNNERS_TASK_REQUEST_TIMEOUT=660
+      - N8N_RUNNERS_TASK_TIMEOUT=${N8N_RUNNERS_TASK_TIMEOUT:-900}
+      - N8N_RUNNERS_TASK_REQUEST_TIMEOUT=${N8N_RUNNERS_TASK_REQUEST_TIMEOUT:-920}
+      - FORCE_HOST_BRIDGE=${FORCE_HOST_BRIDGE:-true}
       - NODE_FUNCTION_ALLOW_BUILTIN=fs,path,crypto,os,child_process,url,util,events,buffer,http,https,process
       - NODE_FUNCTION_ALLOW_EXTERNAL=dotenv
       - AGENT_WORKSPACE_DIR=/workspace

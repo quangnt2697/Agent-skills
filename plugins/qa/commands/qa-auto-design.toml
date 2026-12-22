@@ -48,7 +48,8 @@ $ARGUMENTS chứa Jira issue key (VD: G3PTP-16825).
 3. BẮT BUỘC tìm và tái sử dụng code API/WebSocket có sẵn của dev (Code Recon Gate). KHÔNG viết lại từ đầu.
 4. Nếu file `.feature` chưa tồn tại, yêu cầu user chạy `/qa-test-design` trước.
 5. Không ôm đồm chạy full suite test hay xuất file `report.md` — việc đó thuộc về `/qa-run-test`.
-6. Tất cả output viết bằng TIẾNG VIỆT (trừ code và tags).
+6. Hỗ trợ chế độ sửa nhanh `--fix-only <test_name|file>`: chỉ sửa đúng file lỗi, bỏ qua `reuse-scan`/`discoverWebUILocators`, ghi `fixAttempts` vào `workspace/issues/{issueKey}/test/result/run-history.jsonl`; tối đa 1 vòng sửa cho cùng `errorSignature` (không reset khi gọi lại skill).
+7. Tất cả output viết bằng TIẾNG VIỆT (trừ code và tags).
 
 ## 🔒 Scope Boundaries & Immutable Hard Stops (Bắt buộc tuân thủ 100%)
 

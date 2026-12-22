@@ -14,17 +14,16 @@ $ARGUMENTS có thể chứa Jira issue key (VD: G3PTP-16825) hoặc đường d�
      `node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js triggerAsyncTest '{"issueKey":"{issueKey}","testFiles":"workspace/issues/{issueKey}/test/steps/"}'`
    - Tuyệt đối không dùng `pytest` hay `bash` mở trình duyệt trực tiếp trong sandbox của Agent và KHÔNG yêu cầu người dùng cấp quyền `Full access`. Không dùng `tee`. Mọi cấu hình `--timeout`, `--junitxml` và Playwright `HEADLESS=true` do n8n + Host Bridge tự động thực thi trên máy Host.
 
-2. **Trả Kết Quả Tức Thì & Nguyên Bản:**
-   - Đọc kết quả từ console output của node script hoặc từ `workspace/issues/{issueKey}/test/result/report.md` do n8n sinh.
-   - Tóm tắt kết quả theo 4 Verdict: PASS (xanh), FAIL (có test trượt), ERROR (lỗi hạ tầng/kịch bản), TIMEOUT.
-   - Agent **không** tự viết lại hay ghi đè `report.md`.
+2. **Trả Kết Quả Tức Thì & Dừng Theo Mô Hình Run → Report → Dừng:**
+   - Hỗ trợ cờ chọn lọc trong payload/CLI: `lastFailed: true` (`--lf`), `keyword` (`-k`), `maxfail` (mặc định 0), `workers` (mặc định 1), `--no-wait`, `--triage`.
+   - CLI `triggerAsyncTest` tự chờ trong 1 watcher process và in 1 JSON kết quả cuối (không lặp poll tool). Với suite >3 phút chạy lệnh CLI với `run_in_background: true` hoặc `--no-wait`.
+   - Chỉ đọc `workspace/issues/{issueKey}/test/result/run-status.json` (1 lượt): in Verdict, Total/Passed/Failed/Skipped/Duration, tối đa 10 test fail (`file:line` + 1 dòng lỗi gốc), đường dẫn `report.md`/`test-output.log`.
+   - **DỪNG NGAY** với menu cho User: `[1] Điều tra bug (--triage)` / `[2] Sửa nhanh lỗi script (--fix-only)` / `[3] Chạy lại test fail (--lf)`.
+   - Chỉ chạy Triage 4 pha khi User yêu cầu hoặc có `--triage`; KHÔNG tự gọi `qa-auto-design`. Agent **không** tự viết lại hay ghi đè `report.md`.
 
 3. **Giao Tiếp Lỗi (Error Contract):**
-   - Nếu test fail hoặc có lỗi, trình bày lỗi NGUYÊN VĂN (errorCode, dòng lỗi đầu tiên).
-   - Đề xuất kỹ năng xử lý tiếp theo:
-     - 🛠️ Bàn giao Developer: Nếu FAIL (bug ứng dụng).
-     - ⚙️ `qa-auto-design`: Nếu ERROR (lỗi script, import, no tests).
-     - 🚀 User: Nếu RUNNER_UNAVAILABLE (`npm run n8n`).
+   - Nếu test fail hoặc có lỗi, trình bày `errorCode` + dòng lỗi đầu tiên đã được runner redact.
+   - Đề xuất duy nhất 1 bước tiếp theo theo menu trên; `RUNNER_UNAVAILABLE` → User (`npm run n8n`).
 
 ## Quy Tắc Bắt Buộc
 

@@ -34,6 +34,8 @@ metadata:
 
 **Khi có test fail sau khi `qa-run-test` chạy:** Bàn giao cho Developer (nếu lỗi hệ thống) hoặc cập nhật script qua `qa-auto-design` nếu script bị lỗi kỹ thuật (ImportError, fixture sai).
 
+**Chế độ sửa nhanh `--fix-only <test_name|file>` (Quick Patch):** khi User chọn sửa 1 lỗi script cụ thể, bỏ qua `reuse-scan.js`/`discoverWebUILocators`, chỉ sửa đúng file test/POM đang lỗi, chạy `pytest <file> --collect-only` + `qa-lint.js`, ghi vết vào `workspace/issues/{issueKey}/test/result/run-history.jsonl` (`fixAttempts`, `fixedFiles`, `verdict`). **Tối đa 1 vòng sửa cho cùng `nodeId`/`errorSignature`**; nếu cùng lỗi lặp lại (`fixAttempts >= 1`) → cưỡng chế DỪNG, trình bảng cho User quyết định. Bộ đếm lưu bền vững trong `run-history.jsonl`, KHÔNG reset khi gọi lại skill.
+
 ## 1. Khi nào dùng?
 - Đã có kịch bản BDD Gherkin (`workspace/issues/{issueKey}/test/{issueKey}.feature`) và Checklist kiểm thử (`checklist.md`).
 - Cần sinh mã kiểm thử tự động phân tầng (POM/Service layer + Test steps) bằng Pytest/Playwright.

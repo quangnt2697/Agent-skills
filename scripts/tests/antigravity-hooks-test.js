@@ -148,3 +148,19 @@ test('Antigravity PreToolUse Hooks Contract', async (t) => {
     assert.strictEqual(res.decision, 'allow');
   });
 });
+
+test('Antigravity workspace-path-guard chặn secret trong Edits[].Replacement (multi-edit)', () => {
+  const workspaceGuard = path.resolve('.agents/hooks/antigravity/workspace-path-guard.sh');
+  const payload = {
+    toolCall: {
+      name: 'multi_replace_file_content',
+      args: {
+        Path: 'workspace/issues/JIRA-123/test/test.py',
+        Edits: [{ Replacement: 'TOKEN=ATATT3xFfGF0123456789abcdefghij' }]
+      }
+    }
+  };
+  const res = JSON.parse(execSync(`bash "${workspaceGuard}"`, { input: JSON.stringify(payload), encoding: 'utf8' }));
+  assert.strictEqual(res.decision, 'deny');
+  assert.match(res.reason, /LỖI BẢO MẬT/);
+});
