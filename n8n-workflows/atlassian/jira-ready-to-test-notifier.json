@@ -36,13 +36,13 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "*/5 8-18 * * 1-5"
+              "expression": "*/10 8-18 * * 1-5"
             }
           ]
         }
       },
       "id": "trigger-schedule",
-      "name": "Schedule Trigger (Every 5 min Mon-Fri)",
+      "name": "Schedule Trigger (Every 10 min Mon-Fri)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -151,7 +151,7 @@
         ]
       ]
     },
-    "Schedule Trigger (Every 5 min Mon-Fri)": {
+    "Schedule Trigger (Every 10 min Mon-Fri)": {
       "main": [
         [
           {

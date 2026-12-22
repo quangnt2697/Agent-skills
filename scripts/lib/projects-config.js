@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import dns from 'node:dns/promises';
 import dotenv from 'dotenv';
 
 export const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
@@ -43,6 +44,18 @@ export function translateContainerPath(rawPath, rootDir) {
   return rawPath;
 }
 
+function normalizeHostForSsrf(rawHost) {
+  let h = String(rawHost || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (h.startsWith('::ffff:')) h = h.slice('::ffff:'.length);
+  if (/^\d+$/.test(h)) {
+    const n = Number(h);
+    if (Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff) {
+      h = [24, 16, 8, 0].map((s) => Math.floor(n / (2 ** s)) % 256).join('.');
+    }
+  }
+  return h;
+}
+
 export function isBlockedSsrfUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
@@ -54,18 +67,38 @@ export function isBlockedSsrfUrl(rawUrl) {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
     if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
-    if (h.startsWith('::ffff:')) h = h.slice('::ffff:'.length);
-    if (/^\d+$/.test(h)) {
-      const n = Number(h);
-      if (Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff) {
-        h = [24, 16, 8, 0].map((s) => Math.floor(n / (2 ** s)) % 256).join('.');
-      }
-    }
+    h = normalizeHostForSsrf(h);
     if (h === '0.0.0.0' || h === 'metadata.google.internal' || h === 'metadata') return true;
     if (/^169\.254\./.test(h) || /^fe80:/i.test(h)) return true;
     return false;
   } catch (_) {
     return true;
+  }
+}
+
+export async function isBlockedSsrfUrlAsync(rawUrl) {
+  if (isBlockedSsrfUrl(rawUrl)) return true;
+  try {
+    const parsed = new URL(rawUrl);
+    let h = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!h) return true;
+    const allowlist = String(process.env.SSRF_ALLOWLIST_HOSTS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
+    const isIpLiteral = /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':') || /^\d+$/.test(h);
+    if (isIpLiteral) return false;
+    const records = await dns.lookup(h, { all: true });
+    for (const rec of records) {
+      const ip = normalizeHostForSsrf(rec.address);
+      if (ip === '0.0.0.0' || /^169\.254\./.test(ip) || /^fe80:/i.test(ip) || ip === 'metadata.google.internal') {
+        return true;
+      }
+    }
+    return false;
+  } catch (_) {
+    return false;
   }
 }
 

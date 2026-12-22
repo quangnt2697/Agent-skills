@@ -53,6 +53,7 @@ if (!issueKey || extractNode.error) {
       issueKey,
       project,
       runId: input.json.runId || null,
+      httpStatus: extractNode.httpStatus || (extractNode.errorType === 'UNAUTHORIZED' ? 401 : 400),
       _triggerSource: triggerSource
     }
   }];

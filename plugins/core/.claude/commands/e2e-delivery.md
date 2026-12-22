@@ -73,9 +73,9 @@ Phase 6: cr-review         [CR]     Kiểm tra chất lượng mã test, asserti
 - **Cổng chuyển:** `pytest --collect-only` và `qa-lint.js {issueKey}` đều exit 0. Nếu lỗi syntax/import, tự sửa tối đa 1 vòng duy nhất theo `autonomy-contract.md`.
 
 ### Phase 4: qa-run-test — Thực Thi Kiểm Thử & Ghi Log
-- **Thực thi:** Kích hoạt n8n runner thực thi test suite (Pytest).
-- **Output:** `workspace/issues/{issueKey}/test/result/report.md` và `test-output.log` (100% logs).
-- **Cổng chuyển:** Pass rate ≥ 90%. Nếu < 90%: DỪNG pipeline, phân loại lỗi (Loại 1/2/3) và xuất bug report. CẤM tự ý sửa assertion hay sửa app code.
+- **Thực thi:** Kích hoạt n8n runner ở chế độ async (`triggerAsyncTest`, 1 watcher process; timeout suite 780s); Host Bridge ghi `report.md`/`run-status.json` (counts + failed tests từ `junit.xml`, log đã redact) và `run-history.jsonl`.
+- **Output:** `workspace/issues/{issueKey}/test/result/report.md`, `run-status.json`, `test-output.log` (100% logs đã redact).
+- **Cổng chuyển:** Pass rate ≥ 90%. Nếu < 90%: DỪNG pipeline, báo bảng kết quả + danh sách test fail cho User quyết định; tối đa 1 vòng sửa qua `--fix-only` nếu User yêu cầu (`--lf`/`-k` để chạy lại nhanh test fail). CẤM tự ý sửa assertion hay sửa app code.
 
 ### Phase 5: trace-check — Kiểm Tra Ma Trận Truy Vết
 - **Thực thi:** Chạy `node plugins/core/skills/meta-cross-validation/assets/trace-check.js workspace/issues/{issueKey} --stage=all`.

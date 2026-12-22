@@ -296,7 +296,7 @@ test('jira-my-tasks-notifier workflow: verifies cron schedule, retry policies an
   const schedNode = wf.nodes.find(n => n.type === 'n8n-nodes-base.scheduleTrigger');
   assert.ok(schedNode);
   const expressions = schedNode.parameters.rule.interval.map(i => i.expression);
-  assert.ok(expressions.includes('*/5 9-16 * * 1-5'));
+  assert.ok(expressions.includes('*/10 9-16 * * 1-5'));
   assert.ok(expressions.includes('0 17 * * 1-5'));
 
   // 2. Retry policies trên các node HTTP Request
