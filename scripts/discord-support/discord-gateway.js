@@ -8,12 +8,14 @@ const GATEWAY_URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
 const DEFAULT_INTENTS = (1 << 0) | (1 << 9) | (1 << 15);
 
 export class DiscordGatewayClient {
-  constructor({ botToken, intents = DEFAULT_INTENTS, onDispatch, onReady, onError }) {
+  constructor({ botToken, intents = DEFAULT_INTENTS, onDispatch, onReady, onError, WebSocketImpl, baseReconnectDelayMs = 1500 }) {
     this.botToken = botToken;
     this.intents = intents;
     this.onDispatch = onDispatch;
     this.onReady = onReady;
     this.onError = onError || ((err) => console.error('[discord-gateway]', err.message));
+    this.WebSocketImpl = WebSocketImpl || WebSocket;
+    this.baseReconnectDelayMs = Number(baseReconnectDelayMs) || 1500;
 
     this.ws = null;
     this.heartbeatTimer = null;
@@ -60,8 +62,26 @@ export class DiscordGatewayClient {
     }, delayMs);
   }
 
+  _forceReconnect(ws, reason) {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    this._clearHeartbeat();
+    try { ws.close(4000, reason); } catch (_) {}
+    if (this.stopped) return;
+    this.reconnectAttempts += 1;
+    // Nếu resume lỗi nhiều lần liên tiếp -> bỏ session cũ để IDENTIFY mới trên GATEWAY_URL gốc
+    if (this.reconnectAttempts >= 3) {
+      this.sessionId = null;
+      this.seq = null;
+      this.resumeGatewayUrl = null;
+    }
+    const delayMs = Math.min(30000, this.baseReconnectDelayMs * Math.pow(2, Math.min(this.reconnectAttempts, 4)));
+    this._scheduleReconnect(this.resumeGatewayUrl || GATEWAY_URL, delayMs);
+  }
+
   _send(op, d) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    const openState = this.WebSocketImpl.OPEN ?? 1;
+    if (this.ws && this.ws.readyState === openState) {
       this.ws.send(JSON.stringify({ op, d }));
     }
   }
@@ -77,7 +97,7 @@ export class DiscordGatewayClient {
       this.ws = null;
       try { prevWs.close(4000, 'Superseded by new connection'); } catch (_) {}
     }
-    const ws = new WebSocket(url);
+    const ws = new this.WebSocketImpl(url);
     this.ws = ws;
     this.heartbeatAcked = true;
 
@@ -113,7 +133,7 @@ export class DiscordGatewayClient {
           if (this.ws !== ws) return;
           if (!this.heartbeatAcked) {
             this.onError(new Error('Discord Gateway không phản hồi Heartbeat ACK — tự động kết nối lại'));
-            try { ws.close(4000, 'Heartbeat ACK timeout'); } catch (_) {}
+            this._forceReconnect(ws, 'Heartbeat ACK timeout');
             return;
           }
           this.heartbeatAcked = false;
@@ -142,18 +162,18 @@ export class DiscordGatewayClient {
 
       // OP 7: RECONNECT
       if (op === 7) {
-        try { ws.close(4000, 'Reconnect requested'); } catch (_) {}
+        this._forceReconnect(ws, 'Reconnect requested');
         return;
       }
 
-      // OP 9: INVALID SESSION -> đóng socket cũ, để close handler reconnect an toàn
+      // OP 9: INVALID SESSION -> ngắt socket cũ và đặt lịch reconnect ngay
       if (op === 9) {
         if (!d) {
           this.sessionId = null;
           this.seq = null;
           this.resumeGatewayUrl = null;
         }
-        try { ws.close(4000, 'Invalid session'); } catch (_) {}
+        this._forceReconnect(ws, 'Invalid session');
         return;
       }
 
@@ -188,7 +208,12 @@ export class DiscordGatewayClient {
         return;
       }
       this.reconnectAttempts += 1;
-      const delayMs = Math.min(30000, 1500 * Math.pow(2, Math.min(this.reconnectAttempts, 4)));
+      if (this.reconnectAttempts >= 3) {
+        this.sessionId = null;
+        this.seq = null;
+        this.resumeGatewayUrl = null;
+      }
+      const delayMs = Math.min(30000, this.baseReconnectDelayMs * Math.pow(2, Math.min(this.reconnectAttempts, 4)));
       this._scheduleReconnect(this.resumeGatewayUrl || GATEWAY_URL, delayMs);
     });
 
