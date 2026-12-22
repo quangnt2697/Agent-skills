@@ -5,6 +5,18 @@
 # ==============================================================================
 set -euo pipefail
 
+# Khi chạy như PreToolUse hook (JSON trên stdin): chỉ enforce với lệnh git commit/merge/push
+# để không chặn nhầm các lệnh đọc/Bash khác trên nhánh main.
+if [[ ! -t 0 ]]; then
+  HOOK_INPUT="$(cat 2>/dev/null || true)"
+  if [[ -n "$HOOK_INPUT" ]]; then
+    HOOK_CMD="$(printf '%s' "$HOOK_INPUT" | jq -r '.tool_input.command // .toolCall.args.CommandLine // .toolCall.args.command // empty' 2>/dev/null || true)"
+    if [[ -n "$HOOK_CMD" ]] && ! printf '%s' "$HOOK_CMD" | grep -qE '(^|[;&|[:space:]])git[[:space:]]+(commit|merge|push)\b'; then
+      exit 0
+    fi
+  fi
+fi
+
 CURRENT_BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || echo "HEAD")"
 
 if [[ "$CURRENT_BRANCH" == "main" || "$CURRENT_BRANCH" == "master" ]]; then
