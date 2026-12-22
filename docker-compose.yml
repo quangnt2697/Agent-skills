@@ -29,7 +29,7 @@ services:
       - EXECUTIONS_DATA_PRUNE_MAX_COUNT=${N8N_EXECUTIONS_DATA_PRUNE_MAX_COUNT:-500}
       - DB_SQLITE_VACUUM_ON_STARTUP=${N8N_DB_SQLITE_VACUUM_ON_STARTUP:-true}
     env_file:
-      - .env
+      - ./.env.n8n
     volumes:
       - ./.n8n-data:/home/node/.n8n
       - .:/workspace:ro

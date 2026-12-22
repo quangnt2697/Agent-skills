@@ -1,5 +1,5 @@
 /* @inline-commonjs scripts/lib/qa/report-formatter.cjs */
-const { parseJunitXml, classifyTestResult, renderTestReport } = __inline_report_formatter_cjs;
+const { parseJunitXml, classifyTestResult, renderTestReport, buildErrorSignature } = __inline_report_formatter_cjs;
 const fs = require('fs');
 const path = require('path');
 
@@ -35,7 +35,32 @@ if (input.json._asyncRunning || (input.json.status === 'RUNNING' && input.json.r
 
 if (!issueKey || extractNode.error) {
   const errMsg = extractNode.error || 'Thiếu issueKey hợp lệ.';
-  const rendered = renderTestReport({
+  let fixAttempts = execRes.fixAttempts || 0;
+let errorSignature = execRes.errorSignature || '';
+let loopGuard = execRes.loopGuard || null;
+if (!errorSignature) {
+  errorSignature = buildErrorSignature({ failures: failures || [], verdict, errorCode });
+}
+if (!fixAttempts && (execRes.fixOnly === true || (scopeFromExtract && scopeFromExtract.filters && scopeFromExtract.filters.fixOnly))) {
+  try {
+    const histPath = path.join(resultDir, 'run-history.jsonl');
+    if (fs.existsSync(histPath)) {
+      const lines = fs.readFileSync(histPath, 'utf8').split(/\r?\n/).filter(Boolean);
+      let same = 0;
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const h = JSON.parse(lines[i]);
+        if (h.errorSignature !== errorSignature || h.verdict === 'PASS' || h.fixOnly !== true) break;
+        same++;
+      }
+      fixAttempts = same + 1;
+      if (fixAttempts >= 2) loopGuard = { stop: true, reason: 'SAME_ERROR_REPEATED', fixAttempts, errorSignature };
+    } else {
+      fixAttempts = 1;
+    }
+  } catch (_) { fixAttempts = 1; }
+}
+
+const rendered = renderTestReport({
     issueKey: issueKey || 'UNKNOWN',
     project,
     verdict: extractNode.errorType === 'UNAUTHORIZED' ? 'ERROR' : 'ERROR',
@@ -126,7 +151,10 @@ const rendered = renderTestReport({
   logFile: execRes.logFile || path.join(resultDir, 'test-output.log'),
   junitFile: execRes.junitFile || path.join(resultDir, 'junit.xml'),
   executedVia: execRes.executedVia || null,
-  triggerSource
+  triggerSource,
+  fixAttempts: fixAttempts || undefined,
+  errorSignature,
+  loopGuard
 });
 
 try {
@@ -153,7 +181,11 @@ if (execRes.executedVia !== 'host-bridge') {
       exitCode,
       durationSec: rendered.runStatus.durationSec ?? null,
       summary: rendered.runStatus.summary || null,
-      executedVia: execRes.executedVia || null
+      executedVia: execRes.executedVia || null,
+      fixOnly: execRes.fixOnly === true,
+      fixAttempts,
+      errorSignature,
+      loopGuard
     })}\n`, 'utf8');
   } catch (_) {}
 }

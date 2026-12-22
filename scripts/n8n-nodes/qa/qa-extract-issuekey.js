@@ -28,7 +28,7 @@ for (const c of candidates) {
   if (!testCommand && c.testCommand) testCommand = String(c.testCommand).trim();
 }
 
-for (const key of ['lastFailed', 'keyword', 'maxfail', 'async', 'timeoutPerTest', 'workers', 'forceRestart', 'suiteTimeoutMs', 'wait']) {
+for (const key of ['lastFailed', 'keyword', 'maxfail', 'async', 'timeoutPerTest', 'workers', 'forceRestart', 'suiteTimeoutMs', 'wait', 'fixOnly']) {
   const v = pickFirst(key);
   if (v !== undefined) extraParams[key] = v;
 }

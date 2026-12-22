@@ -10,7 +10,7 @@ Cổng dừng/chạy tiếp do `${AGENT_SKILLS_HOME:-.}/.agents/rules/autonomy-c
 | 0 Validation | — | `spec/final.md` tồn tại, không rỗng |
 | 1 Test design | `test/checklist.md`, `test/{issueKey}.feature` | `qa-validate.sh` exit 0; số scenario ≥ số mục P0 |
 | 2 Automation | `test/steps/test_*.py` | `pytest --collect-only` exit 0; số test ≥ số scenario |
-| 3 Execution | `test/result/report.md`, `test/result/test-output.log` | pass rate ≥ 90% (nếu < 90%: DỪNG + phân loại lỗi) |
+| 3 Execution | `test/result/report.md`, `run-status.json`, `test-output.log`, `run-history.jsonl` | pass rate ≥ 90% (nếu < 90%: DỪNG, báo `failures[]` cho User; tối đa 1 vòng `--fix-only`, `loopGuard.stop` chặn lặp) |
 | 4 Summary | `trace/matrix.md`, `test/result/summary.md` | `trace-check.js --stage=all` exit 0; Squash push chỉ khi Phase 3 PASS |
 
 Tất cả cổng đều PASS → chạy tiếp, chỉ log 1 dòng `[AUTO] Phase X → Phase Y (...)`.
