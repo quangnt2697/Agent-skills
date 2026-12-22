@@ -87,7 +87,11 @@
       "Bash(tail * .env*)",
       "Bash(less .env*)",
       "Bash(more .env*)",
-      "Bash(grep * .env*)",
+      "Bash(grep * .env)",
+      "Bash(grep * .env *)",
+      "Bash(grep * .env.local)",
+      "Bash(grep * .env.production)",
+      "Bash(grep * .env.uat)",
       "Bash(printenv*)"
     ],
     "ask": [
