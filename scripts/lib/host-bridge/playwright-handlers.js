@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ISSUE_KEY_RE,
   isBlockedSsrfUrl,
+  isBlockedSsrfUrlAsync,
   isPathInsideRoots,
   parseDotenvFile,
   resolveHostProjectDir
@@ -32,20 +33,30 @@ const ALLOWED_AGENT_BROWSER_ACTIONS = new Set([
   'profiler', 'trace', 'network', 'set', 'state-save', 'state-load', 'close'
 ]);
 
+let __agentBrowserCache = { at: 0, key: '', value: null };
+
 export function resolveAgentBrowserBin(env = process.env) {
+  const cacheKey = String(env.AGENT_BROWSER_BIN || '');
+  if (__agentBrowserCache.key === cacheKey && Date.now() - __agentBrowserCache.at < 5 * 60 * 1000) {
+    return __agentBrowserCache.value;
+  }
   const candidates = [
     env.AGENT_BROWSER_BIN,
     '/opt/homebrew/bin/agent-browser',
     '/usr/local/bin/agent-browser'
   ].filter(Boolean);
+  let found = null;
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+    if (fs.existsSync(c)) { found = c; break; }
   }
-  const probe = spawnSync('which', ['agent-browser'], { encoding: 'utf8', timeout: 2000, env });
-  if (probe.status === 0 && probe.stdout && probe.stdout.trim()) {
-    return probe.stdout.trim().split('\n')[0];
+  if (!found) {
+    const probe = spawnSync('which', ['agent-browser'], { encoding: 'utf8', timeout: 2000, env });
+    if (probe.status === 0 && probe.stdout && probe.stdout.trim()) {
+      found = probe.stdout.trim().split('\n')[0];
+    }
   }
-  return null;
+  __agentBrowserCache = { at: Date.now(), key: cacheKey, value: found };
+  return found;
 }
 
 function execAgentBrowser(bin, args, { cwd, env, timeoutMs = 45000 } = {}) {
@@ -153,7 +164,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
   if (!issueKey || !ISSUE_KEY_RE.test(issueKey)) {
     return { status: 400, body: { success: false, error: 'Thiếu hoặc sai định dạng issueKey.' } };
   }
-  if (urlOverride && (!/^https?:\/\//i.test(urlOverride) || isBlockedSsrfUrl(urlOverride))) {
+  if (urlOverride && (!/^https?:\/\//i.test(urlOverride) || await isBlockedSsrfUrlAsync(urlOverride))) {
     return { status: 400, body: { success: false, error: 'urlOverride phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
 
@@ -812,7 +823,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
   let harOutputPath = '';
   const rawUrl = String(payload.url || '').trim();
   if (action === 'open') {
-    if (!/^https?:\/\//i.test(rawUrl) || isBlockedSsrfUrl(rawUrl)) {
+    if (!/^https?:\/\//i.test(rawUrl) || await isBlockedSsrfUrlAsync(rawUrl)) {
       return { status: 400, body: { ok: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
     }
     cliArgs.push('open', '--', rawUrl);
@@ -972,7 +983,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
 
 export async function handleWebVitals(payload = {}, rootDir = DEFAULT_ROOT) {
   const url = String(payload.url || '').trim();
-  if (!/^https?:\/\//i.test(url) || isBlockedSsrfUrl(url)) {
+  if (!/^https?:\/\//i.test(url) || await isBlockedSsrfUrlAsync(url)) {
     return { status: 400, body: { ok: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
   const issueKey = String(payload.issueKey || '').trim();
@@ -1318,7 +1329,7 @@ export async function handleRenderHtml(payload = {}, rootDir = DEFAULT_ROOT) {
 export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT) {
   const targetUrl = String(payload.url || '').trim();
   const rawOutDir = String(payload.outputDir || '').trim();
-  if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || isBlockedSsrfUrl(targetUrl)) {
+  if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || await isBlockedSsrfUrlAsync(targetUrl)) {
     return { status: 400, body: { success: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
   if (!rawOutDir) {

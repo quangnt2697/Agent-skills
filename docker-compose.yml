@@ -1,6 +1,6 @@
 services:
   n8n:
-    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:2.46.6}
     container_name: agent-skills-n8n
     restart: unless-stopped
     ports:
@@ -25,14 +25,18 @@ services:
       - NODE_FUNCTION_ALLOW_EXTERNAL=dotenv
       - AGENT_WORKSPACE_DIR=/workspace
       - EXECUTIONS_DATA_PRUNE=${N8N_EXECUTIONS_DATA_PRUNE:-true}
-      - EXECUTIONS_DATA_MAX_AGE=${N8N_EXECUTIONS_DATA_MAX_AGE:-168}
-      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=${N8N_EXECUTIONS_DATA_PRUNE_MAX_COUNT:-1000}
+      - EXECUTIONS_DATA_MAX_AGE=${N8N_EXECUTIONS_DATA_MAX_AGE:-72}
+      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=${N8N_EXECUTIONS_DATA_PRUNE_MAX_COUNT:-500}
       - DB_SQLITE_VACUUM_ON_STARTUP=${N8N_DB_SQLITE_VACUUM_ON_STARTUP:-true}
     env_file:
       - .env
     volumes:
       - ./.n8n-data:/home/node/.n8n
-      - .:/workspace
+      - .:/workspace:ro
+      - ./workspace:/workspace/workspace
+      - ./.n8n-data:/workspace/.n8n-data
+      - ./.cache:/workspace/.cache
+      - ./.n8n-errors.log:/workspace/.n8n-errors.log
     logging:
       driver: "json-file"
       options:

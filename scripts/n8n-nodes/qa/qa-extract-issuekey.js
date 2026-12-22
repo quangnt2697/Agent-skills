@@ -93,6 +93,7 @@ if (!issueKey) {
   return [{
     json: {
       error: 'Thiếu tham số issueKey.',
+      httpStatus: 400,
       issueKey: '',
       project: project,
       skill: skill,

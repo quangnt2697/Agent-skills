@@ -8,7 +8,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "*/5 9-16 * * 1-5"
+              "expression": "*/10 9-16 * * 1-5"
             },
             {
               "field": "cronExpression",
