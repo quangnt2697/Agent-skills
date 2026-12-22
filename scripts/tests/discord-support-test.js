@@ -1586,4 +1586,55 @@ describe('Auto KB Sync (17:00 hàng ngày), Reply Templates & Weekly Synthesizer
     assert.ok(merged.includes('Dòng 1:'));
     assert.ok(merged.includes('Dòng 60:'));
   });
+
+  it('DiscordGatewayClient: tự động reconnect ngay khi mất Heartbeat ACK dù socket zombie không phát sự kiện close', async () => {
+    const sockets = [];
+    class FakeZombieWebSocket {
+      static OPEN = 1;
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        this.listeners = new Map();
+        this.sent = [];
+        this.closeCalled = false;
+        sockets.push(this);
+      }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, []);
+        this.listeners.get(type).push(fn);
+      }
+      emit(type, evt) {
+        for (const fn of (this.listeners.get(type) || [])) fn(evt);
+      }
+      send(data) {
+        this.sent.push(JSON.parse(data));
+      }
+      close() {
+        // Giả lập zombie TCP socket: gọi close() nhưng KHÔNG bao giờ phát event 'close'
+        this.closeCalled = true;
+      }
+    }
+
+    const errors = [];
+    const client = new DiscordGatewayClient({
+      botToken: 'test-token',
+      WebSocketImpl: FakeZombieWebSocket,
+      baseReconnectDelayMs: 10,
+      onError: (err) => errors.push(err.message)
+    });
+
+    client.start();
+    assert.equal(sockets.length, 1);
+
+    // Server gửi HELLO với heartbeat_interval = 20ms và không trả OP 11 (ACK)
+    sockets[0].emit('open', {});
+    sockets[0].emit('message', { data: JSON.stringify({ op: 10, d: { heartbeat_interval: 20 } }) });
+
+    await new Promise((r) => setTimeout(r, 120));
+    client.stop();
+
+    assert.equal(sockets[0].closeCalled, true);
+    assert.ok(sockets.length >= 2, `Phải tự mở kết nối mới thay vì treo ở socket zombie (sockets=${sockets.length})`);
+    assert.ok(errors.some((m) => m.includes('Heartbeat ACK')));
+  });
 });
