@@ -217,6 +217,18 @@ export const mappings = [
   }
 ];
 
+export function inlineSharedModules(code, root = projectRoot) {
+  return String(code).replace(/\/\*\s*@inline-commonjs\s+([^\s*]+)\s*\*\//g, (_, rel) => {
+    const abs = path.resolve(root, rel);
+    if (!fs.existsSync(abs)) {
+      throw new Error(`Không tìm thấy shared module để inline: ${rel}`);
+    }
+    const src = fs.readFileSync(abs, 'utf8');
+    const varName = `__inline_${path.basename(rel).replace(/[^A-Za-z0-9_]/g, '_')}`;
+    return `const ${varName} = (() => { const module = { exports: {} }; const exports = module.exports;\n${src}\nreturn module.exports; })();`;
+  });
+}
+
 /**
  * Đồng bộ code từ script vào `parameters.jsCode` của node trong workflow.
  * @param {{root?: string, items?: typeof mappings, write?: boolean, log?: (m: string) => void}} [opts]
@@ -262,7 +274,14 @@ export function syncNodes({ root = projectRoot, items = mappings, write = true, 
     }
 
     const workflowJson = cache.get(workflowPath);
-    const codeContent = fs.readFileSync(scriptPath, 'utf8');
+    const rawCode = fs.readFileSync(scriptPath, 'utf8');
+    let codeContent = rawCode;
+    try {
+      codeContent = inlineSharedModules(rawCode, root);
+    } catch (err) {
+      errors.push(err.message);
+      continue;
+    }
 
     const targetNode = workflowJson.nodes.find(n => n.id === item.nodeId || n.name === item.nodeName);
     if (!targetNode) {

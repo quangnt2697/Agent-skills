@@ -144,15 +144,140 @@ export async function getStandupReport(options = {}) {
   return await callN8nWebhook('sm-standup', {}, timeoutMs);
 }
 
+function readHostBridgeToken() {
+  if (process.env.HOST_BRIDGE_TOKEN) return process.env.HOST_BRIDGE_TOKEN.trim();
+  for (const p of [
+    path.join(projectRoot, '.n8n-data', 'host-bridge-token'),
+    path.join(process.cwd(), '.n8n-data', 'host-bridge-token')
+  ]) {
+    try {
+      if (fs.existsSync(p)) {
+        const t = fs.readFileSync(p, 'utf8').trim();
+        if (t) return t;
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+function getHostBridgeBaseUrl() {
+  return (process.env.HOST_BRIDGE_URL || `http://127.0.0.1:${process.env.HOST_BRIDGE_PORT || '5680'}`).replace(/\/$/, '');
+}
+
+async function callHostBridgeHttp(endpoint, { method = 'GET', body, timeoutMs = 15000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers = { Accept: 'application/json' };
+    const token = readHostBridgeToken();
+    if (token) headers['x-bridge-token'] = token;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(`${getHostBridgeBaseUrl()}${endpoint}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: controller.signal
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { raw: text }; }
+    if (!res.ok) {
+      const err = new Error(data.error?.message || data.error || `Host Bridge HTTP ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getTestRunStatus(params = {}, options = {}) {
+  const qs = new URLSearchParams();
+  if (params.runId) qs.set('runId', String(params.runId));
+  if (params.issueKey) qs.set('issueKey', String(params.issueKey));
+  if (params.project) qs.set('project', String(params.project));
+  return await callHostBridgeHttp(`/run-status?${qs.toString()}`, { method: 'GET', timeoutMs: options.timeoutMs || 10000 });
+}
+
+export async function cancelTestRun(params = {}, options = {}) {
+  return await callHostBridgeHttp('/run-cancel', {
+    method: 'POST',
+    body: { runId: params.runId, issueKey: params.issueKey, project: params.project },
+    timeoutMs: options.timeoutMs || 10000
+  });
+}
+
+export async function waitForRun(runRef, options = {}) {
+  const waitTimeoutMs = Number(options.waitTimeoutMs || process.env.QA_WAIT_TIMEOUT_MS || 900000);
+  const startedAt = Date.now();
+  let delay = Math.max(200, Number(options.pollIntervalMs || 1000));
+  const maxDelay = 5000;
+  let last = null;
+  while (Date.now() - startedAt < waitTimeoutMs) {
+    if (options.signal?.aborted) {
+      try { await cancelTestRun(runRef); } catch (_) {}
+      return { ...(last || {}), runId: runRef.runId, success: false, verdict: 'CANCELLED', errorCode: 'RUN_CANCELLED', status: 'CANCELLED', message: 'Run bị hủy bởi người dùng.' };
+    }
+    try {
+      const st = await getTestRunStatus(runRef, { timeoutMs: 10000 });
+      last = st;
+      const finished = st.finished === true || st.status === 'CANCELLED' || st.status === 'DONE' || (st.verdict && st.verdict !== 'RUNNING' && st.status !== 'RUNNING');
+      if (finished) return st;
+    } catch (err) {
+      if (err.status === 404) {
+        // job chưa kịp đăng ký hoặc đã bị dọn — tiếp tục chờ trong timeout
+      } else if (err.status === 401) {
+        return { ...(last || {}), runId: runRef.runId, success: false, verdict: 'ERROR', errorCode: 'BRIDGE_UNAUTHORIZED', message: 'Host Bridge từ chối token khi lấy trạng thái run.' };
+      } else {
+        last = { ...(last || {}), status: 'RUNNING', warning: err.message };
+      }
+    }
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(maxDelay, Math.round(delay * 1.5));
+  }
+  if (options.cancelOnTimeout !== false) {
+    try { await cancelTestRun(runRef); } catch (_) {}
+  }
+  return { ...(last || {}), runId: runRef.runId, success: false, verdict: 'TIMEOUT', errorCode: 'CLIENT_WAIT_TIMEOUT', status: 'TIMEOUT', message: `Hết thời gian chờ kết quả sau ${Math.round(waitTimeoutMs / 1000)}s.` };
+}
+
 /**
- * Fast-Path: Kích hoạt test suite phi đồng bộ (Non-blocking)
- * @param {object} params { issueKey, testCommand, testFiles }
- * @param {object} [options] { timeoutMs: number }
+ * Fast-Path: Kích hoạt test suite (async dispatch + watcher 1 tiến trình)
+ * @param {object} params { issueKey, testCommand, testFiles, lastFailed, keyword, maxfail, workers, timeoutPerTest, forceRestart }
+ * @param {object} [options] { wait?: boolean, waitTimeoutMs?: number, dispatchTimeoutMs?: number, signal?: AbortSignal }
  * @returns {Promise<object>}
  */
-export async function triggerAsyncTest(params, options = {}) {
-  const timeoutMs = options.timeoutMs || 650000;
-  return await callN8nWebhook('qa-run-test', params, timeoutMs);
+export async function triggerAsyncTest(params = {}, options = {}) {
+  const wait = options.wait !== undefined ? Boolean(options.wait) : (params.wait !== undefined ? Boolean(params.wait) : true);
+  const dispatchTimeoutMs = options.dispatchTimeoutMs || Number(process.env.QA_DISPATCH_TIMEOUT_MS || 15000);
+  const result = await callN8nWebhook('qa-run-test', { ...params, async: true, wait: false }, dispatchTimeoutMs);
+  const runRef = result && result.runId
+    ? { runId: result.runId, issueKey: result.issueKey || params.issueKey, project: result.project || params.project }
+    : null;
+  if (!runRef || !wait) {
+    if (runRef && result.status === 'RUNNING') {
+      const msg = result.message || `⏳ Đang chạy kiểm thử (runId: \`${runRef.runId}\`). Kiểm tra: \`${result.statusFile || 'run-status.json'}\``;
+      return { ...result, success: false, verdict: 'RUNNING', status: 'RUNNING', message: msg, reportText: msg };
+    }
+    return result;
+  }
+  const waited = await waitForRun(runRef, {
+    waitTimeoutMs: options.waitTimeoutMs || params.waitTimeoutMs || Number(process.env.QA_WAIT_TIMEOUT_MS || 900000),
+    pollIntervalMs: options.pollIntervalMs,
+    signal: options.signal,
+    cancelOnTimeout: options.cancelOnTimeout
+  });
+  return {
+    ...waited,
+    runId: runRef.runId,
+    issueKey: runRef.issueKey,
+    project: runRef.project,
+    statusFile: waited.runStatusPath || result.statusFile || '',
+    reportText: waited.message || '',
+    _triggerSource: result._triggerSource || 'webhook'
+  };
 }
 
 /**
@@ -597,8 +722,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         case 'getStandupReport':
           result = await getStandupReport();
           break;
-        case 'triggerAsyncTest':
-          result = await triggerAsyncTest(JSON.parse(args[1] || '{}'));
+        case 'triggerAsyncTest': {
+          const rest = args.slice(1);
+          const flags = rest.filter((a) => a.startsWith('--'));
+          const pos = rest.filter((a) => !a.startsWith('--'));
+          const params = JSON.parse(pos[0] || '{}');
+          const noWait = flags.includes('--no-wait') || params.wait === false;
+          const waitTimeoutFlag = flags.find((f) => f.startsWith('--wait-timeout='));
+          const waitTimeoutMs = waitTimeoutFlag ? parseInt(waitTimeoutFlag.split('=')[1], 10) : undefined;
+          const controller = new AbortController();
+          const onSig = () => controller.abort();
+          process.on('SIGINT', onSig);
+          try {
+            result = await triggerAsyncTest(params, { wait: !noWait, waitTimeoutMs, signal: controller.signal });
+          } finally {
+            process.off('SIGINT', onSig);
+          }
+          break;
+        }
+        case 'getTestRunStatus':
+          result = await getTestRunStatus(JSON.parse(args[1] || '{}'));
+          break;
+        case 'cancelTestRun':
+          result = await cancelTestRun(JSON.parse(args[1] || '{}'));
           break;
         case 'getSecuritiesFixture':
           result = await getSecuritiesFixture(JSON.parse(args[1] || '{}'));

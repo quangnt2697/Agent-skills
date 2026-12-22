@@ -7,7 +7,7 @@
  * - `/repo-sync`
  */
 
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,192 +18,18 @@ import {
   resolveHostProjectDir,
   translateContainerPath
 } from '../projects-config.js';
+import {
+  handleRunCancel,
+  handleRunPytest,
+  handleRunStatus,
+  resolveHostPytest
+} from './pytest-runner.js';
+
+export { handleRunPytest, handleRunStatus, handleRunCancel, resolveHostPytest };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..', '..');
-const CA_BUNDLE_REL = path.join('.n8n-data', 'corporate-ca.pem');
-
-export function resolveHostPytest(cwd, rootDir = DEFAULT_ROOT) {
-  const candidates = [
-    [path.join(cwd, '.venv', 'bin', 'pytest'), []],
-    [path.join(rootDir, '.venv', 'bin', 'pytest'), []],
-    ['pytest', []],
-    ['python3', ['-m', 'pytest']],
-    ['/usr/bin/python3', ['-m', 'pytest']]
-  ];
-  const userPyDir = path.join(os.homedir(), 'Library', 'Python');
-  if (fs.existsSync(userPyDir)) {
-    for (const ver of fs.readdirSync(userPyDir)) {
-      candidates.push([path.join(userPyDir, ver, 'bin', 'pytest'), []]);
-    }
-  }
-  for (const [bin, prefixArgs] of candidates) {
-    if (bin.includes(path.sep) && !fs.existsSync(bin)) continue;
-    const probe = spawnSync(bin, [...prefixArgs, '--help'], { cwd, encoding: 'utf8', timeout: 5000 });
-    if (probe.status === 0) {
-      return {
-        bin,
-        prefixArgs,
-        hasTimeoutPlugin: /--timeout\b/.test(probe.stdout || '')
-      };
-    }
-  }
-  return null;
-}
-
-export async function handleRunPytest(payload = {}, rootDir = DEFAULT_ROOT) {
-  const issueKey = String(payload.issueKey || '').toUpperCase().trim();
-  if (!issueKey || !ISSUE_KEY_RE.test(issueKey)) {
-    return { status: 400, body: { stdout: '', stderr: 'Thiếu hoặc sai định dạng issueKey.', exitCode: 4, error: { message: 'Invalid issueKey' } } };
-  }
-
-  const rawProject = String(payload.project || '').trim();
-  const reqTestFiles = translateContainerPath(String(payload.testFiles || '').trim(), rootDir);
-  const { cwd, project, allowedRoots } = resolveHostProjectDir({ issueKey, project: rawProject, rootDir });
-
-  let ticketDir = path.resolve(cwd, 'workspace', 'issues', issueKey);
-  if (!fs.existsSync(ticketDir) && fs.existsSync(path.resolve(cwd, 'workspace', issueKey))) {
-    ticketDir = path.resolve(cwd, 'workspace', issueKey);
-  }
-  const testDir = path.resolve(ticketDir, 'test');
-  const stepsDir = path.resolve(testDir, 'steps');
-  const resultDir = path.resolve(testDir, 'result');
-
-  let target = '';
-  if (reqTestFiles) {
-    target = path.isAbsolute(reqTestFiles) ? path.resolve(reqTestFiles) : path.resolve(cwd, reqTestFiles);
-    if (!isPathInsideRoots(target, allowedRoots)) {
-      return {
-        status: 403,
-        body: { stdout: '', stderr: `Từ chối truy cập testFiles ngoài phạm vi workspace: ${target}`, exitCode: 4, error: { message: 'Path outside workspace' } }
-      };
-    }
-  } else if (fs.existsSync(stepsDir)) {
-    target = stepsDir;
-  } else if (fs.existsSync(testDir)) {
-    target = testDir;
-  } else {
-    return {
-      status: 200,
-      body: { stdout: '', stderr: `Không tìm thấy thư mục test cho ${issueKey}`, exitCode: 4, error: { message: 'Không tìm thấy thư mục test' }, project, issueKey, hostCwd: cwd }
-    };
-  }
-
-  if (!fs.existsSync(target)) {
-    return {
-      status: 200,
-      body: { stdout: '', stderr: `Không tìm thấy mục tiêu kiểm thử: ${target}`, exitCode: 4, error: { message: 'Test target not found' }, project, issueKey, hostCwd: cwd }
-    };
-  }
-
-  if (!fs.existsSync(resultDir)) {
-    fs.mkdirSync(resultDir, { recursive: true });
-  }
-
-  const logFile = path.join(resultDir, 'test-output.log');
-  const junitFile = path.join(resultDir, 'junit.xml');
-  const runner = resolveHostPytest(cwd, rootDir);
-
-  if (!runner) {
-    return {
-      status: 200,
-      body: {
-        stdout: '',
-        stderr: 'RUNNER_MISSING: Không tìm thấy pytest trên máy host (.venv/bin/pytest hoặc PATH).',
-        exitCode: 4,
-        error: { message: 'Không tìm thấy pytest trên host' },
-        project,
-        issueKey,
-        hostCwd: cwd
-      }
-    };
-  }
-
-  const args = [
-    ...runner.prefixArgs,
-    target,
-    '-v',
-    '--tb=short',
-    ...(runner.hasTimeoutPlugin ? ['--timeout=60'] : []),
-    '-o', 'python_files=test*.py *test.py test-*.py *-test.py test_*.py *_test.py',
-    `--junitxml=${junitFile}`
-  ];
-
-  const logStream = fs.createWriteStream(logFile);
-  const caCertPath = path.join(rootDir, CA_BUNDLE_REL);
-  const pytestEnv = {
-    ...process.env,
-    HEADLESS: process.env.HEADLESS || 'true',
-    ...(fs.existsSync(caCertPath) && !process.env.NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS: caCertPath } : {})
-  };
-
-  return await new Promise((resolve) => {
-    const child = spawn(runner.bin, args, { cwd, shell: false, env: pytestEnv });
-    let stdoutData = '';
-    let stderrData = '';
-    let isTimeout = false;
-
-    child.stdout.on('data', (d) => {
-      stdoutData += d.toString();
-      logStream.write(d);
-    });
-    child.stderr.on('data', (d) => {
-      stderrData += d.toString();
-      logStream.write(d);
-    });
-
-    const timer = setTimeout(() => {
-      isTimeout = true;
-      child.kill('SIGKILL');
-    }, 600000);
-
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      logStream.end();
-      let exitCode = code;
-      let message = '';
-      if (isTimeout || signal === 'SIGKILL') {
-        exitCode = 124;
-        message = 'SUITE TIMEOUT: Chạy test quá 10 phút';
-      }
-      resolve({
-        status: 200,
-        body: {
-          stdout: stdoutData,
-          stderr: stderrData,
-          exitCode: exitCode !== null ? exitCode : 1,
-          message,
-          project,
-          issueKey,
-          hostCwd: cwd,
-          logFile,
-          junitFile,
-          executedVia: 'host-bridge'
-        }
-      });
-    });
-
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      logStream.end();
-      resolve({
-        status: 200,
-        body: {
-          stdout: stdoutData,
-          stderr: err.message,
-          exitCode: 1,
-          error: { message: err.message },
-          project,
-          issueKey,
-          hostCwd: cwd,
-          executedVia: 'host-bridge'
-        }
-      });
-    });
-  });
-}
-
 export async function handleSquashPush(payload = {}, rootDir = DEFAULT_ROOT) {
   const issueKey = String(payload.issueKey || '').toUpperCase().trim();
   if (!issueKey || !ISSUE_KEY_RE.test(issueKey)) {

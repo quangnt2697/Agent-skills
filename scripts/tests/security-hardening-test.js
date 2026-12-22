@@ -139,3 +139,31 @@ test('buildShortDescription: không cắt giữa chừng tại .feature hoặc d
   assert.ok(!s2.endsWith('"As a'), `Không được cắt ngang tại '"As a': ${s2}`);
   assert.ok(s2.length <= 64);
 });
+
+test('check-secrets.sh: trích xuất Content/Replacement/Edits[].Replacement từ stdin payload Antigravity', () => {
+  const script = path.join(projectRoot, '.agents/hooks/core/check-secrets.sh');
+
+  const contentRes = spawnSync('bash', [script], {
+    input: JSON.stringify({
+      toolCall: { args: { Path: 'workspace/issues/X-1/test/test_x.py', Content: 'TOKEN=ATATT3xFfGF0123456789abcdefghij' } }
+    }),
+    encoding: 'utf8'
+  });
+  assert.equal(contentRes.status, 2, 'Content chứa token phải bị chặn');
+
+  const editsRes = spawnSync('bash', [script], {
+    input: JSON.stringify({
+      toolCall: { args: { Path: 'workspace/issues/X-1/test/test_x.py', Edits: [{ Replacement: 'API_KEY=AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890' }] } }
+    }),
+    encoding: 'utf8'
+  });
+  assert.equal(editsRes.status, 2, 'Edits[].Replacement chứa token phải bị chặn');
+
+  const cleanRes = spawnSync('bash', [script], {
+    input: JSON.stringify({
+      toolCall: { args: { Path: 'workspace/issues/X-1/test/test_x.py', Content: 'print("hello")' } }
+    }),
+    encoding: 'utf8'
+  });
+  assert.equal(cleanRes.status, 0);
+});

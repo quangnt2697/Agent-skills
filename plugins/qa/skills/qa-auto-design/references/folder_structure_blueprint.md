@@ -76,8 +76,9 @@ python_files = test_*.py
 python_classes = Test*
 python_functions = test_*
 pythonpath = . steps ../../.. ../../../shared
+asyncio_default_fixture_loop_scope = function
 log_cli = true
-log_cli_level = INFO
+log_cli_level = WARNING
 log_cli_format = %(asctime)s [%(levelname)s] %(message)s
 log_cli_date_format = %H:%M:%S
 markers =
@@ -87,7 +88,7 @@ markers =
     smoke: Smoke verification test
 ```
 
-> **Lợi ích:** Đặt `pythonpath` cho phép import trực tiếp SDK dùng chung từ repo root (`../../..`) mà không bị lỗi `ModuleNotFoundError`.
+> **Lợi ích:** Đặt `pythonpath` cho phép import trực tiếp SDK dùng chung từ repo root (`../../..`) mà không bị lỗi `ModuleNotFoundError`. `asyncio_default_fixture_loop_scope = function` loại bỏ `PytestDeprecationWarning` khỏi stderr; hạ `log_cli_level = WARNING` giảm kích thước log và tăng tốc suite lớn (log đầy đủ vẫn được runner ghi ra `test-output.log`).
 
 ### 3.2. File `steps/conftest.py`
 - Là điểm tập trung (Single Entrypoint) cho toàn bộ fixtures của task.

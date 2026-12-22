@@ -23,10 +23,15 @@ if [[ -z "$TARGET_PATH" || -z "$CONTENT" ]]; then
     fi
     if [[ -z "$CONTENT" ]]; then
       CONTENT="$(echo "$STDIN_DATA" | jq -r '
+        .toolCall.args.Content //
+        .toolCall.args.Replacement //
         .toolCall.args.CodeContent //
         .toolCall.args.ReplacementContent //
+        (if (.toolCall.args.Edits | type) == "array" then (.toolCall.args.Edits | map(.Replacement // .Content // empty) | join("\n")) else empty end) //
+        (if (.toolCall.args.ReplacementChunks | type) == "array" then (.toolCall.args.ReplacementChunks | map(.ReplacementContent // .Replacement // .Content // empty) | join("\n")) else empty end) //
         .tool_input.content //
         .tool_input.new_string //
+        .tool_input.edits[]?.new_string //
         empty' 2>/dev/null || echo "")"
     fi
   fi

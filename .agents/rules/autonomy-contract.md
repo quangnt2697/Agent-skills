@@ -59,6 +59,8 @@ Agent chỉ được phép tự sửa lỗi trong phạm vi cực kỳ hạn ch�
 | **Validator báo lỗi Spec (thiếu mục, tag...)** | ❌ | **CẤM TỰ SỬA SPEC**; dừng lại báo mã lỗi cho user quyết định (hoặc dùng `--force` nếu user yêu cầu) |
 | **Lỗi mã nguồn ứng dụng (`src/`, `app/`)** | ❌ | **CẤM TỰ SỬA CODE APP**; ghi nhận bug, trích dẫn cURL/log và bàn giao cho DEV |
 
+> **Bộ đếm Self-fix bền vững:** Giới hạn 1 vòng sửa được lưu trong `workspace/issues/{issueKey}/test/result/run-history.jsonl` (trường `fixAttempts`, `errorSignature`) và **KHÔNG reset về 0 khi gọi lại skill**. Vượt ngưỡng → dừng và trả quyền quyết định cho User.
+
 ---
 
 ## 4. Những thứ TUYỆT ĐỐI KHÔNG được coi là lý do dừng

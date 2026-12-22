@@ -1,3 +1,5 @@
+/* @inline-commonjs scripts/lib/qa/report-formatter.cjs */
+const { parseJunitXml, classifyTestResult, renderTestReport } = __inline_report_formatter_cjs;
 const fs = require('fs');
 const path = require('path');
 
@@ -7,45 +9,72 @@ const issueKey = extractNode.issueKey || input.json.issueKey || '';
 const project = extractNode.project || input.json.project || '';
 const procCwd = (() => { try { return require('process').cwd(); } catch (_) { return ''; } })();
 const fallbackCwd = ($env && $env.AGENT_WORKSPACE_DIR) || procCwd || '/workspace';
-const cwd = (input.json.cwd && fs.existsSync(input.json.cwd)) ? input.json.cwd : fallbackCwd;
+const cwd = (input.json.hostCwd && fs.existsSync(input.json.hostCwd)) ? input.json.hostCwd : ((input.json.cwd && fs.existsSync(input.json.cwd)) ? input.json.cwd : fallbackCwd);
 const targetLabel = project ? (project + ' / ' + issueKey) : issueKey;
 const triggerSource = extractNode._triggerSource || input.json._triggerSource || 'webhook';
 
-if (!issueKey || extractNode.error) {
-  const errMsg = extractNode.error || 'Thiếu issueKey hợp lệ.';
-  return [{ json: { success: false, verdict: 'ERROR', errorCode: 'MISSING_ISSUEKEY', message: errMsg, _triggerSource: triggerSource } }];
+// Chế độ async: bridge đã ghi status RUNNING, chỉ relay runId cho webhook response
+if (input.json._asyncRunning || (input.json.status === 'RUNNING' && input.json.runId)) {
+  const runId = input.json.runId || '';
+  const message = `⏳ **[QA Automation]** Đang chạy kiểm thử cho **${targetLabel}** (runId: \`${runId}\`).`;
+  return [{
+    json: {
+      success: false,
+      status: 'RUNNING',
+      verdict: 'RUNNING',
+      runId,
+      issueKey,
+      project,
+      statusFile: input.json.statusFile || '',
+      message,
+      reportText: message,
+      _triggerSource: triggerSource
+    }
+  }];
 }
 
-const execRes = input.json;
-const exitCode = execRes.exitCode;
-const isTimeout = exitCode === 124 || (execRes.message && execRes.message.includes('TIMEOUT'));
+if (!issueKey || extractNode.error) {
+  const errMsg = extractNode.error || 'Thiếu issueKey hợp lệ.';
+  const rendered = renderTestReport({
+    issueKey: issueKey || 'UNKNOWN',
+    project,
+    verdict: extractNode.errorType === 'UNAUTHORIZED' ? 'ERROR' : 'ERROR',
+    errorCode: extractNode.errorType === 'UNAUTHORIZED' ? 'UNAUTHORIZED' : 'MISSING_ISSUEKEY',
+    errorDetail: errMsg,
+    runId: input.json.runId || null
+  });
+  return [{
+    json: {
+      success: false,
+      verdict: rendered.runStatus.verdict,
+      errorCode: rendered.runStatus.errorCode,
+      message: rendered.message,
+      reportText: rendered.message,
+      issueKey,
+      project,
+      runId: input.json.runId || null,
+      _triggerSource: triggerSource
+    }
+  }];
+}
 
-let verdict = 'PASS';
-let errorCode = null;
+const execRes = input.json || {};
+let verdict = execRes.verdict || null;
+let errorCode = execRes.errorCode || null;
+let exitCode = typeof execRes.exitCode === 'number' ? execRes.exitCode : null;
+let finalMessage = execRes.message || '';
+const errorMessage = (execRes.error && (typeof execRes.error === 'string' ? execRes.error : execRes.error.message)) || '';
+const errorName = (execRes.error && execRes.error.name) || execRes.errorName || '';
 
-if (isTimeout) {
-  verdict = 'TIMEOUT';
-  errorCode = 'SUITE_TIMEOUT';
-} else if (exitCode === 0) {
-  verdict = 'PASS';
-} else if (exitCode === 1) {
-  verdict = 'FAIL';
-  errorCode = 'TEST_FAILED';
-} else if (exitCode === 2) {
-  verdict = 'ERROR';
-  errorCode = 'USER_INTERRUPTION';
-} else if (exitCode === 3) {
-  verdict = 'ERROR';
-  errorCode = 'INTERNAL_ERROR';
-} else if (exitCode === 4) {
-  verdict = 'ERROR';
-  errorCode = 'USAGE_ERROR';
-} else if (exitCode === 5) {
-  verdict = 'ERROR';
-  errorCode = 'NO_TESTS_COLLECTED';
-} else {
-  verdict = 'ERROR';
-  errorCode = 'UNKNOWN_ERROR';
+if (verdict === 'CANCELLED' || errorCode === 'RUN_CANCELLED') {
+  verdict = 'CANCELLED';
+  errorCode = 'RUN_CANCELLED';
+  if (exitCode === null) exitCode = 130;
+} else if (!verdict) {
+  const classified = classifyTestResult({ exitCode, message: finalMessage, errorMessage, errorName });
+  verdict = classified.verdict;
+  errorCode = classified.errorCode;
+  if (exitCode === null) exitCode = verdict === 'TIMEOUT' ? 124 : 1;
 }
 
 const success = (verdict === 'PASS');
@@ -57,63 +86,92 @@ if (!fs.existsSync(resultDir)) {
   fs.mkdirSync(resultDir, { recursive: true });
 }
 
-function redactErrorDetail(text) {
-  return String(text || '')
-    .replace(/(Authorization["']?\s*[:=]\s*["']?(?:Bearer|Basic)\s+)[^\s"',;}\]]+/gi, '$1[REDACTED]')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g, '$1[REDACTED]')
-    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
-    .replace(/((?:Set-)?Cookie["']?\s*[:=]\s*["']?)[^\r\n"'\s]+(?:;\s*[^\r\n"'\s]+)*/gi, '$1[REDACTED_COOKIE]')
-    .replace(/(["']?(?:password|api[_-]?key|api[_-]?secret|x-bridge-token|otp|tradingPassword)["']?\s*[:=]\s*["']?)([^"',;\s}\]]{3,})(["']?)/gi, '$1[REDACTED]$3');
+let summary = execRes.summary || null;
+let failures = Array.isArray(execRes.failures) ? execRes.failures : null;
+let durationSec = execRes.durationSec !== undefined ? execRes.durationSec : null;
+let scope = execRes.scope || null;
+
+if (!summary && execRes.junitFile && fs.existsSync(execRes.junitFile)) {
+  try {
+    const parsed = parseJunitXml(fs.readFileSync(execRes.junitFile, 'utf8'));
+    summary = parsed.summary;
+    failures = parsed.failures;
+    durationSec = parsed.summary.durationSec;
+  } catch (_) {}
 }
 
-const errorDetail = (!success && (execRes.error?.message || execRes.stderr || execRes.message))
-  ? redactErrorDetail(String(execRes.error?.message || execRes.stderr || execRes.message).trim()).slice(0, 400)
-  : '';
+const scopeFromExtract = (() => {
+  const filters = {};
+  if (extractNode.lastFailed === true || extractNode.lastFailed === 'true') filters.lastFailed = true;
+  if (extractNode.keyword) filters.keyword = extractNode.keyword;
+  const mf = Number.parseInt(extractNode.maxfail, 10);
+  if (mf > 0) filters.maxfail = mf;
+  if (Object.keys(filters).length > 0) return { partial: true, filters };
+  return null;
+})();
 
-const reportMd = [
-  `# Báo Cáo Kiểm Thử Tự Động: ${issueKey}`,
-  '',
-  `| Thuộc tính | Giá trị |`,
-  `| :--- | :--- |`,
-  `| **Issue Key** | \`${issueKey}\` |`,
-  `| **Project** | \`${project || 'default'}\` |`,
-  `| **Verdict** | **${verdict}** |`,
-  `| **Mã lỗi** | \`${errorCode || 'N/A'}\` |`,
-  `| **Thời Gian** | \`${new Date().toISOString()}\` |`,
-  ...(errorDetail ? ['', '## Chi tiết lỗi', '', '```text', errorDetail, '```'] : [])
-].join('\n');
+const rendered = renderTestReport({
+  issueKey,
+  project,
+  verdict,
+  errorCode,
+  exitCode,
+  summary,
+  failures: failures || [],
+  durationSec,
+  errorDetail: execRes.errorDetail || errorMessage || finalMessage || execRes.stderr,
+  runId: execRes.runId || input.json.runId || null,
+  scope: scope || scopeFromExtract,
+  logFile: execRes.logFile || path.join(resultDir, 'test-output.log'),
+  junitFile: execRes.junitFile || path.join(resultDir, 'junit.xml'),
+  executedVia: execRes.executedVia || null,
+  triggerSource
+});
 
 try {
-  fs.writeFileSync(path.join(resultDir, 'report.md'), reportMd, 'utf8');
+  fs.writeFileSync(path.join(resultDir, 'report.md'), rendered.reportMd, 'utf8');
 } catch (e) {
   throw new Error('REPORT_WRITE_FAILED: ' + e.message);
 }
-
-const runStatus = {
-  issueKey, project, verdict, errorCode, exitCode, ...(errorDetail ? { errorDetail } : {}), timestamp: new Date().toISOString()
-};
 try {
-  fs.writeFileSync(path.join(resultDir, 'run-status.json'), JSON.stringify(runStatus, null, 2), 'utf8');
+  fs.writeFileSync(path.join(resultDir, 'run-status.json'), JSON.stringify({
+    ...rendered.runStatus,
+    status: verdict === 'CANCELLED' ? 'CANCELLED' : 'DONE'
+  }, null, 2), 'utf8');
 } catch (e) {
   throw new Error('REPORT_WRITE_FAILED: ' + e.message);
 }
-
-const statusIcon = success ? '✅' : (verdict === 'FAIL' ? '❌' : (verdict === 'TIMEOUT' ? '⏱️' : '⛔'));
-const message = `🚀 **[QA Automation]** Kết quả chạy kiểm thử cho ticket **${targetLabel}**:\n` +
-                `- Verdict: ${statusIcon} **${verdict}**\n` +
-                (errorCode ? `- Lỗi: \`${errorCode}\`\n` : '') +
-                (errorDetail ? `- Chi tiết: \`${errorDetail.split('\n')[0]}\`\n` : '');
+if (execRes.executedVia !== 'host-bridge') {
+  try {
+    fs.appendFileSync(path.join(resultDir, 'run-history.jsonl'), `${JSON.stringify({
+      runId: rendered.runStatus.runId || null,
+      timestamp: new Date().toISOString(),
+      params: scopeFromExtract?.filters || {},
+      verdict,
+      errorCode,
+      exitCode,
+      durationSec: rendered.runStatus.durationSec ?? null,
+      summary: rendered.runStatus.summary || null,
+      executedVia: execRes.executedVia || null
+    })}\n`, 'utf8');
+  } catch (_) {}
+}
 
 return [{
   json: {
     success,
     verdict,
     errorCode,
-    message,
-    reportText: message,
+    message: rendered.message,
+    reportText: rendered.message,
     issueKey,
     project,
     exitCode,
+    runId: rendered.runStatus.runId || null,
+    summary: rendered.runStatus.summary || null,
+    failures: rendered.runStatus.failures || [],
+    durationSec: rendered.runStatus.durationSec ?? null,
+    scope: rendered.runStatus.scope || null,
     _triggerSource: triggerSource
   }
 }];

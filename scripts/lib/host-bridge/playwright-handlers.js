@@ -66,6 +66,36 @@ function execAgentBrowser(bin, args, { cwd, env, timeoutMs = 45000 } = {}) {
   });
 }
 
+function sanitizeHarFile(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return;
+  try {
+    const har = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const sensitiveQuery = /^(access_token|refresh_token|token|api_key|apikey|api_secret|secret|password|otp|passcode)$/i;
+    const sensitiveHeader = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i;
+    const cleanHeaders = (headers) => {
+      if (!Array.isArray(headers)) return headers;
+      return headers.map((h) => {
+        if (h && sensitiveHeader.test(String(h.name || ''))) return { ...h, value: '[REDACTED]' };
+        return h;
+      });
+    };
+    for (const log of (har.log?.entries || [])) {
+      if (log.request) {
+        log.request.headers = cleanHeaders(log.request.headers);
+        if (Array.isArray(log.request.queryString)) {
+          log.request.queryString = log.request.queryString.map((q) => sensitiveQuery.test(String(q.name || '')) ? { ...q, value: '[REDACTED]' } : q);
+        }
+        if (log.request.cookies) log.request.cookies = log.request.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+      }
+      if (log.response) {
+        log.response.headers = cleanHeaders(log.response.headers);
+        if (log.response.cookies) log.response.cookies = log.response.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+      }
+    }
+    fs.writeFileSync(filePath, `${JSON.stringify(har, null, 2)}\n`, 'utf8');
+  } catch (_) {}
+}
+
 function probeUrlHead(targetUrl, timeoutMs = 5000) {
   return new Promise((resolve) => {
     if (!targetUrl || isBlockedSsrfUrl(targetUrl)) {
@@ -779,6 +809,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
   };
 
   const cliArgs = ['--session', session];
+  let harOutputPath = '';
   const rawUrl = String(payload.url || '').trim();
   if (action === 'open') {
     if (!/^https?:\/\//i.test(rawUrl) || isBlockedSsrfUrl(rawUrl)) {
@@ -865,6 +896,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
       } else {
         const harPath = resolveSafeOutput(payload.outputPath, path.join('.cache', 'browser-state', `${session}.har`));
         if (!harPath) return { status: 403, body: { ok: false, error: 'outputPath nằm ngoài workspace/ hoặc .cache/browser-state/' } };
+        harOutputPath = harPath;
         cliArgs.push('--', harPath);
       }
     } else if (sub === 'route') {
@@ -923,6 +955,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
 
   const timeoutMs = Math.min(Math.max(Number(payload.timeoutMs) || 45000, 3000), 180000);
   const res = await execAgentBrowser(bin, cliArgs, { cwd: rootDir, env: process.env, timeoutMs });
+  if (harOutputPath) sanitizeHarFile(harOutputPath);
   return {
     status: 200,
     body: {

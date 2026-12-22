@@ -47,8 +47,20 @@ export function isBlockedSsrfUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
     if (!['http:', 'https:'].includes(parsed.protocol)) return true;
-    const h = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    let h = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     if (!h) return true;
+    const allowlist = String(process.env.SSRF_ALLOWLIST_HOSTS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
+    if (h.startsWith('::ffff:')) h = h.slice('::ffff:'.length);
+    if (/^\d+$/.test(h)) {
+      const n = Number(h);
+      if (Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff) {
+        h = [24, 16, 8, 0].map((s) => Math.floor(n / (2 ** s)) % 256).join('.');
+      }
+    }
     if (h === '0.0.0.0' || h === 'metadata.google.internal' || h === 'metadata') return true;
     if (/^169\.254\./.test(h) || /^fe80:/i.test(h)) return true;
     return false;
