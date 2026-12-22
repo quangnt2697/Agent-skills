@@ -87,3 +87,42 @@ test('report-formatter: n8n qa-format-result workflow đã inline formatter dùn
   assert.match(node.parameters.jsCode, /function renderTestReport/);
   assert.match(node.parameters.jsCode, /function parseJunitXml/);
 });
+
+test('report-formatter: sanitizeHarObject redact headers/cookies/query và render loopGuard', () => {
+  const har = {
+    log: {
+      entries: [{
+        request: {
+          headers: [{ name: 'Authorization', value: 'Bearer secret' }, { name: 'Accept', value: 'application/json' }],
+          queryString: [{ name: 'access_token', value: 'abc' }, { name: 'page', value: '1' }],
+          cookies: [{ name: 'sid', value: 'xyz' }]
+        },
+        response: {
+          headers: [{ name: 'Set-Cookie', value: 'sid=xyz' }],
+          cookies: [{ name: 'sid', value: 'xyz' }]
+        }
+      }]
+    }
+  };
+  const sanitized = require('../lib/qa/report-formatter.cjs').sanitizeHarObject(har);
+  const entry = sanitized.log.entries[0];
+  assert.equal(entry.request.headers[0].value, '[REDACTED]');
+  assert.equal(entry.request.headers[1].value, 'application/json');
+  assert.equal(entry.request.queryString[0].value, '[REDACTED]');
+  assert.equal(entry.request.queryString[1].value, '1');
+  assert.equal(entry.request.cookies[0].value, '[REDACTED]');
+  assert.equal(entry.response.headers[0].value, '[REDACTED]');
+  assert.equal(entry.response.cookies[0].value, '[REDACTED]');
+
+  const rendered = renderTestReport({
+    issueKey: 'HB-9',
+    verdict: 'FAIL',
+    errorCode: 'TEST_FAILED',
+    failures: [{ nodeId: 't::f', shortMessage: 'assert 1 == 2' }],
+    fixAttempts: 2,
+    loopGuard: { stop: true, reason: 'SAME_ERROR_REPEATED', fixAttempts: 2 }
+  });
+  assert.match(rendered.reportMd, /Loop Guard/);
+  assert.equal(rendered.runStatus.loopGuard.stop, true);
+  assert.match(rendered.message, /Loop guard/);
+});

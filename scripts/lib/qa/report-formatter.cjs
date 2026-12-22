@@ -166,6 +166,41 @@ function classifyTestResult({ exitCode, message, errorMessage, errorName } = {})
   return { verdict: 'ERROR', errorCode: 'UNKNOWN_ERROR' };
 }
 
+function buildErrorSignature({ failures, verdict, errorCode } = {}) {
+  const first = Array.isArray(failures) && failures.length > 0 ? failures[0] : null;
+  if (first) {
+    return [first.nodeId || first.name || '', first.errorType || 'failure', String(first.shortMessage || '').slice(0, 160)].join('::');
+  }
+  return [verdict || '', errorCode || ''].join('::');
+}
+
+function sanitizeHarObject(har) {
+  if (!har || typeof har !== 'object') return har;
+  const sensitiveQuery = /^(access_token|refresh_token|token|api_key|apikey|api_secret|secret|password|otp|passcode)$/i;
+  const sensitiveHeader = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i;
+  const cleanHeaders = (headers) => {
+    if (!Array.isArray(headers)) return headers;
+    return headers.map((h) => {
+      if (h && sensitiveHeader.test(String(h.name || ''))) return { ...h, value: '[REDACTED]' };
+      return h;
+    });
+  };
+  for (const entry of (har.log?.entries || [])) {
+    if (entry.request) {
+      entry.request.headers = cleanHeaders(entry.request.headers);
+      if (Array.isArray(entry.request.queryString)) {
+        entry.request.queryString = entry.request.queryString.map((q) => sensitiveQuery.test(String(q.name || '')) ? { ...q, value: '[REDACTED]' } : q);
+      }
+      if (Array.isArray(entry.request.cookies)) entry.request.cookies = entry.request.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+    }
+    if (entry.response) {
+      entry.response.headers = cleanHeaders(entry.response.headers);
+      if (Array.isArray(entry.response.cookies)) entry.response.cookies = entry.response.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+    }
+  }
+  return har;
+}
+
 function renderTestReport(input = {}) {
   const issueKey = input.issueKey || '';
   const project = input.project || '';
@@ -213,6 +248,8 @@ function renderTestReport(input = {}) {
     rows.push(`| **Duration** | ${durationSec}s |`);
   }
   if (input.runId) rows.push(`| **Run ID** | \`${input.runId}\` |`);
+  if (input.fixAttempts) rows.push(`| **Fix Attempts** | ${input.fixAttempts} |`);
+  if (input.loopGuard && input.loopGuard.stop) rows.push('| **Loop Guard** | **STOP — cùng lỗi lặp lại, cần User quyết định** |');
   if (scope && scope.partial) rows.push('| **Scope** | **PARTIAL RUN (filter)** |');
   if (scope && scope.filters) rows.push(`| **Filters** | \`${esc(JSON.stringify(scope.filters))}\` |`);
   if (input.logFile) rows.push(`| **Log** | \`${esc(input.logFile)}\` |`);
@@ -243,6 +280,9 @@ function renderTestReport(input = {}) {
     ...(failures.length ? { failures } : {}),
     ...(durationSec != null ? { durationSec } : {}),
     ...(input.runId ? { runId: input.runId } : {}),
+    ...(input.fixAttempts ? { fixAttempts: input.fixAttempts } : {}),
+    ...(input.errorSignature ? { errorSignature: input.errorSignature } : {}),
+    ...(input.loopGuard ? { loopGuard: input.loopGuard } : {}),
     ...(scope ? { scope } : {}),
     ...(errorDetail ? { errorDetail } : {}),
     ...(input.logFile ? { logFile: input.logFile } : {}),
@@ -262,7 +302,8 @@ function renderTestReport(input = {}) {
     (errorCode ? `- Lỗi: \`${errorCode}\`\n` : '') +
     countLine +
     failLine +
-    (errorDetail ? `- Chi tiết: \`${errorDetail.split('\n')[0]}\`\n` : '');
+    (errorDetail ? `- Chi tiết: \`${errorDetail.split('\n')[0]}\`\n` : '') +
+    (input.loopGuard && input.loopGuard.stop ? `- Loop guard: đã sửa ${input.fixAttempts} vòng vẫn lỗi giống nhau — DỪNG và chờ User quyết định.\n` : '');
 
   return { reportMd, runStatus, message };
 }
@@ -273,5 +314,7 @@ module.exports = {
   stripWarningNoise,
   parseJunitXml,
   classifyTestResult,
-  renderTestReport
+  renderTestReport,
+  buildErrorSignature,
+  sanitizeHarObject
 };

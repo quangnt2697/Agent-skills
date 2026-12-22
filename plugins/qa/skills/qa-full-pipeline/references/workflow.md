@@ -19,8 +19,9 @@ Phase 2: Test Automation (qa-auto-design)
          └─ Self-fix loop (syntax errors tối đa 1 vòng)
 
 Phase 3: Test Execution (qa-run-test)
-         ├─ Run test suite (pytest)
-         └─ Generate report.md
+         ├─ triggerAsyncTest (1 watcher process, timeout suite 780s)
+         ├─ Host Bridge ghi report.md/run-status.json (counts + failures từ junit.xml, log đã redact) + run-history.jsonl
+         └─ FAIL/ERROR/TIMEOUT → DỪNG báo User; tối đa 1 vòng --fix-only (loopGuard chặn lặp)
 
 Phase 4: Summary & Traceability
          ├─ trace-check.js --stage=all → trace/matrix.md (exit code là cổng)
@@ -47,12 +48,12 @@ Theo hợp đồng tự trị (`autonomy-contract.md`), tự động chạy ti�
 - Script validate exit code = 0.
 - Số test case sinh ra $\ge$ số scenario.
 
-**Pass rate < 90% ở Phase 3:** dừng báo cáo phân loại lỗi (Loại 1/2/3), KHÔNG push Squash. Tuyệt đối không tự ý sửa assertion hay app code.
+**Pass rate < 90% ở Phase 3:** dừng, báo bảng kết quả + `failures[]` cho User quyết định, KHÔNG push Squash. Tuyệt đối không tự ý sửa assertion hay app code. Nếu User chọn sửa script: tối đa 1 vòng `--fix-only`; nếu cùng `errorSignature` lặp lại (`loopGuard.stop`) phải DỪNG chờ User.
 
 **Chỉ dừng khi:** Thiếu file đầu vào bắt buộc, hoặc có item `[Blocked]`, hoặc ở mode `--step`, hoặc có test fail / syntax fail sau 1 vòng tự sửa.
 
 ## 4. Cơ chế Phục hồi (Graceful Degradation & Resume)
-- **Tự sửa cú pháp tối đa 1 vòng:** Chỉ áp dụng cho lỗi syntax/import của script test vừa sinh theo `autonomy-contract.md`. Nếu vẫn lỗi $\rightarrow$ Dừng và báo cáo nguyên văn cho user.
+- **Tự sửa cú pháp tối đa 1 vòng:** Chỉ áp dụng cho lỗi syntax/import của script test vừa sinh theo `autonomy-contract.md`. Nếu vẫn lỗi $\rightarrow$ Dừng và báo cáo nguyên văn cho user. Bộ đếm lưu trong `test/result/run-history.jsonl`; `loopGuard.stop` dừng cứng khi cùng `errorSignature` lặp lại.
 - **Tự động Resume:** Nếu phát hiện file của phase trước đã tồn tại, báo `Skipping Phase X...` và chạy tiếp.
 
 ## 5. Cờ Đỏ Cảnh Báo (Red Flags)

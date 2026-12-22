@@ -28,7 +28,9 @@ const {
   classifyTestResult,
   renderTestReport,
   redactSensitiveText,
-  stripWarningNoise
+  stripWarningNoise,
+  buildErrorSignature,
+  sanitizeHarObject
 } = require('../qa/report-formatter.cjs');
 
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
@@ -269,7 +271,8 @@ function parseRunParams(payload = {}) {
     ...(maxfail > 0 ? { maxfail } : {})
   };
   const partial = Boolean(lastFailed || keyword || maxfail > 0);
-  return { errors, lastFailed, maxfail, workers, timeoutPerTest, keyword, suiteTimeoutMs, partial, scopeFilters, forceRestart: payload.forceRestart === true };
+  const fixOnly = payload.fixOnly === true || payload.fixOnly === 'true';
+  return { errors, lastFailed, maxfail, workers, timeoutPerTest, keyword, suiteTimeoutMs, partial, scopeFilters, forceRestart: payload.forceRestart === true, fixOnly };
 }
 
 function buildPytestArgs(runner, target, junitFile, params) {
@@ -314,7 +317,7 @@ function resolveStatusPath(cwd, issueKey) {
   return path.join(locateResultDir(cwd, issueKey), 'run-status.json');
 }
 
-function buildResponseBody({ resultDir, issueKey, project, cwd, runId, logFile, junitFile, stdoutTail, stderrTail, exitCode, message, verdict, errorCode, summary, failures, durationSec, reportPath, runStatusPath, executedVia, scope }) {
+function buildResponseBody({ resultDir, issueKey, project, cwd, runId, logFile, junitFile, stdoutTail, stderrTail, exitCode, message, verdict, errorCode, summary, failures, durationSec, reportPath, runStatusPath, executedVia, scope, fixAttempts, errorSignature, loopGuard }) {
   return {
     stdout: stdoutTail,
     stderr: stderrTail,
@@ -335,8 +338,49 @@ function buildResponseBody({ resultDir, issueKey, project, cwd, runId, logFile, 
     ...(summary ? { summary } : {}),
     ...(failures ? { failures } : {}),
     ...(durationSec != null ? { durationSec } : {}),
-    ...(scope ? { scope } : {})
+    ...(scope ? { scope } : {}),
+    ...(fixAttempts ? { fixAttempts } : {}),
+    ...(errorSignature ? { errorSignature } : {}),
+    ...(loopGuard ? { loopGuard } : {})
   };
+}
+
+function sanitizeResultHarFiles(resultDir) {
+  try {
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'artifacts' || e.name === 'screenshots') continue;
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(full); continue; }
+        if (!e.name.toLowerCase().endsWith('.har')) continue;
+        try {
+          const har = JSON.parse(fs.readFileSync(full, 'utf8'));
+          sanitizeHarObject(har);
+          fs.writeFileSync(full, JSON.stringify(har), 'utf8');
+          if (fs.statSync(full).size > 10 * 1024 * 1024) {
+            const artifactsDir = path.join(dir, 'artifacts');
+            fs.mkdirSync(artifactsDir, { recursive: true });
+            const dest = path.join(artifactsDir, e.name);
+            if (fs.existsSync(dest)) fs.rmSync(dest, { force: true });
+            fs.renameSync(full, dest);
+          }
+        } catch (_) {}
+      }
+    };
+    if (resultDir && fs.existsSync(resultDir)) walk(resultDir);
+  } catch (_) {}
+}
+
+function readRunHistory(resultDir) {
+  try {
+    const p = path.join(resultDir, 'run-history.jsonl');
+    if (!fs.existsSync(p)) return [];
+    return fs.readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => {
+      try { return JSON.parse(l); } catch { return null; }
+    }).filter(Boolean);
+  } catch (_) {
+    return [];
+  }
 }
 
 function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
@@ -363,6 +407,8 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
     }
   } catch (_) {}
 
+  sanitizeResultHarFiles(job.resultDir);
+
   let verdict;
   let errorCode;
   let finalExitCode = code !== null && code !== undefined ? code : 1;
@@ -388,6 +434,19 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
     if (signal && code === null) finalExitCode = 1;
   }
 
+  const errorSignature = buildErrorSignature({ failures: junitParsed.failures, verdict, errorCode });
+  const priorHistory = readRunHistory(job.resultDir);
+  let trailingSame = 0;
+  for (let i = priorHistory.length - 1; i >= 0; i--) {
+    if (priorHistory[i].errorSignature !== errorSignature) break;
+    if (priorHistory[i].verdict === 'PASS' || priorHistory[i].fixOnly !== true) break;
+    trailingSame++;
+  }
+  const fixAttempts = job.params.fixOnly ? trailingSame + 1 : 0;
+  const loopGuard = (job.params.fixOnly && fixAttempts >= 2)
+    ? { stop: true, reason: 'SAME_ERROR_REPEATED', fixAttempts, errorSignature }
+    : null;
+
   const rendered = renderTestReport({
     issueKey: job.issueKey,
     project: job.project,
@@ -402,7 +461,10 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
     scope: job.params.partial ? { partial: true, filters: job.params.scopeFilters } : null,
     logFile: job.logFile,
     junitFile: job.junitFile,
-    executedVia: 'host-bridge'
+    executedVia: 'host-bridge',
+    fixAttempts: fixAttempts || undefined,
+    errorSignature,
+    loopGuard
   });
 
   const reportPath = path.join(job.resultDir, 'report.md');
@@ -431,7 +493,11 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
     durationSec: rendered.runStatus.durationSec ?? null,
     summary: rendered.runStatus.summary || null,
     scope: rendered.runStatus.scope || null,
-    executedVia: 'host-bridge'
+    executedVia: 'host-bridge',
+    fixOnly: job.params.fixOnly,
+    fixAttempts,
+    errorSignature,
+    loopGuard
   });
 
   job.status = verdict === 'CANCELLED' ? 'CANCELLED' : 'DONE';
@@ -457,7 +523,10 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
       reportPath,
       runStatusPath,
       executedVia: 'host-bridge',
-      scope: rendered.runStatus.scope || (job.params.partial ? { partial: true, filters: job.params.scopeFilters } : null)
+      scope: rendered.runStatus.scope || (job.params.partial ? { partial: true, filters: job.params.scopeFilters } : null),
+      fixAttempts: fixAttempts || undefined,
+      errorSignature,
+      loopGuard
     }),
     rendered
   };
@@ -797,6 +866,9 @@ export async function handleRunStatus(payload = {}, rootDir = DEFAULT_ROOT) {
           runStatusPath: body.runStatusPath || '',
           message: activeJob.result.rendered?.message || '',
           success: rs.success === true,
+          fixAttempts: body.fixAttempts || rs.fixAttempts || 0,
+          errorSignature: body.errorSignature || rs.errorSignature || '',
+          loopGuard: body.loopGuard || rs.loopGuard || null,
           elapsedSec: Math.round(((Date.now() - activeJob.startedAt)) / 100) / 10
         }
       };
@@ -840,6 +912,9 @@ export async function handleRunStatus(payload = {}, rootDir = DEFAULT_ROOT) {
             runStatusPath: body.runStatusPath || '',
             message: active.result.rendered?.message || '',
             success: rs.success === true,
+            fixAttempts: body.fixAttempts || rs.fixAttempts || 0,
+            errorSignature: body.errorSignature || rs.errorSignature || '',
+            loopGuard: body.loopGuard || rs.loopGuard || null,
             elapsedSec: Math.round((Date.now() - active.startedAt) / 100) / 10
           }
         };

@@ -13,6 +13,7 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import {
   ISSUE_KEY_RE,
   isBlockedSsrfUrl,
@@ -21,6 +22,14 @@ import {
   parseDotenvFile,
   resolveHostProjectDir
 } from '../projects-config.js';
+
+const requireShared = createRequire(import.meta.url);
+const { sanitizeHarObject: __sanitizeHarObject } = requireShared('../qa/report-formatter.cjs');
+function requireSanitizeHar(filePath) {
+  const har = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  __sanitizeHarObject(har);
+  fs.writeFileSync(filePath, JSON.stringify(har, null, 2) + '\n', 'utf8');
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -80,30 +89,7 @@ function execAgentBrowser(bin, args, { cwd, env, timeoutMs = 45000 } = {}) {
 function sanitizeHarFile(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return;
   try {
-    const har = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    const sensitiveQuery = /^(access_token|refresh_token|token|api_key|apikey|api_secret|secret|password|otp|passcode)$/i;
-    const sensitiveHeader = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i;
-    const cleanHeaders = (headers) => {
-      if (!Array.isArray(headers)) return headers;
-      return headers.map((h) => {
-        if (h && sensitiveHeader.test(String(h.name || ''))) return { ...h, value: '[REDACTED]' };
-        return h;
-      });
-    };
-    for (const log of (har.log?.entries || [])) {
-      if (log.request) {
-        log.request.headers = cleanHeaders(log.request.headers);
-        if (Array.isArray(log.request.queryString)) {
-          log.request.queryString = log.request.queryString.map((q) => sensitiveQuery.test(String(q.name || '')) ? { ...q, value: '[REDACTED]' } : q);
-        }
-        if (log.request.cookies) log.request.cookies = log.request.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
-      }
-      if (log.response) {
-        log.response.headers = cleanHeaders(log.response.headers);
-        if (log.response.cookies) log.response.cookies = log.response.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
-      }
-    }
-    fs.writeFileSync(filePath, `${JSON.stringify(har, null, 2)}\n`, 'utf8');
+    requireSanitizeHar(filePath);
   } catch (_) {}
 }
 
@@ -116,8 +102,7 @@ function probeUrlHead(targetUrl, timeoutMs = 5000) {
     try {
       const parsed = new URL(targetUrl);
       const lib = parsed.protocol === 'https:' ? https : http;
-      const allowInsecure = String(process.env.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true' ||
-        process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0';
+      const allowInsecure = String(process.env.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true';
       const req = lib.request({
         hostname: parsed.hostname,
         port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
@@ -337,8 +322,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
 
   let browser;
   try {
-    const allowInsecure = String(mergedEnv.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true' ||
-      mergedEnv.NODE_TLS_REJECT_UNAUTHORIZED === '0';
+    const allowInsecure = String(mergedEnv.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true';
     browser = await launchHostChromium({ chromium, headless, slowMo, env: mergedEnv });
     const ctx = await browser.newContext({
       viewport: { width: viewportWidth, height: viewportHeight },
@@ -1042,8 +1026,7 @@ export async function handleWebVitals(payload = {}, rootDir = DEFAULT_ROOT) {
   const pageErrors = [];
   let browser;
   try {
-    const allowInsecure = String(process.env.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true' ||
-      process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0';
+    const allowInsecure = String(process.env.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true';
     browser = await launchHostChromium({ chromium, headless: true, slowMo: 0, env: process.env });
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: allowInsecure });
     const page = await ctx.newPage();
@@ -1366,8 +1349,7 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
 
   let browser;
   try {
-    const allowInsecure = String(mergedEnv.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true' ||
-      mergedEnv.NODE_TLS_REJECT_UNAUTHORIZED === '0';
+    const allowInsecure = String(mergedEnv.ALLOW_INSECURE_TLS || '').toLowerCase() === 'true';
     browser = await launchHostChromium({ chromium, headless: true, slowMo: 0, env: mergedEnv });
     const context = await browser.newContext({
       viewport: { width: 1920, height: 1080 },

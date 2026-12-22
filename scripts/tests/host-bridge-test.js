@@ -468,6 +468,17 @@ test('host-bridge: async run, lock theo issueKey, /run-status, /run-cancel, sele
     assert.equal(cancelStatus.verdict, 'CANCELLED');
     assert.equal(fs.existsSync(path.join(tmp, '.n8n-data', 'locks', 'pytest-HB-2.lock')), false);
 
+    // Loop guard: fixOnly lần 1 = fixAttempts 1, lần 2 cùng lỗi = stop
+    const fix1 = await fetch(`${baseUrl}/run-pytest`, { method: 'POST', headers: auth, body: JSON.stringify({ issueKey: 'HB-2', keyword: 'test_fail_case', fixOnly: true }) });
+    const fix1Json = await fix1.json();
+    assert.equal(fix1Json.fixAttempts, 1);
+    assert.equal(fix1Json.loopGuard || null, null);
+    const fix2 = await fetch(`${baseUrl}/run-pytest`, { method: 'POST', headers: auth, body: JSON.stringify({ issueKey: 'HB-2', keyword: 'test_fail_case', fixOnly: true }) });
+    const fix2Json = await fix2.json();
+    assert.equal(fix2Json.fixAttempts, 2);
+    assert.equal(fix2Json.loopGuard.stop, true);
+    assert.equal(fix2Json.loopGuard.reason, 'SAME_ERROR_REPEATED');
+
     // Retro-compat: sync run vẫn trả 200
     const syncRes = await fetch(`${baseUrl}/run-pytest`, {
       method: 'POST',

@@ -19,7 +19,8 @@ const requestParams = {
   workers: payload.workers !== undefined ? payload.workers : 1,
   timeoutPerTest: payload.timeoutPerTest !== undefined ? payload.timeoutPerTest : 60,
   suiteTimeoutMs: payload.suiteTimeoutMs !== undefined ? payload.suiteTimeoutMs : undefined,
-  forceRestart: payload.forceRestart === true || payload.forceRestart === 'true'
+  forceRestart: payload.forceRestart === true || payload.forceRestart === 'true',
+  fixOnly: payload.fixOnly === true || payload.fixOnly === 'true'
 };
 const isAsync = payload.async === true || payload.async === 'true';
 const FORCE_HOST_BRIDGE = String(envGet('FORCE_HOST_BRIDGE') || '').toLowerCase() === 'true';

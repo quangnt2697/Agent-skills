@@ -68,7 +68,8 @@
     "discord:kb:scan": "node scripts/discord-support/kb-scan-discord.js",
     "discord:kb:scan:inc": "node scripts/discord-support/kb-scan-discord.js --incremental",
     "discord:kb:synthesize": "node scripts/discord-support/kb-synthesize-templates.js",
-    "discord:kb:ask": "node scripts/discord-support/knowledge-engine.js"
+    "discord:kb:ask": "node scripts/discord-support/knowledge-engine.js",
+    "env:split-n8n": "node scripts/setup/split-n8n-env.js"
   },
   "engines": {
     "node": ">=20"
