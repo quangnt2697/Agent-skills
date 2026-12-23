@@ -163,6 +163,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       filters: cfg.filters,
       attachments,
       geminiCfg: cfg.gemini,
+      localAiCfg: cfg.localAi,
       rootDir: cfg.rootDir || ''
     });
     if (!intentRes?.shouldRespond) {
@@ -187,7 +188,8 @@ export function createSupportEventHandler(cfg, deps = {}) {
           apiKey: cfg.gemini?.apiKey || '',
           model: cfg.gemini?.flashModel || 'gemini-flash-lite-latest',
           timeoutMs: cfg.kb?.timeoutMs ?? 7000,
-          rootDir: cfg.rootDir || ''
+          rootDir: cfg.rootDir || '',
+          localAi: cfg.localAi
         });
         suggestedAnswer = suggestion?.suggestedAnswer || '';
         kbSources = suggestion?.kbSources || [];
@@ -679,6 +681,11 @@ function main() {
       forumChannelId: cfg.discord.forumChannelId || '(unset)',
       helpChannelId: cfg.discord.helpChannelId || '(unset)',
       replyEnabled: cfg.discord.replyEnabled !== false,
+      llm: {
+        localConfigured: Boolean(cfg.localAi?.enabled),
+        localModel: cfg.localAi?.enabled ? cfg.localAi.model : '',
+        geminiFallbackConfigured: Boolean(cfg.gemini?.apiKey && !/^your_.*_here$/i.test(cfg.gemini.apiKey))
+      },
       slackConfigured: Boolean(cfg.slack.webhookUrl || (cfg.slack.botToken && cfg.slack.channelId)),
       scheduler: cfg.scheduler,
       catchup: cfg.catchup

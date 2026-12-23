@@ -65,6 +65,7 @@
     "discord:logs": "docker-compose --profile discord logs -f discord-support-bot",
     "discord:kb:ingest": "node scripts/discord-support/kb-ingest-docs.js",
     "discord:kb:confluence": "node scripts/discord-support/kb-scan-confluence.js",
+    "discord:kb:dnse-docs": "node scripts/discord-support/kb-scan-dnse-docs.js",
     "discord:kb:scan": "node scripts/discord-support/kb-scan-discord.js",
     "discord:kb:scan:inc": "node scripts/discord-support/kb-scan-discord.js --incremental",
     "discord:kb:synthesize": "node scripts/discord-support/kb-synthesize-templates.js",

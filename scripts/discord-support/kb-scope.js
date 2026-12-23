@@ -54,9 +54,9 @@ export const ALLOWED_SCOPE_RULES = [
 const VALID_CATEGORY_SET = new Set(ALLOWED_SCOPE_RULES.map((r) => r.tag));
 
 // Tuyệt đối không nạp các trang/tệp chứa tài khoản test nội bộ, credentials, test data phái sinh hoặc vận hành nội bộ
-const BLOCKED_TITLE_RE = /(?:danh sách tài khoản test|tài khoản test|colocation|credentials|mật khẩu|password|secret|nhân sự|lương|google ad|seo|backlink|tuyển dụng|sacombank|nộp tiền|rút tiền|cắt lỗ|avatar|papertrade|kubernetes|checklist\s*phái\s*sinh|initCash|totalCash|bonus\.csv|Config_mo_ta|TestCase_a_o_ha_n|TCB_Acclink|\.cer\.txt|APPENDIX_A\.9|eUAT_Test_plan)/i;
+const BLOCKED_TITLE_RE = /(?:danh sách tài khoản test|tài khoản test|colocation|credentials|mật khẩu|password|secret|nhân sự|lương|google ad|seo|backlink|tuyển dụng|sacombank|nộp tiền|rút tiền|cắt lỗ|avatar|papertrade|kubernetes|checklist\s*phái\s*sinh|initCash|totalCash|bonus\.csv|Config_mo_ta|TestCase_a_o_ha_n|TCB_Acclink|\.cer\.txt|APPENDIX_A\.9|eUAT_Test_plan|eUAT|Production_Configuration|EUAT_Stock|dnse_cert|phân tích đối thủ|đánh giá về việc sát nhập)/i;
 
-const INTERNAL_URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|[^\s/]*(?:-uat|\.uat\.|mb-uat|mb\.|squash\.|gitlab\.|atlassian\.net|jira\.|confluence\.)[^\s/]*)(?::\d+)?(?:\/[^\s)"'>]*)?/gi;
+const INTERNAL_URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|[^\s/]*(?:-uat|\.uat\.|mb-uat|mb\.|squash\.|gitlab\.|atlassian\.net|jira\.|confluence\.|\.internal)[^\s/]*)(?::\d+)?(?:\/[^\s)"'>]*)?/gi;
 const INTERNAL_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@(?:dnse\.com\.vn|encapital\.io|example\.com)\b/gi;
 const VN_PHONE_RE = /(?:\+84|84|0)(?:3|5|7|8|9)\d{8}\b/g;
 const LOCAL_PATH_RE = /(?:\/Users\/[^\s"')\]]+|\/workspace\/[^\s"')\]]+|\/home\/node\/[^\s"')\]]+|\.n8n-data\/[^\s"')\]]+)/g;
@@ -78,7 +78,10 @@ const NAMED_HTML_ENTITIES = {
   ndash: '–', mdash: '—', hellip: '…',
   ldquo: '"', rdquo: '"', lsquo: "'", rsquo: "'",
   bull: '•', middot: '·', times: '×', divide: '÷',
-  plusmn: '±', le: '≤', ge: '≥', ne: '≠', deg: '°'
+  plusmn: '±', le: '≤', ge: '≥', ne: '≠', deg: '°',
+  minus: '−', lowast: '∗', asymp: '≈', equiv: '≡', infin: '∞',
+  ensp: ' ', emsp: ' ', thinsp: ' ', laquo: '«', raquo: '»',
+  sup2: '²', sup3: '³', frac12: '½', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', mu: 'μ', Omega: 'Ω'
 };
 
 /**
@@ -106,7 +109,7 @@ export function decodeHtmlEntities(rawText) {
 export function inferDocLayer(title, sourceType = '') {
   if (sourceType === 'discord-qa') return 'discord_qa';
   const lower = String(title || '').toLowerCase();
-  if (/(?:checklist|testcase|test case|golive|khảo sát|phân tích đối thủ|research)/i.test(lower)) {
+  if (/(?:checklist|testcase|test case|golive|khảo sát|phân tích đối thủ|đánh giá|research)/i.test(lower)) {
     return 'internal_checklist';
   }
   return 'official_spec';
@@ -119,7 +122,8 @@ export function inferDocLayer(title, sourceType = '') {
 export function classifyKbScope(title, sampleText = '', { folderPath = '', sourceType = '' } = {}) {
   const cleanTitle = decodeHtmlEntities(String(title || '').trim());
   const isCustomerQuery = sourceType === 'customer-query';
-  if (!cleanTitle || (!isCustomerQuery && BLOCKED_TITLE_RE.test(cleanTitle))) {
+  const isOfficialDocs = sourceType === 'dnse-official-docs';
+  if (!cleanTitle || (!isCustomerQuery && !isOfficialDocs && BLOCKED_TITLE_RE.test(cleanTitle))) {
     return { allowed: false, scopeTag: '', scopeTags: [], docLayer: '' };
   }
 
@@ -144,6 +148,9 @@ export function classifyKbScope(title, sampleText = '', { folderPath = '', sourc
   }
 
   if (tagScores.size === 0) {
+    if (isOfficialDocs) {
+      return { allowed: true, scopeTag: 'openapi-trading', scopeTags: ['openapi-trading'], docLayer: 'official_spec' };
+    }
     return { allowed: false, scopeTag: '', scopeTags: [], docLayer: '' };
   }
 
@@ -156,7 +163,7 @@ export function classifyKbScope(title, sampleText = '', { folderPath = '', sourc
     allowed: true,
     scopeTag: scopeTags[0],
     scopeTags,
-    docLayer: inferDocLayer(cleanTitle, sourceType)
+    docLayer: isOfficialDocs ? 'official_spec' : inferDocLayer(cleanTitle, sourceType)
   };
 }
 
@@ -168,8 +175,12 @@ export function sanitizeKbText(rawText) {
   if (!input.trim()) return '';
 
   return redactSensitiveText(input)
+    .replace(/<@[!&]?\d+>/g, '')
+    .replace(/<#\d+>/g, '')
     .replace(INTERNAL_URL_RE, '[INTERNAL_URL]')
     .replace(INTERNAL_EMAIL_RE, '[INTERNAL_EMAIL]')
     .replace(VN_PHONE_RE, '[REDACTED_PHONE]')
-    .replace(LOCAL_PATH_RE, '[INTERNAL_PATH]');
+    .replace(LOCAL_PATH_RE, '[INTERNAL_PATH]')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }

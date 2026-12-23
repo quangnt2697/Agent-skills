@@ -47,7 +47,7 @@ Quy trình chuẩn 5 bước (SOP) để khởi tạo một Plugin mới, địn
 Tiêu chuẩn Hoàn thành (Definition of Done) cố định toàn dự án đối với mọi bản bàn giao: Tính đúng đắn, Chất lượng mã nguồn, Tính tích hợp, Tài liệu hóa và Sẵn sàng triển khai.
 
 ### [guides/discord-support-bot.md](guides/discord-support-bot.md)
-Hướng dẫn vận hành **Discord Support Bot** (tự động ghi nhận câu hỏi trên `#help` & `forum-discussion`, lọc an toàn 2 chiều, nạp Knowledge Base SQLite FTS5 và chuyển thông báo sang Slack).
+Hướng dẫn cài đặt, vận hành và xử lý sự cố **Discord Support Bot**: ghi nhận câu hỏi trên `#help` & `forum-discussion`, lọc an toàn 2 chiều + intent classifier (rule-based/AI local DeepSeek, Gemini fallback), Knowledge Base SQLite FTS5, đề xuất trả lời trên Slack, catch-up 72h, scheduler scan KB 17:00 & tổng hợp template Chủ nhật 17:30, cấu hình đầy đủ và troubleshooting.
 
 ---
 

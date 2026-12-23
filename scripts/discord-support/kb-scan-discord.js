@@ -127,6 +127,7 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
     : '';
 
   let savedQa = 0;
+  let unchangedQa = 0;
   let scannedThreads = 0;
   let scannedHelpMessages = 0;
   let skippedOutOfScope = 0;
@@ -200,7 +201,7 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         recordAdminTopic(respAuthor, scope.scopeTag);
       }
 
-      upsertKbQa(cfg.dbPath, {
+      const upsertRes = upsertKbQa(cfg.dbPath, {
         sourceId: `forum-${threadId}`,
         channelType: 'forum',
         question: qText,
@@ -210,7 +211,8 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         scopeTags: scope.scopeTags,
         docLayer: 'discord_qa'
       });
-      savedQa += 1;
+      if (upsertRes?.skipped) unchangedQa += 1;
+      else savedQa += 1;
     }
   }
 
@@ -251,7 +253,7 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
 
       recordAdminTopic(m.author, scope.scopeTag);
 
-      upsertKbQa(cfg.dbPath, {
+      const upsertRes = upsertKbQa(cfg.dbPath, {
         sourceId: `help-${parent.id}-${m.id}`,
         channelType: 'help',
         question: qText,
@@ -261,7 +263,8 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
         scopeTags: scope.scopeTags,
         docLayer: 'discord_qa'
       });
-      savedQa += 1;
+      if (upsertRes?.skipped) unchangedQa += 1;
+      else savedQa += 1;
     }
   }
 
@@ -277,6 +280,7 @@ export async function scanDiscordHistoryToKb(cfg, deps = {}) {
     scannedThreads,
     scannedHelpMessages,
     savedQa,
+    unchangedQa,
     skippedOutOfScope,
     adminBreakdown: [...adminStats.values()].sort((a, b) => b.totalQa - a.totalQa),
     kbStats: getKbStats(cfg.dbPath)

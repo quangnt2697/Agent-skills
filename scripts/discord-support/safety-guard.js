@@ -87,7 +87,7 @@ const INTERNAL_AND_PII_RULES = [
   { re: /\b(?:cccd|cmnd|căn cước|chứng minh)\s*[:#-]?\s*\d{9,12}\b/gi, rep: REDACT_TAG },
   // URL nội bộ, UAT, localhost, Docker bridge, công cụ nội bộ
   {
-    re: /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|[^\s/]*(?:-uat|\.uat\.|mb-uat|mb\.|squash\.|gitlab\.|atlassian\.net|jira\.|confluence\.)[^\s/]*)(?::\d+)?(?:\/[^\s)"'>]*)?/gi,
+    re: /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|[^\s/]*(?:-uat|\.uat\.|mb-uat|mb\.|squash\.|gitlab\.|atlassian\.net|jira\.|confluence\.|\.internal)[^\s/]*)(?::\d+)?(?:\/[^\s)"'>]*)?/gi,
     rep: REDACT_TAG
   },
   // Slack webhook / app tokens
@@ -99,7 +99,7 @@ const INTERNAL_AND_PII_RULES = [
   { re: /(?:\/Users\/[^\s"')\]]+|\/workspace\/[^\s"')\]]+|\/home\/node\/[^\s"')\]]+|\.n8n-data\/[^\s"')\]]+|[A-Za-z]:\\[^\s"')\]]+)/g, rep: REDACT_TAG },
   // Biến môi trường nhạy cảm nếu bị lộ tên + giá trị
   {
-    re: /\b(?:DISCORD_BOT_TOKEN|SLACK_WEBHOOK_URL|SLACK_BOT_TOKEN|SLACK_APP_TOKEN|GEMINI_API_KEY|ATLASSIAN_API_TOKEN|GITLAB_PERSONAL_ACCESS_TOKEN|METABASE_[A-Z_]*TOKEN|SQUASH_[A-Z_]*|ORS_ADMIN_PASSWORD|MO_ADMIN_PASSWORD)\s*[:=]\s*[^\s,;]+/gi,
+    re: /\b(?:DISCORD_BOT_TOKEN|SLACK_WEBHOOK_URL|SLACK_BOT_TOKEN|SLACK_APP_TOKEN|GEMINI_API_KEY|LOCAL_AI_API_KEY|LOCAL_AI_BASE_URL|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|ATLASSIAN_API_TOKEN|GITLAB_PERSONAL_ACCESS_TOKEN|METABASE_[A-Z_]*TOKEN|SQUASH_[A-Z_]*|ORS_ADMIN_PASSWORD|MO_ADMIN_PASSWORD)\s*[:=]\s*[^\s,;]+/gi,
     rep: REDACT_TAG
   }
 ];
