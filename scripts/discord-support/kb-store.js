@@ -240,11 +240,20 @@ export function upsertKbQa(dbPath, {
 }) {
   const q = String(question || '').trim();
   const a = String(answer || '').trim();
-  if (!q || !a) return { skipped: true };
+  if (!q || !a) return { skipped: true, reason: 'empty' };
   const scopeValue = normalizeScopeTagString(scopeTags, scopeTag);
+  const contentHash = sha256(`${q}\n${a}\n${scopeValue}\n${docLayer}\n${sourceUrl}`);
 
   const db = openKbDb(dbPath);
   try {
+    const existing = db.prepare('SELECT question, answer, source_url, scope_tag, doc_layer FROM kb_qa WHERE source_id = ?')
+      .get(String(sourceId));
+    if (existing) {
+      const existingHash = sha256([existing.question, existing.answer, existing.scope_tag, existing.doc_layer, existing.source_url].join('\n'));
+      if (existingHash === contentHash) {
+        return { skipped: true, reason: 'unchanged' };
+      }
+    }
     const now = new Date().toISOString();
     db.prepare(`
       INSERT INTO kb_qa (source_id, channel_type, question, answer, source_url, scope_tag, doc_layer, updated_at)
@@ -257,7 +266,7 @@ export function upsertKbQa(dbPath, {
         doc_layer = excluded.doc_layer,
         updated_at = excluded.updated_at
     `).run(String(sourceId), String(channelType), q, a, String(sourceUrl), scopeValue, String(docLayer), now);
-    return { skipped: false };
+    return { skipped: false, changed: true };
   } finally {
     db.close();
   }
@@ -433,6 +442,27 @@ export function searchKb(dbPath, query, { limit = 8, scopeTags = [], maxChunksPe
   }
 }
 
+export function pruneKbDocuments(dbPath, keepByType = {}, managedTypes = ['agent-skills-repo', 'confluence-page', 'confluence-attachment', 'local-doc', 'dnse-official-docs']) {
+  if (!dbPath || !fs.existsSync(dbPath)) return { removed: 0 };
+  const db = openKbDb(dbPath);
+  try {
+    let removed = 0;
+    for (const sourceType of managedTypes) {
+      const keepSet = new Set([...(keepByType[sourceType] || [])].map(String));
+      const rows = db.prepare('SELECT id, source_id FROM kb_documents WHERE source_type = ?').all(sourceType);
+      for (const row of rows) {
+        if (keepSet.has(String(row.source_id))) continue;
+        db.prepare('DELETE FROM kb_chunks WHERE doc_id = ?').run(row.id);
+        db.prepare('DELETE FROM kb_documents WHERE id = ?').run(row.id);
+        removed += 1;
+      }
+    }
+    return { removed };
+  } finally {
+    db.close();
+  }
+}
+
 export function getKbStats(dbPath) {
   if (!dbPath || !fs.existsSync(dbPath)) return { documents: 0, chunks: 0, qa: 0, templates: 0, byScope: [] };
   const db = openKbDb(dbPath);
@@ -536,6 +566,20 @@ export function upsertKbTemplate(dbPath, {
       now
     );
     return { skipped: false, templateKey: key };
+  } finally {
+    db.close();
+  }
+}
+
+export function setKbTemplateEnabled(dbPath, templateKey, enabled) {
+  const key = String(templateKey || '').trim().toLowerCase();
+  if (!dbPath || !key || !fs.existsSync(dbPath)) return { changed: 0 };
+  const db = openKbDb(dbPath);
+  try {
+    const now = new Date().toISOString();
+    const res = db.prepare('UPDATE kb_templates SET enabled = ?, updated_at = ? WHERE template_key = ?')
+      .run(enabled ? 1 : 0, now, key);
+    return { changed: Number(res.changes || 0) };
   } finally {
     db.close();
   }

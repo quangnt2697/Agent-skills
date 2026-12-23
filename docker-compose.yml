@@ -81,10 +81,19 @@ services:
       - DISCORD_WEEKLY_SYNTH_TIME=${DISCORD_WEEKLY_SYNTH_TIME:-17:30}
       - DISCORD_CATCHUP_ENABLED=${DISCORD_CATCHUP_ENABLED:-true}
       - DISCORD_CATCHUP_HOURS=${DISCORD_CATCHUP_HOURS:-72}
+      - LOCAL_AI_ENABLED=${LOCAL_AI_ENABLED:-true}
+      - LOCAL_AI_BASE_URL=${LOCAL_AI_BASE_URL:-}
+      - LOCAL_AI_API_KEY=${LOCAL_AI_API_KEY:-}
+      - LOCAL_AI_MODEL=${LOCAL_AI_MODEL:-}
+      - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-}
+      - ANTHROPIC_AUTH_TOKEN=${ANTHROPIC_AUTH_TOKEN:-}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_FLASH_MODEL=${GEMINI_FLASH_MODEL:-gemini-flash-lite-latest}
       - DISCORD_DB_PATH=/app/.discord-data/discord-support.db
       - NODE_EXTRA_CA_CERTS=${DISCORD_EXTRA_CA_CERTS:-/app/.discord-data/corporate-ca.pem}
+    extra_hosts:
+      - "si.hn.office.dnse.internal:${LOCAL_AI_HOST_IP:-10.95.0.47}"
     volumes:
       - ./package.json:/app/package.json:ro
       - ./scripts/discord-support:/app/scripts/discord-support:ro

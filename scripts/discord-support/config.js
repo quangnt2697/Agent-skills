@@ -89,10 +89,22 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
   const resolvedDbPath = String(env.DISCORD_DB_PATH || '').trim()
     || (!fs.existsSync(defaultDiscordDb) && fs.existsSync(legacyDiscordDb) ? legacyDiscordDb : defaultDiscordDb);
 
+  const localAiBaseUrl = String(env.LOCAL_AI_BASE_URL || env.ANTHROPIC_BASE_URL || '').trim();
+  const localAiApiKey = String(env.LOCAL_AI_API_KEY || env.ANTHROPIC_AUTH_TOKEN || '').trim();
+  const localAiModel = String(env.LOCAL_AI_MODEL || env.ANTHROPIC_MODEL || 'deepseek-v4.1-flash-uncensored').trim();
+  const localAiEnabledFlag = !/^(false|0|no|off)$/i.test(String(env.LOCAL_AI_ENABLED ?? 'true').trim());
+
   return {
     rootDir,
     configSource: path.relative(rootDir, cfgPath),
     dbPath: resolvedDbPath,
+    localAi: {
+      enabled: localAiEnabledFlag && Boolean(localAiBaseUrl && localAiApiKey && !/^your_.*_here$/i.test(localAiApiKey)),
+      baseUrl: localAiBaseUrl,
+      apiKey: localAiApiKey,
+      model: localAiModel || 'deepseek-v4.1-flash-uncensored',
+      protocol: 'anthropic'
+    },
     discord: {
       botToken: String(env.DISCORD_BOT_TOKEN || '').trim(),
       guildId: String(env.DISCORD_GUILD_ID || '').trim(),

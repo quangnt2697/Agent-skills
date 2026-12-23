@@ -13,6 +13,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { redactSensitiveText } from '../lib/redact-secrets.js';
 import { ALLOWED_SCOPE_RULES } from './kb-scope.js';
+import { callLlm, isLocalAiConfigured, isUsableKey, resolveGeminiCandidates } from './llm-client.js';
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
@@ -164,10 +165,11 @@ export function classifyIntentRuleBased({
 // ── TẦNG 2: GEMINI FLASH-LITE MULTIMODAL CLASSIFIER (TEXT + ẢNH) ────────────
 
 function httpsRequestBuffer(urlStr, { method = 'GET', headers = {}, body = null, rootDir = '', timeoutMs = 6000 } = {}) {
-  const caPath = rootDir ? path.join(rootDir, '.n8n-data', 'corporate-ca.pem') : '';
-  const ca = caPath && fs.existsSync(caPath)
-    ? [...tls.rootCertificates, fs.readFileSync(caPath, 'utf8')]
-    : undefined;
+  const caCandidates = rootDir
+    ? [path.join(rootDir, '.discord-data', 'corporate-ca.pem'), path.join(rootDir, '.n8n-data', 'corporate-ca.pem')]
+    : [];
+  const caExtra = caCandidates.filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, 'utf8'));
+  const ca = caExtra.length > 0 ? [...tls.rootCertificates, ...caExtra] : undefined;
 
   return new Promise((resolve, reject) => {
     const parsed = new URL(urlStr);
@@ -220,11 +222,12 @@ async function downloadImageInlinePart(att, { rootDir = '', timeoutMs = 4500, fe
     buf = await httpsRequestBuffer(att.url, { rootDir, timeoutMs });
   }
   if (!buf || buf.length === 0 || buf.length > MAX_IMAGE_BYTES) return null;
-  return { inlineData: { mimeType, data: Buffer.from(buf).toString('base64') } };
+  return { mimeType, data: Buffer.from(buf).toString('base64') };
 }
 
 /**
- * Phân loại ý định hoàn chỉnh (Tầng 1 Rule-based -> Tầng 2 Gemini Vision/Text khi vùng xám hoặc có ảnh).
+ * Phân loại ý định hoàn chỉnh (Tầng 1 Rule-based -> Tầng 2 AI Vision/Text khi vùng xám hoặc có ảnh).
+ * Thứ tự AI: local AI (DeepSeek) trước -> Gemini fallback.
  * @returns {Promise<{ intent: string, shouldRespond: boolean, imageSummary: string, reason: string }>}
  */
 export async function classifyCustomerIntent({
@@ -233,6 +236,7 @@ export async function classifyCustomerIntent({
   filters = {},
   attachments = [],
   geminiCfg = {},
+  localAiCfg = null,
   rootDir = '',
   fetchImpl = null,
   fetchImageImpl = null,
@@ -248,26 +252,27 @@ export async function classifyCustomerIntent({
     return { intent: 'question', shouldRespond: true, imageSummary: '', reason: ruleRes.reason };
   }
 
-  // Vùng xám hoặc có ảnh -> gọi Gemini Flash-Lite Multimodal
+  // Vùng xám hoặc có ảnh -> gọi AI đa phương thức (local trước, Gemini fallback)
   const apiKey = String(geminiCfg?.apiKey || '').trim();
-  const hasValidKey = Boolean(apiKey && !/^your_.*_here$/i.test(apiKey));
-  if (!hasValidKey) {
-    // Fallback bảo thủ khi không có Gemini key: chỉ cho qua nếu là Forum, có ảnh, hoặc câu có từ khóa domain
+  const hasGemini = isUsableKey(apiKey);
+  const hasLocal = isLocalAiConfigured(localAiCfg);
+  if (!hasLocal && !hasGemini) {
+    // Fallback bảo thủ khi không cấu hình AI: chỉ cho qua nếu là Forum, có ảnh, hoặc câu có từ khóa domain
     return {
       intent: ruleRes.shouldRespond ? 'question' : 'statement',
       shouldRespond: Boolean(ruleRes.shouldRespond),
       imageSummary: '',
-      reason: 'no_gemini_key_fallback'
+      reason: 'no_llm_config_fallback'
     };
   }
 
   const cleanText = stripDiscordMentions(text);
-  const parts = [];
+  const imageParts = [];
 
   for (const imgAtt of imageAttachments) {
     try {
       const part = await downloadImageInlinePart(imgAtt, { rootDir, timeoutMs: 4000, fetchImageImpl });
-      if (part) parts.push(part);
+      if (part) imageParts.push(part);
     } catch (err) {
       console.warn('[intent-classifier] Không tải được ảnh Discord:', err.message);
     }
@@ -287,55 +292,24 @@ export async function classifyCustomerIntent({
     `Kênh: ${channelType}`,
     `Nội dung văn bản: ${cleanText || '(Chỉ gửi ảnh, không có chữ)'}`
   ].join('\n');
-  parts.push({ text: prompt });
 
-  const primaryModel = String(geminiCfg.flashModel || '').trim();
-  const isUnstablePrimary = !primaryModel || primaryModel === 'gemini-2.5-flash' || primaryModel === 'gemini-3.8-flash';
-  const candidateModels = [...new Set(
-    isUnstablePrimary
-      ? ['gemini-flash-lite-latest', 'gemini-3-flash-preview']
-      : [primaryModel, 'gemini-flash-lite-latest', 'gemini-3-flash-preview']
-  )];
-  const bodyObj = {
-    contents: [{ role: 'user', parts }],
-    generationConfig: { temperature: 0, maxOutputTokens: 250, responseMimeType: 'application/json' }
-  };
+  const candidateModels = resolveGeminiCandidates(geminiCfg?.flashModel);
 
   try {
-    let data = null;
-    let lastErr = null;
-    for (const model of candidateModels) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      try {
-        if (typeof fetchImpl === 'function') {
-          const res = await fetchImpl(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(timeoutMs),
-            body: JSON.stringify(bodyObj)
-          });
-          if (!res.ok) throw new Error(`Gemini Intent HTTP ${res.status}`);
-          data = await res.json();
-        } else {
-          const payload = JSON.stringify(bodyObj);
-          const buf = await httpsRequestBuffer(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-            body: payload,
-            rootDir,
-            timeoutMs
-          });
-          data = JSON.parse(buf.toString('utf8'));
-        }
-        if (data) break;
-      } catch (err) {
-        lastErr = err;
-        if (/HTTP 40[13]/.test(err.message)) throw err;
-      }
-    }
-    if (!data && lastErr) throw lastErr;
+    const llmRes = await callLlm({
+      prompt,
+      imageParts,
+      localAi: hasLocal ? localAiCfg : null,
+      gemini: hasGemini ? { apiKey, models: candidateModels, responseMimeType: 'application/json' } : null,
+      maxOutputTokens: 250,
+      temperature: 0,
+      timeoutMs,
+      rootDir,
+      fetchImpl,
+      responseMimeType: 'application/json'
+    });
 
-    const rawOut = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+    const rawOut = String(llmRes.text || '').trim();
     const jsonMatch = rawOut.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('Invalid JSON response');
     const parsed = JSON.parse(jsonMatch[0]);
@@ -348,7 +322,12 @@ export async function classifyCustomerIntent({
       : (intent === 'question' || (intent !== 'staff_followup' && parsed.shouldRespond === true));
     const imageSummary = redactSensitiveText(String(parsed.imageSummary || '').trim()).slice(0, 260);
 
-    return { intent, shouldRespond, imageSummary, reason: 'gemini_multimodal_classifier' };
+    return {
+      intent,
+      shouldRespond,
+      imageSummary,
+      reason: llmRes.provider === 'local' ? 'local_multimodal_classifier' : 'gemini_multimodal_classifier'
+    };
   } catch (err) {
     console.warn('[intent-classifier] Fallback rule-based do lỗi AI classifier:', err.message);
     return {

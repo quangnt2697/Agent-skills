@@ -6,109 +6,50 @@
  * Test nhanh qua CLI: node scripts/discord-support/knowledge-engine.js "OpenAPI rate limit bao nhiêu?"
  */
 
-import fs from 'node:fs';
-import https from 'node:https';
-import path from 'node:path';
-import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
 import { classifyKbScope } from './kb-scope.js';
+import { callLlm, isLocalAiConfigured, isUsableKey, resolveGeminiCandidates } from './llm-client.js';
 import { searchKb, searchKbTemplates } from './kb-store.js';
 import { sanitizeCustomerMessage } from './safety-guard.js';
 
-function postJsonWithOptionalCa(urlStr, bodyObj, { rootDir, timeoutMs = 7000 } = {}) {
-  const caPath = rootDir ? path.join(rootDir, '.n8n-data', 'corporate-ca.pem') : '';
-  const ca = caPath && fs.existsSync(caPath)
-    ? [...tls.rootCertificates, fs.readFileSync(caPath, 'utf8')]
-    : undefined;
-  const payload = JSON.stringify(bodyObj);
-
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
-    const req = https.request({
-      hostname: parsed.hostname,
-      port: parsed.port || 443,
-      path: `${parsed.pathname}${parsed.search}`,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload)
-      },
-      ...(ca ? { ca } : {}),
-      timeout: timeoutMs
-    }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`Gemini HTTP ${res.statusCode}: ${text.slice(0, 200)}`));
-          return;
-        }
-        try {
-          resolve(JSON.parse(text));
-        } catch (err) {
-          reject(err);
-        }
-      });
-    });
-    req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error('Gemini request timeout')));
-    req.write(payload);
-    req.end();
-  });
-}
-
-const DEFAULT_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-flash-latest'];
-
 function resolveModelCandidates(primaryModel) {
-  const clean = String(primaryModel || '').trim();
-  // gemini-2.5-flash đã ngừng phục vụ và gemini-3.8-flash thường trả 503 -> ưu tiên flash-lite-latest ổn định & nhanh nhất
-  const isUnstablePrimary = !clean || clean === 'gemini-2.5-flash' || clean === 'gemini-3.8-flash';
-  const ordered = isUnstablePrimary
-    ? DEFAULT_FALLBACK_MODELS
-    : [clean, ...DEFAULT_FALLBACK_MODELS];
-  return [...new Set(ordered)];
+  return resolveGeminiCandidates(primaryModel);
 }
 
-export async function callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl, maxOutputTokens = 700, temperature = 0.1 }) {
-  const candidates = resolveModelCandidates(model);
-  const perAttemptTimeout = Math.min(timeoutMs, 15000);
-  const body = {
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature,
-      maxOutputTokens
-    }
-  };
-
-  let lastErr = null;
-  for (const candidate of candidates) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    try {
-      let data;
-      if (typeof fetchImpl === 'function') {
-        const res = await fetchImpl(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(perAttemptTimeout),
-          body: JSON.stringify(body)
-        });
-        if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-        data = await res.json();
-      } else {
-        data = await postJsonWithOptionalCa(endpoint, body, { rootDir, timeoutMs: perAttemptTimeout });
-      }
-      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n').trim() || '';
-      if (text) return text;
-    } catch (err) {
-      lastErr = err;
-      // Chỉ fallback sang model kế tiếp nếu lỗi model/tải/timeout, dừng nếu sai key (401/403)
-      if (/HTTP 40[13]/.test(err.message)) throw err;
-    }
-  }
-  if (lastErr) throw lastErr;
-  return '';
+/**
+ * Gọi LLM chính (AI local DeepSeek nếu cấu hình) rồi fallback Gemini.
+ * Giữ tên `callGeminiFlash` để tương thích caller/test cũ; `localAi` là tùy chọn.
+ */
+export async function callGeminiFlash({
+  apiKey,
+  model,
+  prompt,
+  timeoutMs,
+  rootDir,
+  fetchImpl,
+  maxOutputTokens = 700,
+  temperature = 0.1,
+  localAi = null,
+  imageParts = [],
+  documentParts = []
+}) {
+  const gemini = isUsableKey(apiKey)
+    ? { apiKey, models: resolveModelCandidates(model) }
+    : null;
+  const res = await callLlm({
+    prompt,
+    imageParts,
+    documentParts,
+    localAi,
+    gemini,
+    maxOutputTokens,
+    temperature,
+    timeoutMs: Math.min(Number(timeoutMs) || 7000, 60000),
+    rootDir,
+    fetchImpl
+  });
+  return res.text;
 }
 
 const WHITELIST_INTENT_RE = /(?:whitelist|white\s*list|bỏ\s*chặn|mở\s*chặn|chặn\s*ip|ip\s*(?:nước\s*ngoài|quốc\s*tế|tĩnh|vps|server|outbound)|giới\s*hạn\s*(?:truy\s*cập\s*)?(?:theo\s*)?ip|danh\s*sách\s*cho\s*phép)/iu;
@@ -166,6 +107,7 @@ export async function suggestAnswerForQuestion({
   timeoutMs = 7000,
   rootDir = '',
   fetchImpl = null,
+  localAi = null,
   limit = 8
 } = {}) {
   const cleanQuestion = String(questionText || '').trim();
@@ -217,8 +159,9 @@ export async function suggestAnswerForQuestion({
     kbSources.push({ title, url, sourceType: h.sourceType || h.kind || 'doc' });
     if (kbSources.length >= 3) break;
   }
-  const validApiKey = apiKey && !/^your_.*_here$/i.test(apiKey);
-  if (!validApiKey) {
+  const validLocal = isLocalAiConfigured(localAi);
+  const validApiKey = isUsableKey(apiKey);
+  if (!validLocal && !validApiKey) {
     const fallbackText = buildTemplateFallback();
     return { suggestedAnswer: fallbackText, kbSources: fallbackText ? kbSources : [], matchedScopeTags, hits: hits.length };
   }
@@ -268,7 +211,7 @@ export async function suggestAnswerForQuestion({
   ].join('\n');
 
   try {
-    const rawDraft = await callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl });
+    const rawDraft = await callGeminiFlash({ apiKey, model, prompt, timeoutMs, rootDir, fetchImpl, localAi });
     if (!rawDraft || /^NO_MATCH\b/i.test(rawDraft.trim())) {
       const fallbackText = buildTemplateFallback();
       if (fallbackText) {
@@ -302,7 +245,7 @@ export async function suggestAnswerForQuestion({
       hits: hits.length
     };
   } catch (err) {
-    console.warn('[knowledge-engine] Không thể tổng hợp đề xuất Gemini Flash:', err.message);
+    console.warn('[knowledge-engine] Không thể tổng hợp đề xuất bằng AI (local/Gemini):', err.message);
     const fallbackText = buildTemplateFallback();
     if (fallbackText) {
       return { suggestedAnswer: fallbackText, kbSources, matchedScopeTags, hits: hits.length };
@@ -324,7 +267,8 @@ async function main() {
     apiKey: cfg.gemini.apiKey,
     model: cfg.gemini.flashModel,
     timeoutMs: cfg.kb.timeoutMs,
-    rootDir: cfg.rootDir
+    rootDir: cfg.rootDir,
+    localAi: cfg.localAi
   });
   console.log(JSON.stringify(res, null, 2));
 }

@@ -17,13 +17,15 @@ import { getKbStats } from './kb-store.js';
 
 const CORE_TREE_SEEDS = [
   '3517415450', // OpenAPI v2
+  '4259020973', // MVP2 - API Interface
   '4243357716', // [PRD] OPENAPI V2 - MVP1: TradingAPI & Market data API
+  '4464771105', // API new version (breaking changes)
   '3126394882'  // Market Data
 ];
 
 const SEARCH_CQL =
   'type = page AND (' +
-  'title ~ "openapi" OR title ~ "open api" OR ' +
+  'title ~ "openapi" OR title ~ "open api" OR title ~ "ohlc" OR title ~ "nến" OR ' +
   'title ~ "thông tin giá" OR title ~ "bảng giá" OR title ~ "bước giá" OR ' +
   'title ~ "mdds" OR title ~ "market data" OR title ~ "performance" OR title ~ "rate limit"' +
   ')';
@@ -108,6 +110,17 @@ export function confluenceStorageToMarkdown(html) {
   return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+function resolveNextApiPath(nextLink) {
+  const raw = String(nextLink || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) {
+    const u = new URL(raw);
+    return `${u.pathname}${u.search}`;
+  }
+  if (raw.startsWith('/wiki')) return raw;
+  return `/wiki${raw.startsWith('/') ? '' : '/'}${raw}`;
+}
+
 async function fetchAllPaginated(client, initialApiPath, maxPages = 5) {
   const all = [];
   let nextPath = initialApiPath;
@@ -117,7 +130,7 @@ async function fetchAllPaginated(client, initialApiPath, maxPages = 5) {
     all.push(...items);
     const nextLink = data?._links?.next;
     if (!nextLink || items.length === 0) break;
-    nextPath = nextLink.startsWith('/wiki') ? nextLink : `/wiki${nextLink.startsWith('/') ? '' : '/'}${nextLink}`;
+    nextPath = resolveNextApiPath(nextLink);
   }
   return all;
 }
@@ -140,21 +153,28 @@ export async function scanConfluenceToKb(cfg, { requester } = {}) {
   fs.mkdirSync(attDir, { recursive: true });
 
   const candidateIds = new Set(CORE_TREE_SEEDS);
+  const spaceKeyCache = new Map();
 
-  // 1. Lấy toàn bộ cây trang con từ các trang trụ cột OpenAPI & Market Data (có phân trang)
+  // 1. Lấy toàn bộ cây trang con từ các trang trụ cột OpenAPI & Market Data (Confluence API v2, có phân trang)
   for (const seedId of CORE_TREE_SEEDS) {
     try {
-      const results = await fetchAllPaginated(client, `/wiki/rest/api/content/${seedId}/descendant/page?limit=100`);
-      for (const p of results) candidateIds.add(String(p.id));
+      const results = await fetchAllPaginated(client, `/wiki/api/v2/pages/${seedId}/descendants?limit=250`, 10);
+      for (const p of results) {
+        if (p?.status && p.status !== 'current') continue;
+        if (p?.id) candidateIds.add(String(p.id));
+      }
     } catch (err) {
       console.warn(`[kb-scan-confluence] Không đọc được descendant của ${seedId}:`, err.message);
     }
   }
 
-  // 2. Mở rộng theo CQL search đúng scope (Giá, OpenAPI, Performance — có phân trang)
+  // 2. Mở rộng theo CQL search đúng scope (Giá, OpenAPI, OHLC, Market Data, Performance — có phân trang)
   try {
-    const results = await fetchAllPaginated(client, `/wiki/rest/api/content/search?cql=${encodeURIComponent(SEARCH_CQL)}&limit=100`);
-    for (const p of results) candidateIds.add(String(p.id));
+    const results = await fetchAllPaginated(client, `/wiki/rest/api/search?cql=${encodeURIComponent(SEARCH_CQL)}&limit=100`, 10);
+    for (const item of results) {
+      const id = item?.content?.id || item?.id;
+      if (id) candidateIds.add(String(id));
+    }
   } catch (err) {
     console.warn('[kb-scan-confluence] Lỗi CQL search:', err.message);
   }
@@ -163,33 +183,57 @@ export async function scanConfluenceToKb(cfg, { requester } = {}) {
 
   for (const pageId of candidateIds) {
     try {
-      const page = await client.getJson(`/wiki/rest/api/content/${pageId}?expand=body.storage,space,version`);
+      // Confluence API v2: v1 /wiki/rest/api/content/{id} đã deprecated (HTTP 410 Gone)
+      const page = await client.getJson(`/wiki/api/v2/pages/${pageId}?body-format=storage`);
+      if (page?.status && page.status !== 'current') {
+        stats.skippedScope += 1;
+        continue;
+      }
       const title = page.title || `Page-${pageId}`;
       const mdBody = sanitizeKbText(confluenceStorageToMarkdown(page.body?.storage?.value || ''));
+      let spaceKey = page.spaceId ? spaceKeyCache.get(String(page.spaceId)) : '';
+      if (!spaceKey && page.spaceId) {
+        try {
+          const space = await client.getJson(`/wiki/api/v2/spaces/${encodeURIComponent(page.spaceId)}`);
+          spaceKey = String(space?.key || page.spaceId);
+        } catch {
+          spaceKey = String(page.spaceId);
+        }
+        spaceKeyCache.set(String(page.spaceId), spaceKey);
+      }
 
       // Chặn các trang ngoài scope hoặc chứa tài khoản test/nội bộ (nhưng riêng trang 3935436803 chứa DNSE_LIGHTSPEED_API_V1_2.docx vẫn quét attachment)
       const scope = classifyKbScope(title, mdBody);
       if (scope.allowed && mdBody.length >= 40) {
         const fileName = `${pageId}-${slugify(title)}.md`;
-        const content = `# ${title}\n\n- Space: ${page.space?.key || 'N/A'} | Scope: ${scope.scopeTag} | Page ID: ${pageId}\n\n${mdBody}\n`;
+        const content = `# ${title}\n\n- Space: ${spaceKey || 'N/A'} | Scope: ${scope.scopeTag} | Page ID: ${pageId}\n\n${mdBody}\n`;
         fs.writeFileSync(path.join(pagesDir, fileName), content, 'utf8');
         stats.savedPages += 1;
       } else {
         stats.skippedScope += 1;
       }
 
-      // Kiểm tra & tải file đính kèm tài liệu (bỏ qua ảnh diagram/tmp)
+      // Kiểm tra & tải file đính kèm tài liệu (bỏ qua ảnh diagram/tmp). Giữ bản version mới nhất theo title.
       const isAllowedForAttachments = scope.allowed || pageId === '3935436803';
       if (!isAllowedForAttachments) continue;
 
-      const attachments = await fetchAllPaginated(client, `/wiki/rest/api/content/${pageId}/child/attachment?limit=50`, 3);
-      for (const att of attachments) {
+      const attachmentsRaw = await fetchAllPaginated(client, `/wiki/api/v2/pages/${pageId}/attachments?limit=100`, 5);
+      const attachmentsByTitle = new Map();
+      for (const att of attachmentsRaw) {
+        const key = String(att?.title || '');
+        if (!key) continue;
+        const prev = attachmentsByTitle.get(key);
+        const prevVer = Number(prev?.version?.number || 0);
+        const curVer = Number(att?.version?.number || 0);
+        if (!prev || curVer >= prevVer) attachmentsByTitle.set(key, att);
+      }
+      for (const att of attachmentsByTitle.values()) {
         const attTitle = String(att.title || '');
         if (!DOC_ATT_RE.test(attTitle) || IMAGE_OR_TMP_RE.test(attTitle)) continue;
-        const attScope = classifyKbScope(attTitle, title);
+        const attScope = classifyKbScope(attTitle, `${title}\n${mdBody.slice(0, 2000)}`);
         if (!attScope.allowed && !scope.allowed && pageId !== '3935436803') continue;
 
-        const downloadPath = att._links?.download;
+        const downloadPath = att.downloadLink || att._links?.download;
         if (!downloadPath) continue;
         const fullDownloadUrl = downloadPath.startsWith('http')
           ? downloadPath

@@ -9,19 +9,24 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import https from 'node:https';
 import path from 'node:path';
-import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { loadSupportConfig } from './config.js';
 import { classifyKbScope, sanitizeKbText } from './kb-scope.js';
-import { getKbStats, upsertKbDocument } from './kb-store.js';
+import { getKbStats, pruneKbDocuments, upsertKbDocument } from './kb-store.js';
+import { callLlm, isLocalAiConfigured, isUsableKey, resolveGeminiCandidates } from './llm-client.js';
 
 const REPO_KNOWLEDGE_FILES = [
   { relPath: 'references/securities/05-market-data-mdds.md', title: 'Dữ liệu thị trường Real-time (MDDS / KRX)' },
   { relPath: 'references/securities/01-market-structure.md', title: 'Cấu trúc thị trường & Sàn HOSE/HNX/UPCOM' },
+  { relPath: 'references/securities/02-sessions-and-orders.md', title: 'Phiên Giao Dịch, Cờ Phiên & Lệnh Đặt' },
+  { relPath: 'references/securities/03-order-lifecycle-and-ors.md', title: 'Vòng Đời Lệnh, Trạng Thái & Lệnh Điều Kiện' },
   { relPath: 'references/securities/04-volatility-and-halts.md', title: 'Biên độ giá & Tạm ngừng giao dịch (Halt)' },
-  { relPath: 'references/securities-domain-rules.md', title: 'Quy tắc nghiệp vụ Chứng khoán & Giá' }
+  { relPath: 'references/securities/06-traditional-margin.md', title: 'Sức Mua & Ký Quỹ Truyền Thống Theo Tiểu Khoản' },
+  { relPath: 'references/securities/07-deal-based-margin.md', title: 'Hệ Thống Quản Trị Vị Thế Ký Quỹ Theo Deal' },
+  { relPath: 'references/securities-domain-rules.md', title: 'Quy tắc nghiệp vụ Chứng khoán & Giá' },
+  { relPath: 'plugins/qa/skills/qa-auto-design/references/sdk-map.json', title: 'OpenAPI & MarketData Python SDK Map' },
+  { relPath: 'workspace/issues/G3PTP-17734/spec/final.md', title: 'Rà soát dữ liệu giá OHLC Cơ sở / Index / Phái sinh (G3PTP-17734)' }
 ];
 
 const SUPPORTED_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.csv', '.docx', '.xlsx', '.pdf']);
@@ -89,72 +94,43 @@ with zipfile.ZipFile(p, 'r') as z:
   return execFileSync('python3', ['-c', pyScript, filePath], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024 });
 }
 
-async function extractPdfViaGemini(filePath, geminiCfg, rootDir) {
+async function extractPdfViaLlm(filePath, geminiCfg, rootDir, localAi = null) {
   const cachePath = `${filePath}.extracted.txt`;
   if (fs.existsSync(cachePath)) {
     return fs.readFileSync(cachePath, 'utf8');
   }
-  if (!geminiCfg?.apiKey || /^your_.*_here$/i.test(geminiCfg.apiKey)) return '';
+  const hasLocal = isLocalAiConfigured(localAi);
+  const hasGemini = isUsableKey(geminiCfg?.apiKey);
+  if (!hasLocal && !hasGemini) return '';
   const stat = fs.statSync(filePath);
   if (stat.size > 12 * 1024 * 1024) return '';
 
   const base64 = fs.readFileSync(filePath).toString('base64');
-  const model = geminiCfg.flashModel || 'gemini-2.5-flash';
-  const urlStr = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiCfg.apiKey)}`;
-  const caPath = rootDir ? path.join(rootDir, '.n8n-data', 'corporate-ca.pem') : '';
-  const ca = caPath && fs.existsSync(caPath)
-    ? [...tls.rootCertificates, fs.readFileSync(caPath, 'utf8')]
-    : undefined;
-  const payload = JSON.stringify({
-    contents: [{
-      role: 'user',
-      parts: [
-        { inlineData: { mimeType: 'application/pdf', data: base64 } },
-        { text: 'Trích xuất toàn bộ nội dung chữ, bảng biểu, API endpoints, thông số performance từ file PDF này sang Markdown tiếng Việt/Anh nguyên gốc. Không tóm tắt mất thông số.' }
-      ]
-    }],
-    generationConfig: { temperature: 0 }
-  });
-
-  const data = await new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
-    const req = https.request({
-      hostname: parsed.hostname,
-      port: parsed.port || 443,
-      path: `${parsed.pathname}${parsed.search}`,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload)
-      },
-      ...(ca ? { ca } : {}),
-      timeout: 45000
-    }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`Gemini PDF HTTP ${res.statusCode}: ${text.slice(0, 200)}`));
-          return;
-        }
-        try { resolve(JSON.parse(text)); } catch (e) { reject(e); }
-      });
+  try {
+    const res = await callLlm({
+      prompt: 'Trích xuất toàn bộ nội dung chữ, bảng biểu, API endpoints, thông số performance từ file PDF này sang Markdown tiếng Việt/Anh nguyên gốc. Không tóm tắt mất thông số.',
+      documentParts: [{ mimeType: 'application/pdf', data: base64 }],
+      localAi,
+      gemini: hasGemini
+        ? { apiKey: geminiCfg.apiKey, models: resolveGeminiCandidates(geminiCfg.flashModel) }
+        : null,
+      maxOutputTokens: 4096,
+      temperature: 0,
+      timeoutMs: 45000,
+      rootDir
     });
-    req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error('Gemini PDF timeout')));
-    req.write(payload);
-    req.end();
-  });
-
-  const extracted = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-  if (extracted.trim()) {
-    fs.writeFileSync(cachePath, extracted, 'utf8');
+    const extracted = String(res?.text || '');
+    if (extracted.trim()) {
+      fs.writeFileSync(cachePath, extracted, 'utf8');
+    }
+    return extracted;
+  } catch (err) {
+    console.warn(`[kb-ingest] Không trích xuất được PDF ${path.basename(filePath)}:`, err.message);
+    return '';
   }
-  return extracted;
 }
 
-export async function extractDocumentText(filePath, { geminiCfg, rootDir } = {}) {
+export async function extractDocumentText(filePath, { geminiCfg, rootDir, localAi = null } = {}) {
   const ext = path.extname(filePath).toLowerCase();
   if (!SUPPORTED_EXTS.has(ext)) return '';
   if (filePath.endsWith('.extracted.txt')) return '';
@@ -189,11 +165,11 @@ export async function extractDocumentText(filePath, { geminiCfg, rootDir } = {})
         }
       }
       if (String(process.env.DISCORD_KB_ALLOW_GEMINI_PDF || '').toLowerCase() !== 'true') {
-        console.warn(`[kb-ingest] Bỏ qua PDF chưa trích xuất cục bộ (đặt DISCORD_KB_ALLOW_GEMINI_PDF=true nếu cho phép gửi PDF lên Gemini): ${path.basename(filePath)}`);
+        console.warn(`[kb-ingest] Bỏ qua PDF chưa trích xuất cục bộ (đặt DISCORD_KB_ALLOW_GEMINI_PDF=true nếu cho phép gửi PDF lên AI local/Gemini): ${path.basename(filePath)}`);
         return '';
       }
       try {
-        return await extractPdfViaGemini(filePath, geminiCfg, rootDir);
+        return await extractPdfViaLlm(filePath, geminiCfg, rootDir, localAi);
       } catch (err) {
         console.warn(`[kb-ingest] Bỏ qua PDF ${path.basename(filePath)}:`, err.message);
         return '';
@@ -219,7 +195,12 @@ function listFilesRecursive(dir) {
 }
 
 export async function ingestAllKbSources(cfg) {
-  const summary = { ingested: 0, skippedUnchanged: 0, skippedOutOfScope: 0, failed: 0, details: [] };
+  const summary = { ingested: 0, skippedUnchanged: 0, skippedOutOfScope: 0, failed: 0, prunedDocs: 0, details: [] };
+  const keepByType = new Map();
+  const markKept = (sourceType, sourceId) => {
+    if (!keepByType.has(sourceType)) keepByType.set(sourceType, new Set());
+    keepByType.get(sourceType).add(String(sourceId));
+  };
 
   async function processFile({ absPath, sourceType, sourceId, title, sourceUrl = '', folderPath = '' }) {
     if (!fs.existsSync(absPath)) return;
@@ -229,7 +210,7 @@ export async function ingestAllKbSources(cfg) {
       return;
     }
 
-    const raw = await extractDocumentText(absPath, { geminiCfg: cfg.gemini, rootDir: cfg.rootDir });
+    const raw = await extractDocumentText(absPath, { geminiCfg: cfg.gemini, rootDir: cfg.rootDir, localAi: cfg.localAi });
     const cleaned = sanitizeKbText(raw);
     if (!cleaned.trim()) {
       summary.skippedOutOfScope += 1;
@@ -243,6 +224,7 @@ export async function ingestAllKbSources(cfg) {
       return;
     }
 
+    markKept(sourceType, sourceId);
     const chunks = chunkText(cleaned, 1000, 150);
     const res = upsertKbDocument(cfg.dbPath, {
       sourceType,
@@ -291,11 +273,14 @@ export async function ingestAllKbSources(cfg) {
     const rel = path.relative(cfg.kb.docsDir, absPath);
     const isConfluencePage = rel.startsWith(`confluence-pages${path.sep}`);
     const isConfluenceAtt = rel.startsWith(`confluence-attachments${path.sep}`);
+    const isDnseOfficial = rel.startsWith(`dnse-official-docs${path.sep}`);
     const sourceType = isConfluencePage
       ? 'confluence-page'
       : isConfluenceAtt
         ? 'confluence-attachment'
-        : 'local-doc';
+        : isDnseOfficial
+          ? 'dnse-official-docs'
+          : 'local-doc';
 
     const fileNameWithExt = path.basename(absPath);
     const baseName = path.basename(absPath, path.extname(absPath));
@@ -303,14 +288,20 @@ export async function ingestAllKbSources(cfg) {
     const confluencePageId = (isConfluencePage || isConfluenceAtt) && pageIdMatch ? pageIdMatch[1] : '';
 
     let title = isConfluenceAtt && pageIdMatch ? pageIdMatch[2] : baseName;
+    let officialSourceUrl = '';
     if (path.extname(absPath).toLowerCase() === '.md') {
-      const firstLine = fs.readFileSync(absPath, 'utf8').split('\n')[0] || '';
+      const headLines = fs.readFileSync(absPath, 'utf8').split('\n').slice(0, 8);
+      const firstLine = headLines[0] || '';
       if (firstLine.startsWith('# ')) title = firstLine.slice(2).trim();
+      if (isDnseOfficial) {
+        const sourceMatch = headLines.join('\n').match(/^- Source:\s*(https?:\/\/\S+)/m);
+        if (sourceMatch) officialSourceUrl = sourceMatch[1];
+      }
     }
 
     const sourceUrl = confluencePageId && hasConfluenceBase
       ? `${atlassianBase}/wiki/pages/viewpage.action?pageId=${confluencePageId}`
-      : rel;
+      : (officialSourceUrl || rel);
 
     await processFile({
       absPath,
@@ -321,6 +312,10 @@ export async function ingestAllKbSources(cfg) {
       folderPath: path.dirname(rel)
     });
   }
+
+  const keepObj = Object.fromEntries([...keepByType.entries()].map(([type, set]) => [type, [...set]]));
+  const pruneRes = pruneKbDocuments(cfg.dbPath, keepObj);
+  summary.prunedDocs = pruneRes.removed;
 
   return summary;
 }
