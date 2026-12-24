@@ -241,6 +241,7 @@ Tạo 1 bài test trong `forum-discussion` hoặc nhắn trong `#help` bằng t�
 | Không thấy câu hỏi mới trên Slack | Bot mất kết nối / sai channel ID / lọc intent | Xem `discord:logs`; kiểm tra ID kênh; kiểm tra `filters` |
 | Thiếu tri thức / đề xuất rỗng | Chưa ingest KB, Confluence quét lâu chưa chạy lại, chưa cấu hình AI local lẫn `GEMINI_API_KEY` | Chạy `discord:kb:ingest` + `discord:kb:confluence`; kiểm tra `discord:kb:ask` và log `Tất cả LLM thất bại` |
 | AI local không trả lời, chỉ thấy Gemini được gọi | Local lỗi/401/timeout hoặc model sai tên | Kiểm tra `npm run discord:check`; model phải là `deepseek-v4.1-flash-uncensored`; log có `Tất cả LLM thất bại: local: ...` |
+| Restart bot xong Slack bắn lại loạt câu hỏi cũ đã trả lời | Catch-up 72h chạy lại lúc `READY` và không nhận diện được Staff (thiếu `DISCORD_STAFF_ROLE_IDS` hoặc lỗi tra cứu Guild Member) | Đảm bảo `DISCORD_STAFF_ROLE_IDS` có role Staff; log khởi động phải hiện `Staff Roles: N`; xem log `[catch-up] Không tra cứu được Guild Member`. Tắt tạm bằng `DISCORD_CATCHUP_ENABLED=false` rồi restart |
 | Đổi kênh/token không ăn | Container dùng biến env snapshot từ `.env` lúc `docker compose up` | `npm run discord:down && npm run discord:up` |
 | Cần reset/backup DB | DB nằm ở `.discord-data/discord-support.db` | Backup file DB (gồm WAL/SHM nếu đang chạy); xóa DB sẽ mất toàn bộ vé + KB + watermark |
 
