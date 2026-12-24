@@ -524,9 +524,15 @@ export function createSupportEventHandler(cfg, deps = {}) {
       const uid = String(author?.id || '');
       if (!uid || !cfg.discord.guildId || cfg.discord.staffRoleIds.size === 0) return existingMember || null;
       if (memberCache.has(uid)) return memberCache.get(uid);
-      const fetched = await fetchGuildMember(cfg.discord.botToken, cfg.discord.guildId, uid).catch(() => null);
-      memberCache.set(uid, fetched);
-      return fetched;
+      try {
+        const fetched = await fetchGuildMember(cfg.discord.botToken, cfg.discord.guildId, uid);
+        memberCache.set(uid, fetched);
+        return fetched;
+      } catch (err) {
+        // Không cache kết quả lỗi để lần sau (tin khác cùng tác giả) thử lại thay vì downgrade Staff thành khách hàng
+        logger.warn(`[catch-up] Không tra cứu được Guild Member ${uid} (${author?.username || '?'}): ${err.message}`);
+        return null;
+      }
     };
     const isMsgFromStaff = async (msg) => {
       if (!msg?.author) return true;
@@ -617,6 +623,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
             customerMessages.push(m);
           }
         }
+        const recentById = new Map(recent.map((m) => [String(m.id), m]));
 
         for (const m of customerMessages) {
           const msgId = String(m.id);
@@ -626,9 +633,18 @@ export function createSupportEventHandler(cfg, deps = {}) {
           const custId = String(m.author?.id || '');
           const hasStaffReply = staffMessages.some((sm) => {
             if (Date.parse(sm.timestamp) < qTs) return false;
-            if (String(sm.message_reference?.message_id || '') === msgId) return true;
+            const refId = String(sm.message_reference?.message_id || '');
+            if (refId === msgId) return true;
             if (custId && Array.isArray(sm.mentions) && sm.mentions.some((u) => String(u?.id) === custId)) return true;
             if (custId && String(sm.content || '').includes(`<@${custId}>`)) return true;
+            // Khách gửi nhiều tin liên tiếp (burst) và Staff reply vào 1 tin trong burst -> coi cả burst đã được xử lý
+            if (refId) {
+              const refMsg = recentById.get(refId);
+              const refTs = Date.parse(refMsg?.timestamp || '');
+              if (refMsg && custId && String(refMsg.author?.id || '') === custId && Number.isFinite(refTs) && Math.abs(qTs - refTs) <= 120000) {
+                return true;
+              }
+            }
             return false;
           });
           if (hasStaffReply) {
@@ -681,6 +697,8 @@ function main() {
       forumChannelId: cfg.discord.forumChannelId || '(unset)',
       helpChannelId: cfg.discord.helpChannelId || '(unset)',
       replyEnabled: cfg.discord.replyEnabled !== false,
+      staffRoleIdsCount: cfg.discord.staffRoleIds.size,
+      staffUserIdsCount: cfg.discord.staffUserIds.size,
       llm: {
         localConfigured: Boolean(cfg.localAi?.enabled),
         localModel: cfg.localAi?.enabled ? cfg.localAi.model : '',
@@ -710,6 +728,10 @@ function main() {
       console.log(`🤖 Discord Support Bot đã sẵn sàng (${user?.username || 'Bot'})`);
       console.log(`   • Forum Channel ID: ${cfg.discord.forumChannelId || 'N/A'}`);
       console.log(`   • Help Channel ID : ${cfg.discord.helpChannelId || 'N/A'}`);
+      console.log(`   • Staff Roles: ${cfg.discord.staffRoleIds.size} | Staff Users: ${cfg.discord.staffUserIds.size}`);
+      if (cfg.discord.staffRoleIds.size === 0 && cfg.discord.staffUserIds.size === 0) {
+        console.warn('   ⚠️ Chưa cấu hình DISCORD_STAFF_ROLE_IDS/DISCORD_STAFF_USER_IDS — catch-up có thể nhầm Staff thành khách hàng và bắn lại câu hỏi đã trả lời.');
+      }
       scheduler.start();
       if (cfg.catchup?.enabled !== false) {
         handler.catchupMissedQuestions().catch((err) => console.warn('[catch-up] Lỗi quét bù:', err.message));
