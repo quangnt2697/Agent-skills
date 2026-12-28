@@ -42,7 +42,45 @@ export function openSupportDb(dbPath) {
       value TEXT NOT NULL
     );
   `);
+  // Migration: thêm cột question_norm (nội dung đã chuẩn hoá để chống bắn trùng Slack)
+  const cols = db.prepare('PRAGMA table_info(support_tickets)').all().map((c) => c.name);
+  if (!cols.includes('question_norm')) {
+    db.exec("ALTER TABLE support_tickets ADD COLUMN question_norm TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tickets_dedup ON support_tickets(author_id, question_norm, created_at)');
   return db;
+}
+
+/**
+ * Chuẩn hoá nội dung câu hỏi để so trùng: bỏ mention Discord (<@id>, <#id>), bỏ token @Tên,
+ * gộp khoảng trắng, lowercase.
+ */
+export function normalizeQuestionForDedup(text) {
+  return String(text || '')
+    .replace(/<@[!&]?\d+>/g, ' ')
+    .replace(/<#\d+>/g, ' ')
+    .replace(/(^|\s)@[\w.\-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function findRecentDuplicateTicket(dbPath, { authorId, channelType, channelId, threadId = '', questionNorm, windowMs = 120000, nowMs = Date.now() } = {}) {
+  const norm = String(questionNorm || '').trim();
+  if (!norm || !authorId || !fs.existsSync(dbPath)) return null;
+  const sinceIso = new Date(nowMs - Math.max(1, Number(windowMs))).toISOString();
+  const db = openSupportDb(dbPath);
+  try {
+    const row = db.prepare(`
+      SELECT ticket_code, status, created_at FROM support_tickets
+      WHERE author_id = ? AND channel_type = ? AND channel_id = ? AND thread_id = ?
+        AND question_norm = ? AND created_at >= ? AND status != 'duplicate_content'
+      ORDER BY id DESC LIMIT 1
+    `).get(String(authorId), String(channelType || 'help'), String(channelId || ''), String(threadId || ''), norm, sinceIso);
+    return row || null;
+  } finally {
+    db.close();
+  }
 }
 
 export function hasProcessedMessage(dbPath, messageId) {
@@ -77,8 +115,8 @@ export function saveTicket(dbPath, ticket) {
       INSERT INTO support_tickets (
         ticket_code, channel_type, guild_id, channel_id, thread_id, message_id,
         author_id, author_name, question_title, question_body, discord_url,
-        category, assigned_slack_user_id, ack_sent, slack_sent, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        category, assigned_slack_user_id, ack_sent, slack_sent, status, created_at, question_norm
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       code,
       String(ticket.channelType || 'help'),
@@ -96,7 +134,8 @@ export function saveTicket(dbPath, ticket) {
       ticket.ackSent ? 1 : 0,
       ticket.slackSent ? 1 : 0,
       String(ticket.status || 'open'),
-      createdAt
+      createdAt,
+      String(ticket.questionNorm || '')
     );
     return { ticketCode: code, createdAt };
   } finally {

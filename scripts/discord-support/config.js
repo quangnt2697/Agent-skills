@@ -142,6 +142,9 @@ export function loadSupportConfig(rootDir = ROOT_DIR, env = process.env) {
       lookbackHours: Math.max(1, Number(env.DISCORD_CATCHUP_HOURS ?? fileCfg.catchup?.lookbackHours ?? 72)),
       delayMs: Math.max(0, Number(env.DISCORD_CATCHUP_DELAY_MS ?? fileCfg.catchup?.delayMs ?? 1000))
     },
+    dedup: {
+      windowMs: Math.max(0, Number(env.DISCORD_DEDUP_WINDOW_SECONDS ?? fileCfg.dedup?.windowSeconds ?? 120)) * 1000
+    },
     acknowledgement: {
       forum: fileCfg.acknowledgement?.forum ||
         'Chào {mention}, cảm ơn bạn đã đặt câu hỏi tại **DNSE Developers**! Hệ thống đã ghi nhận nội dung và sẽ phản hồi bạn trong thời gian sớm nhất.',

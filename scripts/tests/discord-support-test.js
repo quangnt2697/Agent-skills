@@ -469,6 +469,59 @@ describe('slack delivery — không để miss tin khi gửi lỗi tạm thời'
   });
 });
 
+describe('dedup — chống bắn trùng thông báo Slack khi khách gửi lại cùng câu hỏi', () => {
+  it('bỏ qua tin trùng nội dung cùng tác giả/kênh trong cửa sổ dedup, vẫn đánh dấu đã xử lý', async () => {
+    const dbPath = makeTempDb();
+    const slackCalls = [];
+    const cfg = {
+      dbPath,
+      dedup: { windowMs: 120000 },
+      discord: { botToken: 'mock-val', guildId: 'g1', forumChannelId: '', helpChannelId: 'help-ch', staffRoleIds: new Set(), staffUserIds: new Set() },
+      slack: { webhookUrl: 'https://example.invalid/webhook', botToken: '', channelId: '' },
+      acknowledgement: {},
+      filters: { minQuestionLength: 12, ignorePrefixes: ['!', '/'] },
+      routing: [],
+      defaultSlackUserId: 'U_DEFAULT',
+      fallbackRoundRobinSlackUserIds: []
+    };
+    const handler = createSupportEventHandler(cfg, {
+      botUserId: 'bot-1',
+      classifyCustomerIntent: async () => ({ shouldRespond: true, intent: 'question' }),
+      suggestAnswerForQuestion: async () => ({ suggestedAnswer: '', kbSources: [] }),
+      sendSafeDiscordMessage: async () => ({ id: 'ack' }),
+      sendSlackMessage: async (payload) => {
+        slackCalls.push(payload);
+        return { ok: true };
+      }
+    });
+
+    const base = {
+      guild_id: 'g1',
+      channel_id: 'help-ch',
+      author: { id: 'cust-1', username: 'kienvu80', bot: false },
+      member: { roles: [] }
+    };
+    const r1 = await handler.handleDispatch('MESSAGE_CREATE', { ...base, id: 'msg-dup-1', content: '@HyHy Tài liệu API v1 không thấy link đâu nữa nhỉ?' });
+    const r2 = await handler.handleDispatch('MESSAGE_CREATE', { ...base, id: 'msg-dup-2', content: '<@908750700056547380>  Tài liệu API v1 không thấy link đâu nữa nhỉ?' });
+    assert.equal(r1.slackSent, true);
+    assert.equal(r2.skipped, 'duplicate_content');
+    assert.equal(r2.slackSent, false);
+    assert.equal(slackCalls.length, 1);
+    // Tin trùng vẫn được ghi nhận đã xử lý để catch-up không bắn lại sau restart
+    assert.equal(hasProcessedMessage(dbPath, 'msg-dup-2'), true);
+
+    // Khác tác giả cùng nội dung -> vẫn bắn thông báo bình thường
+    const r3 = await handler.handleDispatch('MESSAGE_CREATE', {
+      ...base,
+      id: 'msg-dup-3',
+      author: { id: 'cust-2', username: 'khac', bot: false },
+      content: '@HyHy Tài liệu API v1 không thấy link đâu nữa nhỉ?'
+    });
+    assert.equal(r3.slackSent, true);
+    assert.equal(slackCalls.length, 2);
+  });
+});
+
 import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from '../discord-support/kb-scope.js';
 import {
   buildFtsOrQuery,
