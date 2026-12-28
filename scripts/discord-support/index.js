@@ -17,7 +17,15 @@ import { suggestAnswerForQuestion } from './knowledge-engine.js';
 import { buildCustomerAckMessage, buildSlackForumChannelPayload, buildSlackSupportPayload, matchRoutingRules } from './message-builder.js';
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { createKbScheduler } from './scheduler.js';
-import { hasProcessedMessage, hasProcessedThread, nextRoundRobinAssignee, saveTicket, updateTicketFlags } from './ticket-store.js';
+import {
+  findRecentDuplicateTicket,
+  hasProcessedMessage,
+  hasProcessedThread,
+  nextRoundRobinAssignee,
+  normalizeQuestionForDedup,
+  saveTicket,
+  updateTicketFlags
+} from './ticket-store.js';
 
 const DNSE_STAFF_NAME_RE = /^(?:\d{2,4}[-_\s]*)?dnse[-.\s]/i;
 
@@ -42,6 +50,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const store = {
     hasProcessedMessage: deps.hasProcessedMessage || hasProcessedMessage,
     hasProcessedThread: deps.hasProcessedThread || hasProcessedThread,
+    findRecentDuplicateTicket: deps.findRecentDuplicateTicket || findRecentDuplicateTicket,
     saveTicket: deps.saveTicket || saveTicket,
     updateTicketFlags: deps.updateTicketFlags || updateTicketFlags,
     nextRoundRobinAssignee: deps.nextRoundRobinAssignee || nextRoundRobinAssignee
@@ -57,6 +66,8 @@ export function createSupportEventHandler(cfg, deps = {}) {
   const classifyIntent = deps.classifyCustomerIntent || classifyCustomerIntent;
   const logger = deps.logger || console;
   let catchupRunning = false;
+  // Khoá chống trùng trong tiến trình (khách gửi lại cùng câu hỏi khi tin trước còn đang xử lý LLM/KB)
+  const inFlightDedupKeys = new Map();
 
   const channelMetaCache = new Map();
   if (cfg.discord.forumChannelId) {
@@ -116,6 +127,52 @@ export function createSupportEventHandler(cfg, deps = {}) {
     const discordUrl = buildDiscordUrl(guildId || cfg.discord.guildId, targetId, messageId);
     const authorName = author.global_name || author.username || `User-${author.id}`;
 
+    // Chống bắn trùng Slack: khách gửi lại cùng nội dung (VD quên tag mention rồi gửi lại) trong cửa sổ dedup
+    const dedupWindowMs = Math.max(0, Number(cfg.dedup?.windowMs ?? 120000));
+    const questionNorm = normalizeQuestionForDedup([questionTitle, rawText || questionBody].filter(Boolean).join('\n'));
+    const dedupKey = `${author?.id || ''}|${channelType === 'forum_reply' ? `thread:${threadId}` : `ch:${channelId}`}|${questionNorm}`;
+    const saveDuplicateTicket = (duplicateOf) => {
+      const { ticketCode } = store.saveTicket(cfg.dbPath, {
+        channelType,
+        guildId: guildId || cfg.discord.guildId,
+        channelId,
+        threadId,
+        messageId,
+        authorId: author?.id || '',
+        authorName,
+        questionTitle: redactSensitiveText(questionTitle),
+        questionBody: redactSensitiveText(questionBody),
+        discordUrl,
+        category: 'duplicate',
+        assignedSlackUserId: '',
+        status: 'duplicate_content',
+        questionNorm
+      });
+      store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: false, slackSent: false });
+      logger.log(`[discord-support] Bỏ qua câu hỏi trùng (${ticketCode} ~ ${duplicateOf || 'unknown'})`);
+      return { ticketCode, skipped: 'duplicate_content', duplicateOf: duplicateOf || '', ackSent: false, slackSent: false };
+    };
+    if (dedupWindowMs > 0 && questionNorm.length >= 6) {
+      if (inFlightDedupKeys.has(dedupKey)) {
+        return saveDuplicateTicket('in_flight');
+      }
+      const existingDup = store.findRecentDuplicateTicket(cfg.dbPath, {
+        authorId: String(author?.id || ''),
+        channelType,
+        channelId: String(channelId || ''),
+        threadId: String(threadId || ''),
+        questionNorm,
+        windowMs: dedupWindowMs
+      });
+      if (existingDup) {
+        return saveDuplicateTicket(existingDup.ticket_code);
+      }
+      inFlightDedupKeys.set(dedupKey, Date.now());
+    }
+    const releaseDedupKey = () => {
+      if (dedupWindowMs > 0 && questionNorm.length >= 6) inFlightDedupKeys.delete(dedupKey);
+    };
+
     // 0. Kiểm duyệt câu hỏi đầu vào (18+, thông tin cá nhân KH/thành viên, khủng bố/bạo lực, hack/bí mật)
     const policy = evaluateInboundQuestion(combinedText);
     if (!policy.allowed) {
@@ -132,7 +189,8 @@ export function createSupportEventHandler(cfg, deps = {}) {
         discordUrl,
         category: policy.reasonCode,
         assignedSlackUserId: '',
-        status: 'rejected_policy'
+        status: 'rejected_policy',
+        questionNorm
       });
 
       const refusalText = buildPolicyRefusalMessage({ authorId: author.id });
@@ -149,6 +207,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       }
 
       store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: refusalSent, slackSent: false, status: 'rejected_policy' });
+      releaseDedupKey();
       return { ticketCode, blocked: true, reasonCode: policy.reasonCode, refusalSent, slackSent: false };
     }
 
@@ -167,6 +226,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       rootDir: cfg.rootDir || ''
     });
     if (!intentRes?.shouldRespond) {
+      releaseDedupKey();
       return { skipped: intentRes?.intent || 'not_a_question', reason: intentRes?.reason || '' };
     }
 
@@ -226,8 +286,10 @@ export function createSupportEventHandler(cfg, deps = {}) {
       questionBody: safeBody,
       discordUrl,
       category: primaryCategory,
-      assignedSlackUserId: primaryAssignee
+      assignedSlackUserId: primaryAssignee,
+      questionNorm
     });
+    releaseDedupKey();
 
     // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help (khi DISCORD_REPLY_ENABLED=true)
     const ackText = buildCustomerAckMessage({
@@ -276,6 +338,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     }
 
     store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent, slackSent });
+    releaseDedupKey();
     return { ticketCode, ackSent, slackSent, category: primaryCategory, categories: route.categories, assignedSlackUserIds };
   }
 
