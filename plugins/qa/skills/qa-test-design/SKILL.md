@@ -58,16 +58,18 @@ Quét mỗi `[BR-xx]` và `[AC-x.y]` qua **Ma trận 7 Trục** (chi tiết tạ
 - **Giai đoạn 1.5 — Data Grounding UAT ([data-grounding.md](references/data-grounding.md)):**
   - Tra cứu dữ liệu THẬT từ Metabase/TimescaleDB UAT (mã CK, tài khoản, mã lệnh) và ghi vào `workspace/issues/{issueKey}/test/fixtures/data-grounding.json`.
   - Nếu ticket có keyword đối chiếu dữ liệu (`"chính xác"`, `"trúng khớp"`, `"consistency"`, `"so sánh"`), ghi thêm reference values (`"kind": "accuracy-reference"`) và gắn nhóm `@data-accuracy`.
-- **Giai đoạn 2 — Thiết kế `{issueKey}.feature` (Ghi đè 1 file chuẩn):**
-  - Map 1-1 với `checklist.md` qua `@CL-xxx`, gắn tag bắt buộc `@smoke` hoặc `@regression`, `@happy-path` / `@negative` / `@edge-case` / `@validation` / `@security`, `@api` / `@websocket` / `@web-ui` / `@mobile`, `@JIRA-{issueKey}`, `@domain-securities`, và `@AC-xx` (mỗi AC phủ đủ Happy, Negative, Boundary để pass `qa-validate.js`).
+- **Giai đoạn 2 — Thiết kế Feature File (1 hoặc 2 bản song song):**
+  - **Bản chuẩn (tiếng Việt, giữ nguyên):** `workspace/issues/{issueKey}/test/{issueKey}.feature` — map 1-1 với `checklist.md` qua `@CL-xxx`, gắn tag bắt buộc `@smoke`/`@regression`, `@happy-path`/`@negative`/`@edge-case`/`@validation`/`@security`, `@api`/`@websocket`/`@web-ui`/`@mobile`, `@JIRA-{issueKey}`, `@domain-securities`, và `@AC-xx` (mỗi AC phủ đủ Happy, Negative, Boundary để pass `qa-validate.js`).
+  - **Quy tắc nội dung dùng chung cho cả 2 bản (theo EE Backstage):** một scenario = một hành vi; Given→When→Then; mô tả ý định không mô tả click UI (UI text trong ngoặc kép); 3–5 steps (tối đa 10); dùng data table/`Scenario Outline` + `Examples`; dữ liệu cụ thể có ảnh hưởng kết quả (grounded UAT), **không dùng token tượng trưng**; không `#` comment trong scenario (ngoại lệ file tiếng Việt: `# [DATA-ASSUMED]` ngay trên `Scenario:`; file Backstage dùng `dataAssumption` trong manifest). Ngoại lệ: thao tác chính là đối tượng test hoặc thêm cặp When/Then trong cùng luồng.
+  - **Nếu task cần Backstage/Playwright BDD — tạo thêm bản tiếng Anh:** `workspace/issues/{issueKey}/test/backstage/<camelCase>.feature` (phẳng, **không** có `features/` hay tầng `<module>/`) + `test/backstage/backstage-manifest.json`. Tag scenario theo PDF: `@tc-<id>` (scenario đã có trên Backstage, giữ nguyên, không sửa/xóa) hoặc `@tc-PENDING` (scenario mới, chờ Backstage cấp mã / `yarn bdd:tc:fix`); không tự bịa số `tc-`; không đưa `@CL/@AC/@JIRA` vào file Backstage (traceability ghi manifest + file tiếng Việt). Hai file phải cùng tập scenario/thứ tự/data. Chi tiết: [backstage-bdd-guidelines.md](references/backstage-bdd-guidelines.md).
   - Gom các ca validate input theo từng nhóm trường (Omitted/Null, Type/Format, BVA/Cross-Field, Injection/Mass Assignment) và các ca bảo mật bằng `Scenario Outline` + `Examples` (≥ 2 dòng/bảng, mỗi dòng kiểm thử đúng 1 biến lỗi trên nền hợp lệ). Nếu có `QA-PROFILE-TRACKING`, gắn thêm `@tracking` + `@TRK-xx` và tách `Scenario Outline` theo `<platform>` (`WEB`/`IOS`/`ANDROID`).
-  - Dùng ngôn ngữ miền nghiệp vụ và ranh giới tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`); **CẤM** biến code, XPath, SQL, `.env` keys. Tách hoặc dùng `Scenario Outline` + `Examples` khi có ≥ 2 sàn/mã CK khác phiên.
-  - Với GraphQL: thiết kế đủ 4 nhóm `@graphql-full-query`, `@graphql-partial-query`, `@graphql-no-query`, `@graphql-invalid-query` ([gherkin-patterns.md](references/gherkin-patterns.md)). Mọi `Then` lấy nguyên văn AC/Jira; thiếu thì ghi `# NEEDS-SPEC` và DỪNG.
+  - **CẤM** biến code, XPath, SQL, `.env` keys; tách hoặc dùng `Scenario Outline` + `Examples` khi có ≥ 2 sàn/mã CK khác phiên. Với GraphQL: thiết kế đủ 4 nhóm `@graphql-full-query`, `@graphql-partial-query`, `@graphql-no-query`, `@graphql-invalid-query` ([gherkin-patterns.md](references/gherkin-patterns.md)). Mọi `Then` lấy nguyên văn AC/Jira; thiếu thì ghi `# NEEDS-SPEC` và DỪNG.
 - **Giai đoạn 3 — GATE Thẩm định & Bàn giao:**
   1. Kiểm tra cú pháp & traceability (trên `checklist.md` và `{issueKey}.feature`):
      ```bash
      node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js --checklist workspace/issues/{issueKey}/test/checklist.md "workspace/issues/{issueKey}/test/{issueKey}.feature"
      ```
+     Nếu có bản Backstage, kiểm tra thêm: `node ${AGENT_SKILLS_HOME:-.}/scripts/qa/qa-validate.js --backstage "workspace/issues/{issueKey}/test/backstage/<camelCase>.feature"` (không chạy `qa-auto-design`/`qa-squash-push` trên file này).
   2. Kiểm tra quy tắc chứng khoán qua n8n (nếu n8n đang chạy):
      ```bash
      node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js lintDomainGherkin --file "workspace/issues/{issueKey}/test/{issueKey}.feature"
@@ -77,7 +79,7 @@ Quét mỗi `[BR-xx]` và `[AC-x.y]` qua **Ma trận 7 Trục** (chi tiết tạ
 ## 3. Tài nguyên Mở rộng (Chỉ mở khi cần)
 
 - **Script & Checklist nhanh:** [qa-init.sh](assets/qa-init.sh) · [qa-validate.sh](assets/qa-validate.sh) · [quick-start-checklist.md](references/quick-start-checklist.md)
-- **Tham khảo chuyên sâu:** [input-validation-matrix.md](references/input-validation-matrix.md) (14 loại input field API/WS) · [security-testing-scenarios.md](references/security-testing-scenarios.md) (Security 4 nền tảng API/WS/Web/Mobile) · [data-grounding.md](references/data-grounding.md) · [workflow.md](references/workflow.md) · [qa-testing-checklist.md](references/qa-testing-checklist.md) · [gherkin-patterns.md](references/gherkin-patterns.md) · [securities-domain-rules.md](../../../../references/securities-domain-rules.md)
+- **Tham khảo chuyên sâu:** [input-validation-matrix.md](references/input-validation-matrix.md) (14 loại input field API/WS) · [security-testing-scenarios.md](references/security-testing-scenarios.md) (Security 4 nền tảng API/WS/Web/Mobile) · [data-grounding.md](references/data-grounding.md) · [workflow.md](references/workflow.md) · [qa-testing-checklist.md](references/qa-testing-checklist.md) · [gherkin-patterns.md](references/gherkin-patterns.md) · [securities-domain-rules.md](../../../../references/securities-domain-rules.md) · [backstage-bdd-guidelines.md](references/backstage-bdd-guidelines.md)
 
 ## 4. Ví dụ mẫu (Few-shot Example)
 
@@ -85,17 +87,20 @@ Quét mỗi `[BR-xx]` và `[AC-x.y]` qua **Ma trận 7 Trục** (chi tiết tạ
 
 ```markdown
 <!-- checklist.md (trích) -->
-- [P0] CL-001 @AC-01 Xác minh hệ thống TỪ CHỐI lệnh mua khi KL = 500,001 (VUOT_HAN_MUC) trên HOSE
+- [P0] CL-001 @AC-01 Xác minh hệ thống TỪ CHỐI lệnh mua khi giá vượt biên độ trần trên HOSE
 ```
 
 ```gherkin
 @regression @boundary @negative @domain-securities @JIRA-STK-101 @CL-001 @AC-01
-Scenario: Từ chối đặt lệnh mua khi khối lượng vượt hạn mức sàn HOSE
-  Given Nhà đầu tư đăng nhập tài khoản tiểu khoản 1 với sức mua khả dụng đủ
-  When Nhà đầu tư đặt lệnh mua "VND" khối lượng "VUOT_HAN_MUC_SAN"
-  Then Hệ thống từ chối và trả về lỗi "Khối lượng vượt quá 500,000 cổ phiếu"
+Scenario: Nhà đầu tư không đặt được lệnh mua khi giá vượt biên độ trần
+  Given nhà đầu tư có đủ sức mua khả dụng cho lệnh dự kiến
+  When nhà đầu tư đặt lệnh mua giới hạn như sau
+    | mã  | giá   | khối lượng |
+    | SSI | 31.00 | 100        |
+  Then hệ thống từ chối lệnh với thông báo "{thông báo lỗi theo spec}"
 ```
 
 ## Xác minh & Phản biện Đối kháng (Verification)
 - [ ] `workspace/issues/{issueKey}/test/checklist.md` và `{issueKey}.feature` tồn tại, map 1-1 qua `@CL-xxx`, `qa-validate.js` exit 0.
+- [ ] Nếu có bản Backstage: `test/backstage/<camelCase>.feature` + `backstage-manifest.json` tồn tại, cùng scenario/data với bản tiếng Việt, `qa-validate.js --backstage` exit 0, tag `@tc-`/`@tc-PENDING` đúng quy tắc.
 - [ ] Với ticket Fintech/Critical: rà lại `spec/final.md` theo Doubt Cycle 5 bước qua `meta-cross-validation` để không sót case negative/concurrency.

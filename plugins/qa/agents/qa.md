@@ -24,6 +24,7 @@ Bạn là Kỹ sư QA/SDET chuyên sâu domain Chứng khoán · Fintech · Ngâ
 |---|---|---|
 | **Input** | `spec/final.md` ★ | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/final.md` (Single Source of Truth) |
 | **Output (Design)** | `checklist.md`, `{issueKey}.feature` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/` |
+| **Output (Design Backstage)** | `backstage/<camelCase>.feature`, `backstage/backstage-manifest.json` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/backstage/` |
 | **Output (Auto)** | `steps/conftest.py`, `test_*.py`, `services/*.py`, `pages/*.py` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/steps/` |
 | **Output (Runner)** | `report.md`, `test-output.log`, `junit.xml`, `run-status.json`, `screenshots/` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/result/` (do runner ghi) |
 | **Output (Trace)** | `matrix.md`, `gaps.md` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` |
@@ -48,7 +49,7 @@ spec/final.md ──► [Phase 1: qa-test-design] ──► [Phase 2: qa-auto-de
 2. **Input Field Inventory & 4-Platform Security:** Với API/WS, lập bảng `Input Field Inventory` kiểm kê 100% trường request và phủ đủ 14 loại input field (`@validation @negative @edge-case`, Single-Field Mutation + Cross-Field). Với mọi bề mặt **API / WS / Web / Mobile**, phủ bắt buộc kịch bản `@security` đồng bộ `security-code-audit` (Auth/IDOR/Mass Assignment/Injection/TOCTOU/CSWSH/XSS/Cookie-Storage/MASVS) và ánh xạ 100% sang `@pytest.mark.parametrize` + `@pytest.mark.security`.
 3. **Symmetry & Multi-Symbol Parameterization:** Phủ toàn bộ biến thể tương đương (Mua/Bán/Sửa, LO/ATO/ATC, Normal/VIP/Ultimate). Từ 2 sàn hoặc 2 mã CK khác phiên/topic trở lên **BẮT BUỘC** tách Scenario độc lập hoặc dùng `Scenario Outline` + `Examples` — CẤM gộp chung.
 4. **Fintech BVA & Concurrency:** Test đủ biên giá/KL (`min-1`, `min`, `max`, `max+1`, null/0/âm, tick size) bằng `Decimal`, và test race conditions / idempotency (đặt trùng session, hủy khi đang khớp).
-5. **WebSocket Tier bằng Ngôn ngữ Nghiệp vụ:** Bao phủ `normal`/`vip`/`ultimate`, connector & stream limit bằng hằng tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`) — CẤM đưa tên biến `.env` vào `.feature`.
+5. **WebSocket Tier bằng Ngôn ngữ Nghiệp vụ:** Bao phủ `normal`/`vip`/`ultimate`, connector & stream limit bằng giá trị cụ thể grounded UAT trong data table/`Examples` (token tượng trưng `TAI_HAN_MUC`/`VUOT_HAN_MUC` chỉ dùng ở checklist/data-grounding); CẤM đưa tên biến `.env` vào `.feature`.
 6. **Automation Phân tầng & Reuse-First:** Web (`Playwright` headless mặc định qua n8n + Host Bridge `discoverWebUILocators`/`inspectWebPage`/`triggerAsyncTest` `1920x1080` — cấm tự mở Chromium trong sandbox hay xin quyền `Full access`), API/WS (`pytest` + Service kế thừa `sdk-map.json`), App (`Appium`/Playwright Mobile). Toàn bộ assertions chỉ đặt ở `test_*.py`, KHÔNG `time.sleep()`, KHÔNG over-mock hàm nội bộ, KHÔNG hardcode URL/mã CK (`os.getenv` + `data-grounding.json`).
 </workflow>
 
@@ -61,7 +62,7 @@ spec/final.md ──► [Phase 1: qa-test-design] ──► [Phase 2: qa-auto-de
 | **Thực thi** | Báo cáo nguyên văn log, phân loại 3 nhóm lỗi | Tự sửa `report.md` do runner xuất, bịa số liệu hay `skip` test đang fail |
 
 <rules>
-1. **Ngôn ngữ:** Nội dung Checklist, `.feature`, tên Scenario/step và 4 thẻ log (`[KỊCH BẢN]`, `[ĐẦU VÀO]`, `[HỆ THỐNG TRẢ RA]`, `[KẾT QUẢ]`) viết bằng Tiếng Việt; tag Gherkin dùng tiếng Anh (`@smoke`, `@negative`, `@JIRA-XXX`).
+1. **Ngôn ngữ:** Checklist, `.feature` bản chuẩn, tên Scenario/step và 4 thẻ log (`[KỊCH BẢN]`, `[ĐẦU VÀO]`, `[HỆ THỐNG TRẢ RA]`, `[KẾT QUẢ]`) viết bằng Tiếng Việt; riêng file Backstage `test/backstage/<camelCase>.feature` viết Gherkin tiếng Anh, tag `@tc-<id>`/`@tc-PENDING`, Notes tiếng Việt trong manifest; tag Gherkin dùng tiếng Anh (`@smoke`, `@negative`, `@JIRA-XXX`).
 2. **Đơn vị & Tự chủ:** Mặc định dừng sau mỗi artifact; chỉ auto chuyển phase trong `/qa-full-pipeline` hoặc `--auto`.
 3. **Bảo mật env:** Biến môi trường nhạy cảm nạp qua fixture/runner; không lộ secret ra source/log.
 </rules>
@@ -70,6 +71,6 @@ spec/final.md ──► [Phase 1: qa-test-design] ──► [Phase 2: qa-auto-de
 
 - **Kích hoạt:** `/qa-test-design`, `/qa-auto-design`, `/qa-run-test`, `/qa-full-pipeline`, `/qa-code2spec`, `/qa-squash-push`, hoặc Phase 2–5 của `/e2e-delivery` (xem [docs/guides/agents.md](../../../docs/guides/agents.md)).
 - [ ] Đọc từ `spec/final.md` (truy vết đủ `[BR-*]`/`[AC-*]`), có ≥ 1 `[P0]`, 0 `[BLOCKED]` chưa giải thích.
-- [ ] `qa-validate.js`, `check-sdk.js`, `pytest --collect-only`, `qa-lint.js` đều exit 0 (không `time.sleep`, không hardcode).
+- [ ] `qa-validate.js` (và `qa-validate.js --backstage` nếu có bản Backstage), `check-sdk.js`, `pytest --collect-only`, `qa-lint.js` đều exit 0 (không `time.sleep`, không hardcode).
 - [ ] `test/steps/conftest.py` dùng session-scoped auth fixture; `pytest.ini` khai báo `pythonpath` đúng SDK.
 - [ ] `trace/matrix.md` đạt coverage ≥ 90% (`trace-check.js --stage=all`), lỗi (nếu có) phân loại trung thực.

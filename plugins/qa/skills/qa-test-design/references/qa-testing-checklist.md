@@ -129,17 +129,20 @@ Scenario Outline: Hiển thị dữ liệu theo thị trường <thị_trường
 
 ## 4. Quy ước Viết Checklist & Gherkin
 
-### 4.1. Ngôn ngữ
+### 4.1. Ngôn ngữ (theo từng feature file)
 
-| Phần                                      | Ngôn ngữ                            |
-|-------------------------------------------|-------------------------------------|
-| Tiêu đề Feature, Scenario                 | Tiếng Việt                          |
-| User story (As a / I want / So that)      | Tiếng Việt                          |
-| Text step (Given / When / Then)           | Tiếng Việt                          |
-| Item checklist                            | Tiếng Việt                          |
-| Tags (`@smoke`, `@negative`, `@JIRA-XXX`) | Tiếng Anh (quy ước)                 |
-| Tên biến trong `<angle_brackets>`         | Tiếng Anh hoặc Tiếng Việt không dấu |
-| Giá trị mẫu trong `"quotes"`              | Ngôn ngữ gốc của dữ liệu            |
+| Phần | `test/{issueKey}.feature` (workspace) | `test/backstage/<camelCase>.feature` (Backstage) |
+|---|---|---|
+| Tiêu đề Feature, Scenario | Tiếng Việt | **Tiếng Anh** |
+| User story (As a / I want / So that) | Tiếng Việt | **Tiếng Anh** |
+| Text step (Given / When / Then) | Tiếng Việt | **Tiếng Anh** |
+| Item checklist | Tiếng Việt | — |
+| Tags | `@smoke`, `@negative`, `@JIRA-XXX`, `@CL-xxx`, `@AC-xx`... | `@tc-<id>` (existing, immutable) hoặc `@tc-PENDING` (new) |
+| Tên biến trong `<angle_brackets>` | Tiếng Anh hoặc tiếng Việt không dấu | Tiếng Anh |
+| Giá trị mẫu trong `"quotes"` / data table | Giữ nguyên ngôn ngữ gốc của dữ liệu/UI (VD `"Mua"`, `"Đặt lệnh"`) | Giữ nguyên ngôn ngữ gốc của dữ liệu/UI (VD `"Mua"`, `"Đặt lệnh"`) |
+| Notes/giả định tiếng Việt | `data-grounding.json` / manifest | `backstage-manifest.json` (`notes`) hoặc ô Notes Backstage |
+
+> Hai file dùng **chung quy tắc nội dung** ở mục 4.3; chỉ khác ngôn ngữ, tag và đường dẫn. Chi tiết Backstage: [backstage-bdd-guidelines.md](backstage-bdd-guidelines.md).
 
 ### 4.2. Checklist — Quy tắc viết
 
@@ -151,17 +154,20 @@ Scenario Outline: Hiển thị dữ liệu theo thị trường <thị_trường
 | Ghi rõ giá trị kỳ vọng    | "HTTP 200 OK" thay vì "thành công"                |
 | Gán ưu tiên               | `[P0]`, `[P1]`, `[P2]`                            |
 
-### 4.3. Gherkin — Quy tắc viết
+### 4.3. Gherkin — Quy tắc viết chung cho cả 2 feature file
 
-| Quy tắc            | Chi tiết                                                                   |
-|--------------------|----------------------------------------------------------------------------|
-| Thụt vào           | 2 spaces                                                                   |
-| Độ dài dòng        | Dưới 120 ký tự                                                             |
-| Steps mỗi scenario | Tối đa 10                                                                  |
-| Thứ tự             | Given → When → Then (không lặp vòng)                                       |
-| Tham số chuỗi      | Đặt trong ngoặc kép: `"giá trị"`                                           |
-| Payload nhiều dòng | Dùng doc strings `"""..."""`                                               |
-| Dữ liệu mẫu        | **Loại (a) Precondition**: Phải lấy từ UAT, VD: `"0001170086"`. <br>**Loại (b) Negative**: Giá trị giả để test lỗi, VD: `"99999"`. <br>**Loại (c) Ranh giới**: Giữ nhãn, VD: `"TAI_HAN_MUC"`. |
+| Quy tắc | Chi tiết |
+|---|---|
+| Thụt vào | 2 spaces |
+| Độ dài dòng | Dưới 120 ký tự |
+| Một scenario = một hành vi | Tên scenario nêu rõ hành vi; không gộp nhiều hành vi vào 1 scenario |
+| Steps mỗi scenario | Mục tiêu **3–5 steps**; tối đa cứng 10 theo `qa-validate.js`; ưu tiên data table thay chuỗi step UI |
+| Thứ tự | Given (bối cảnh) → When (hành động) → Then (kết quả người dùng thấy); không lặp Given sau Then |
+| Mô tả ý định | Không viết chuỗi click/nhập từng ô UI; UI text giữ nguyên trong ngoặc kép (`"Đặt lệnh"`, `"Mua"`). Ngoại lệ: thao tác chính là đối tượng test (phím tắt, kéo thả, click giá trần) hoặc thêm cặp When/Then trong cùng luồng (xác nhận lệnh + OTP) |
+| Tham số chuỗi | Đặt trong ngoặc kép: `"giá trị"` |
+| Dữ liệu | Chỉ ghi dữ liệu ảnh hưởng kết quả, dùng **giá trị cụ thể** grounded từ UAT/`data-grounding.json`; input/output nhiều dòng dùng data table; nhiều bộ dữ liệu dùng `Scenario Outline` + `Examples`. Không dùng token tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`) trong feature file — token chỉ dùng ở checklist/data-grounding |
+| Payload nhiều dòng | Dùng doc strings `"""..."""` khi thực sự cần |
+| Comment | Không dùng `#` comment bên trong scenario; ngoại lệ duy nhất với file tiếng Việt là `# [DATA-ASSUMED]` ngay trên `Scenario:` khi fallback; file Backstage không dùng `#` comment (Notes/giả định đưa vào `backstage-manifest.json`/`data-grounding.json`) |
 
 ---
 
