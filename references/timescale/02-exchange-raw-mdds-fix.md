@@ -414,7 +414,7 @@ Nguồn: `market_data_schema_raw_and_models_EN.docx` (mục 2 — *Exchange raw:
 | 9 | `sell_traded_amount` | `double precision` | Trading value in ask side |
 | 10 | `buy_volume` | `bigint` | Trading volume in buy side |
 | 11 | `buy_traded_amount` | `double precision` | Trading value in bid side |
-| 12 | `bond_classification_code` | `text` | T-bills, T-Bonds, Note of the central bank, State mortgage bonds and so on. ## If CFI has a function to classify above, this item is needless |
+| 12 | `bond_classification_code` | `text` | T-bills, T-Bonds, Note of the central bank, State mortgage bonds and so on. (Note docx: nếu CFI đã có phân loại thì cột này không cần) |
 | 13 | `security_group_id` | `text` | Security group ID (Stock, Investment Trust, Futures, Option, etc.) |
 
 ### 2.14 Investor per Symbol (MsgType M3)

@@ -108,7 +108,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_stock_infos`
 - **Mục đích:** One record per symbol combining reference data and live price, volume and foreign trading, for price boards and symbol screens
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - Same structure: krx_mdds_v2_stock_info_snapshots.
 - **Số cột:** 62
@@ -185,7 +184,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `security_definition_v3`
 - **Mục đích:** Static symbol data for the day: price limits, reference price, status, open interest
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - Same structure: security_definition_snapshot_v3.
 - **Số cột:** 19
@@ -219,7 +217,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_top_prices`
 - **Mục đích:** Best bid and ask levels and total remaining quantities; maps 1:1 to the Price message
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - **Số cột:** 12
 
@@ -240,7 +237,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_top_prices`
 - **Mục đích:** Best bid and ask levels and total remaining quantities; maps 1:1 to the Price message
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 11
 
@@ -260,7 +256,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_top_price_snapshots`
 - **Mục đích:** Best bid and ask levels and total remaining quantities; maps 1:1 to the Price message. Latest record per key
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 10
 
@@ -284,7 +279,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_ticks`
 - **Mục đích:** Matched trades with cumulative volume and value, for screens needing the latest match quickly
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - Same structure: krx_mdds_v2_ticks_snapshots.
 - **Số cột:** 13
@@ -307,7 +301,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_ticks`
 - **Mục đích:** Matched trades with cumulative volume and value, for screens needing the latest match quickly
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 14
 
@@ -335,7 +328,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_ticks_extra`
 - **Mục đích:** Trades with aggressor side and average price, for the matched order history screen
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 17
 
@@ -361,7 +353,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_ticks_extra_snapshots`
 - **Mục đích:** Trades with aggressor side and average price, for the matched order history screen. Latest record per key
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 16
 
@@ -391,7 +382,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `expected_price_v3`
 - **Mục đích:** Expected price and volume during ATO and ATC, and the closing price
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 10
 
@@ -410,7 +400,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `expected_price_v3_snapshots`
 - **Mục đích:** Expected price and volume during ATO and ATC, and the closing price. Latest record per key
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 9
 
@@ -433,7 +422,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_stock_ohlc`
 - **Mục đích:** Candle data for charts by interval, for stocks symbols
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - Same structure: krx_mdds_v2_derivative_stock_ohlc, krx_mdds_v2_index_ohlc, krx_mdds_v2_ohlc_snapshot.
 - **Số cột:** 10
@@ -458,7 +446,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_market_indices`
 - **Mục đích:** Index values, breadth and liquidity
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - **Số cột:** 27
 
@@ -494,7 +481,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_market_indices`
 - **Mục đích:** Index values, breadth and liquidity
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 27
 
@@ -530,7 +516,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_market_index_snapshots`
 - **Mục đích:** Index values, breadth and liquidity. Latest record per key
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - **Số cột:** 27
 
@@ -566,7 +551,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_market_index_snapshots`
 - **Mục đích:** Index values, breadth and liquidity. Latest record per key
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 27
 
@@ -607,7 +591,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_board_events`
 - **Mục đích:** Session and board events by market and product group; boards are grouped (e.g. G1 covers G1, G7, G3)
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - Same structure: krx_mdds_v2_board_event_snapshots.
 - **Số cột:** 7
@@ -624,7 +607,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_board_events`
 - **Mục đích:** Session and board events by market and product group; boards are grouped (e.g. G1 covers G1, G7, G3)
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - Same structure: krx_mdds_v3_board_event_snapshots.
 - **Số cột:** 7
@@ -646,7 +628,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v2_symbol_board_events`
 - **Mục đích:** Session events per symbol
-- **Audience:** Client model: DNSE web, app, price board (V2)
 - Used by: DNSE web, app, price board (V2).
 - **Số cột:** 7
 
@@ -662,7 +643,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_symbol_board_events`
 - **Mục đích:** Session events per symbol
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 7
 
@@ -683,7 +663,6 @@ Client models lưu `market_id`, `board_id`, `trading_session_id`, `security_stat
 
 #### `krx_mdds_v3_trading_foreign_investors`
 - **Mục đích:** Foreign buying, selling and room per symbol
-- **Audience:** Client model: OpenAPI customers (V3)
 - Used by: OpenAPI customers (V3).
 - **Số cột:** 17
 

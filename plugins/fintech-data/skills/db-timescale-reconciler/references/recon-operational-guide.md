@@ -29,7 +29,9 @@ Hub schema đầy đủ: [TimescaleDB Schema Hub](../../../../../references/time
 - Raw dùng `text` cho `market_id`/`board_id`/`trading_session_id`; client model dùng INT (`int4`/`bigint`). Ngoại lệ: `krx_mdds_v3_trading_foreign_investors.trading_session_id` là `text`; `*_traded_amount` là `bigint` (raw MT là `double precision`).
 - Raw `symbol` thường là ISIN, `ticker_code` là mã ngắn; client model `symbol` là ticker, `isin` là ISIN → JOIN chéo phải qua `security_definition_v3.isin`/`ticker_code` (hoặc `isin_map`), không JOIN trực tiếp `v3.symbol = raw.symbol`.
 - `security_definition_v3` hiện có 19 cột trên UAT (gồm `sector_type_code`); `prices` có `created_date`; `disclosures` có `body`; `instrument_sbrs` có `representative_symbol_code` (docx nguồn thiếu 4 cột này).
-- **Đơn vị đo raw vs V3 ticks (cổ phiếu/ETF):** raw `prices` lưu giá VNĐ, KL cổ phiếu, GTGD VNĐ; V3 ticks lưu giá nghìn VNĐ (÷1000), KL lô 10 CP (÷10), GTGD tỷ VNĐ (÷1e9). Khi so sánh raw↔V3 phải quy đổi (`×1000` giá, `×10` KL, `×1e9` GTGD).
+- **Đơn vị đo raw vs V3 ticks (cổ phiếu/ETF):** raw `prices` lưu giá VNĐ, KL cổ phiếu, GTGD VNĐ; V3 ticks lưu giá nghìn VNĐ (÷1000), KL lô 10 CP (÷10), GTGD tỷ VNĐ (÷1e9). Khi so sánh raw↔V3 phải quy đổi (`×1000` giá, `×10` KL, `×1e9` GTGD); mặc định loại trừ phái sinh `market_id = 3` (hệ số khác).
+- **JOIN tick drift theo `sending_time`:** UAT có thể lệch mili-giây giữa raw `prices.sending_time` và `krx_mdds_v3_ticks.sending_time` (ví dụ HPG: raw `.597` vs V3 `.618`), nên JOIN chính xác có thể bỏ sót tick — follow-up nên xem xét window join hoặc join theo `transact_time` nếu bổ sung cột.
+- **Foreign trading V3 (`krx_mdds_v3_trading_foreign_investors`)** chứa cả bản tin MT + MF và bản ghi lặp theo board: dùng `MAX(total_buy_volume/total_sell_volume/total_*_traded_amount)` (giá trị lũy kế ngày) khi so sánh, tránh `SUM` gây double-count.
 
 ---
 

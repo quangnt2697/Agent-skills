@@ -160,7 +160,7 @@ Nguồn: `market_data_schema_raw_and_models_EN.docx` (mục 3 — *Exchange raw:
 | 41 | `lowest_order_price` | `double precision` | Lowest order price |
 | 42 | `highest_order_price` | `double precision` | Highest order price |
 | 43 | `redemption_date` | `text` | Redemption date |
-| 44 | `bond_classification_code` | `text` | T-bills, T-Bonds, Note of the central bank, State mortgage bonds and so on. ## If CFI has a function to classify above, this item is needless |
+| 44 | `bond_classification_code` | `text` | T-bills, T-Bonds, Note of the central bank, State mortgage bonds and so on. (Note docx: nếu CFI đã có phân loại thì cột này không cần) |
 | 45 | `issuer_id` | `text` | Issuer ID |
 | 46 | `sector_type_code` | `text` | Market segment code to classify instruments by such as credit, trading volume, market capitalization and so on Codes P: Premier S: Standard A: Alternative |
 | 47 | `closing_price_yield` | `double precision` | Yield at closing price |
