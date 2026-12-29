@@ -32,6 +32,8 @@ Mỗi thị trường được chia thành nhiều bảng (board) xử lý các 
 | **T1** | `T1`, `T2` (Pre), `T3` (Post) | **Thỏa thuận Lô chẵn (Negotiation Regular)** | Giao dịch thỏa thuận thông thường |
 | **T4** | `T4`, `T6` (Post) | **Thỏa thuận Lô lẻ (Negotiation Odd-lot)** | Giao dịch thỏa thuận số lượng lẻ |
 
+> **Lưu ý gộp board ở client model (TimescaleDB):** khác nhau có chủ đích — `krx_mdds_v2_stock_infos` gộp `G1 = G1 + G7` và **tách `G3`**; Ticks / TopPrice / BoardEvent / SymbolBoardEvent gộp `G1 = G1 + G7 + G3`; `T1 = T1+T2+T3`, `T4 = T4+T6`, `G4` giữ nguyên. Chi tiết: [references/timescale/01-client-models-v2-v3.md](../timescale/01-client-models-v2-v3.md).
+
 ### 1.3. Biên Độ Dao Động Giá (Price Limits)
 
 Giá của cổ phiếu chỉ được phép dao động trong phạm vi biên độ so với Giá tham chiếu (Reference Price):

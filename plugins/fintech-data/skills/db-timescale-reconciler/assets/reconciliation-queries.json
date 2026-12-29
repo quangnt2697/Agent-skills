@@ -125,8 +125,8 @@
       "resolution": {
         "type": "string",
         "required": false,
-        "default": "1",
-        "description": "Khung thời gian nến (1, 5, 15, D)"
+        "default": "MIN1",
+        "description": "Khung thời gian nến (MIN1, MIN3, MIN5, MIN15, MIN30, HOUR1, DAY, WEEK)"
       }
     },
     "sql": "WITH v2 AS (SELECT symbol, COUNT(*) as candle_count_v2 FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = '{{resolution}}' GROUP BY symbol), agg AS (SELECT symbol, COUNT(*) as candle_count_agg FROM stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = '{{resolution}}' GROUP BY symbol) SELECT COALESCE(v2.symbol, agg.symbol) as symbol, COALESCE(v2.candle_count_v2, 0) as ohlc_v2, COALESCE(agg.candle_count_agg, 0) as ohlc_stock, (COALESCE(v2.candle_count_v2, 0) - COALESCE(agg.candle_count_agg, 0)) as diff FROM v2 FULL OUTER JOIN agg ON v2.symbol = agg.symbol WHERE COALESCE(v2.candle_count_v2, 0) != COALESCE(agg.candle_count_agg, 0) ORDER BY ABS(COALESCE(v2.candle_count_v2, 0) - COALESCE(agg.candle_count_agg, 0)) DESC LIMIT 50"
@@ -195,16 +195,15 @@
     "name": "Phát hiện Mã Niêm Yết bị thiếu giữa V3 và V2/Sở",
     "topic": "Security Definition (d)",
     "database": "timescale",
-    "description": "Tìm kiếm các mã chứng khoán có trong bảng gốc của Sở (security_definitions) nhưng bị thiếu trong V3 hoặc ngược lại",
+    "description": "Tìm kiếm các mã chứng khoán có trong bảng gốc của Sở (security_definitions) nhưng bị thiếu trong V3 hoặc ngược lại — JOIN theo ISIN (v3.isin = raw.symbol).",
     "params": {},
-    "sql": "SELECT COALESCE(v3.symbol, v2.symbol) as symbol, CASE WHEN v3.symbol IS NULL THEN 'THIEU_TREN_V3' WHEN v2.symbol IS NULL THEN 'THIEU_TREN_V2_SO' ELSE 'KHOP' END as status, v3.basic_price as basic_price_v3, v2.basic_price as basic_price_v2, v3.floor_code as floor_v3, v2.security_exchange as floor_v2 FROM (SELECT DISTINCT symbol, basic_price, floor_code FROM security_definition_v3) v3 FULL OUTER JOIN (SELECT DISTINCT symbol, basic_price, security_exchange FROM security_definitions) v2 ON v3.symbol = v2.symbol WHERE v3.symbol IS NULL OR v2.symbol IS NULL ORDER BY status, symbol"
+    "sql": "WITH v3 AS (SELECT DISTINCT ON (isin) isin, symbol, basic_price, floor_price FROM security_definition_v3 WHERE isin IS NOT NULL ORDER BY isin, sending_time DESC), v2 AS (SELECT DISTINCT ON (symbol) symbol, ticker_code, reference_price, low_limit_price, security_exchange FROM security_definitions WHERE symbol IS NOT NULL ORDER BY symbol, sending_time DESC) SELECT COALESCE(v3.symbol, v2.ticker_code, v2.symbol) as symbol, CASE WHEN v3.isin IS NULL THEN 'THIEU_TREN_V3' WHEN v2.symbol IS NULL THEN 'THIEU_TREN_V2_SO' ELSE 'KHOP' END as status, v3.basic_price as basic_price_v3, v2.reference_price as reference_price_v2, v3.floor_price as floor_v3, v2.low_limit_price as low_limit_v2, v2.security_exchange as exchange_v2 FROM v3 FULL OUTER JOIN v2 ON v3.isin = v2.symbol WHERE v3.isin IS NULL OR v2.symbol IS NULL ORDER BY status, symbol"
   },
-
   "audit-tick-price-drift": {
     "name": "[Value Drift] Phát hiện Tick cùng key nhưng giá khớp khác nhau (V3 vs RAW prices)",
     "topic": "Trade (Price X)",
     "database": "timescale",
-    "description": "JOIN krx_mdds_v3_ticks và bảng prices (RAW msg Price X từ Sở) theo (symbol, sending_time) để phát hiện bản ghi COUNT khớp nhưng match_price khác nhau. Dùng {{price_field}} để tham số hóa tên cột giá trong bảng prices (default: match_price)",
+    "description": "JOIN krx_mdds_v3_ticks và bảng prices (RAW Sở) theo (symbol, sending_time) qua isin_map để phát hiện match_price khác nhau. Trích giá khớp từ md_entry JSONB (type='2', key 'price') và quy đổi đơn vị RAW→V3 (÷1000 — cổ phiếu/ETF; loại trừ phái sinh market_id = 3).",
     "params": {
       "date": {
         "type": "string",
@@ -215,18 +214,17 @@
       "price_field": {
         "type": "string",
         "required": false,
-        "default": "(r.md_entry->0->>'MDEntryPx')::numeric",
-        "description": "Tên cột giá khớp trong bảng prices RAW (xác nhận trên DB thực tế)"
+        "default": "((SELECT (e->>'price')::numeric FROM jsonb_array_elements(r.md_entry) e WHERE e->>'type' = '2' LIMIT 1) / 1000.0)",
+        "description": "Biểu thức giá khớp từ prices.md_entry (JSONB key 'price', type='2') đã quy đổi đơn vị về cùng thang V3 (giá V3 = giá RAW / 1000; cổ phiếu/ETF)"
       }
     },
-    "sql": "WITH isin_map AS (SELECT DISTINCT ON (isin) symbol, isin FROM security_definition_v3 WHERE isin IS NOT NULL) SELECT v3.symbol, COUNT(*) as drift_count, MIN(v3.match_price - {{price_field}}) as min_price_diff, MAX(v3.match_price - {{price_field}}) as max_price_diff, ROUND(AVG(ABS(v3.match_price - {{price_field}}))::numeric, 2) as avg_abs_diff FROM krx_mdds_v3_ticks v3 JOIN isin_map m ON v3.symbol = m.symbol JOIN prices r ON m.isin = r.symbol AND v3.sending_time = r.sending_time WHERE v3.sending_time >= '{{date}}'::date AND v3.sending_time < '{{date}}'::date + INTERVAL '1 day' AND v3.match_price IS DISTINCT FROM {{price_field}} GROUP BY v3.symbol ORDER BY drift_count DESC LIMIT 50"
+    "sql": "WITH isin_map AS (SELECT DISTINCT ON (isin) symbol, isin FROM security_definition_v3 WHERE isin IS NOT NULL) SELECT v3.symbol, COUNT(*) as drift_count, MIN(v3.match_price - {{price_field}}) as min_price_diff, MAX(v3.match_price - {{price_field}}) as max_price_diff, ROUND(AVG(ABS(v3.match_price - {{price_field}}))::numeric, 2) as avg_abs_diff FROM krx_mdds_v3_ticks v3 JOIN isin_map m ON v3.symbol = m.symbol JOIN prices r ON m.isin = r.symbol AND v3.sending_time = r.sending_time AND r.sending_time >= '{{date}}'::date AND r.sending_time < '{{date}}'::date + INTERVAL '1 day' AND r.md_entry IS NOT NULL AND r.total_volume_traded IS NOT NULL WHERE v3.sending_time >= '{{date}}'::date AND v3.sending_time < '{{date}}'::date + INTERVAL '1 day' AND v3.market_id != 3 AND v3.match_price IS DISTINCT FROM {{price_field}} GROUP BY v3.symbol ORDER BY drift_count DESC LIMIT 50"
   },
-
   "audit-topprice-value-drift": {
-    "name": "[Value Drift] Phát hiện Sổ lệnh TopPrice sai giá bid/ask (V3 vs Raw)",
+    "name": "[Value Drift] Phát hiện Sổ lệnh TopPrice sai giá bid/ask (V3 vs V2 snapshot)",
     "topic": "Quote TopPrice",
     "database": "timescale",
-    "description": "JOIN krx_mdds_v3_top_prices và top_prices theo (symbol, sending_time) để phát hiện sai lệch bid_price_1 / ask_price_1 — khách hàng nhìn thấy giá mua/bán không đúng thực tế Sở",
+    "description": "So khớp trạng thái sổ lệnh mới nhất (snapshot tables krx_mdds_v3_top_price_snapshots vs krx_mdds_v2_top_price_snapshots) theo khóa (market_id, board_id, symbol); so sánh giá bid/ask tốt nhất (jsonb bid/offer phần tử 0). Dùng snapshot để tránh timeout khi quét toàn bộ bảng ngày (triệu dòng).",
     "params": {
       "date": {
         "type": "string",
@@ -235,9 +233,8 @@
         "description": "Ngày giao dịch"
       }
     },
-    "sql": "SELECT v3.symbol, COUNT(*) FILTER (WHERE v3.bid_price_1 IS DISTINCT FROM r.bid_price_1) as bid1_drift_count, COUNT(*) FILTER (WHERE v3.ask_price_1 IS DISTINCT FROM r.ask_price_1) as ask1_drift_count, COUNT(*) FILTER (WHERE v3.bid_price_1 IS DISTINCT FROM r.bid_price_1 OR v3.ask_price_1 IS DISTINCT FROM r.ask_price_1) as total_drift_count FROM krx_mdds_v3_top_prices v3 JOIN top_prices r ON v3.symbol = r.symbol AND v3.sending_time = r.time WHERE v3.sending_time >= '{{date}}'::date AND v3.sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY v3.symbol HAVING COUNT(*) FILTER (WHERE v3.bid_price_1 IS DISTINCT FROM r.bid_price_1 OR v3.ask_price_1 IS DISTINCT FROM r.ask_price_1) > 0 ORDER BY total_drift_count DESC LIMIT 30"
+    "sql": "WITH v3 AS (SELECT market_id, board_id, symbol, (bid->0->>'price')::numeric AS bid1, (offer->0->>'price')::numeric AS ask1 FROM krx_mdds_v3_top_price_snapshots WHERE symbol IS NOT NULL AND created_date >= '{{date}}'::date), v2 AS (SELECT market_id, board_id, symbol, (bid->0->>'price')::numeric AS bid1, (offer->0->>'price')::numeric AS ask1 FROM krx_mdds_v2_top_price_snapshots WHERE symbol IS NOT NULL AND created_date >= '{{date}}'::date) SELECT v3.symbol, v3.market_id, v3.board_id, COUNT(*) FILTER (WHERE v3.bid1 IS DISTINCT FROM v2.bid1) as bid1_drift_count, COUNT(*) FILTER (WHERE v3.ask1 IS DISTINCT FROM v2.ask1) as ask1_drift_count, COUNT(*) FILTER (WHERE v3.bid1 IS DISTINCT FROM v2.bid1 OR v3.ask1 IS DISTINCT FROM v2.ask1) as total_drift_count FROM v3 JOIN v2 ON v3.symbol = v2.symbol AND v3.board_id = v2.board_id AND v3.market_id = v2.market_id GROUP BY v3.symbol, v3.market_id, v3.board_id HAVING COUNT(*) FILTER (WHERE v3.bid1 IS DISTINCT FROM v2.bid1 OR v3.ask1 IS DISTINCT FROM v2.ask1) > 0 ORDER BY total_drift_count DESC LIMIT 30"
   },
-
   "audit-null-invalid-ticks": {
     "name": "[NULL Scan] Phát hiện Tick có giá trị NULL hoặc không hợp lệ",
     "topic": "Trade (Price X)",
@@ -253,7 +250,6 @@
     },
     "sql": "SELECT COUNT(*) as total_scanned, COUNT(*) FILTER (WHERE symbol IS NULL OR symbol = '') as null_symbol, COUNT(*) FILTER (WHERE match_price IS NULL OR match_price <= 0) as invalid_price, COUNT(*) FILTER (WHERE match_qtty IS NULL OR match_qtty <= 0) as invalid_qtty, COUNT(*) FILTER (WHERE sending_time IS NULL) as null_time, ROUND(COUNT(*) FILTER (WHERE match_price IS NULL OR match_price <= 0)::numeric * 100.0 / NULLIF(COUNT(*), 0), 4) as invalid_price_pct FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day'"
   },
-
   "audit-null-security-def": {
     "name": "[NULL Scan] Mã Niêm Yết thiếu trường bắt buộc (basic_price, ceiling_price, floor_price, board_id)",
     "topic": "Security Definition (d)",
@@ -262,7 +258,6 @@
     "params": {},
     "sql": "SELECT symbol, market_id, board_id, basic_price, ceiling_price, floor_price, CASE WHEN basic_price IS NULL OR basic_price <= 0 THEN 'INVALID_BASIC_PRICE' WHEN ceiling_price IS NULL OR ceiling_price <= 0 THEN 'INVALID_CEILING_PRICE' WHEN floor_price IS NULL OR floor_price <= 0 THEN 'INVALID_FLOOR_PRICE' WHEN board_id IS NULL OR board_id <= 0 THEN 'MISSING_BOARD_ID' ELSE 'MULTIPLE_ISSUES' END as primary_issue FROM security_definition_v3 WHERE sending_time >= CURRENT_DATE AND (basic_price IS NULL OR basic_price <= 0 OR ceiling_price IS NULL OR ceiling_price <= 0 OR floor_price IS NULL OR floor_price <= 0 OR board_id IS NULL OR board_id <= 0) ORDER BY market_id, symbol LIMIT 50"
   },
-
   "audit-duplicate-ticks": {
     "name": "[Duplicate] Phát hiện Tick trùng khóa chính (symbol, sending_time)",
     "topic": "Trade (Price X)",
@@ -278,7 +273,6 @@
     },
     "sql": "SELECT symbol, sending_time, COUNT(*) as dup_count FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY symbol, sending_time HAVING COUNT(*) > 1 ORDER BY dup_count DESC, symbol LIMIT 50"
   },
-
   "audit-duplicate-top-prices": {
     "name": "[Duplicate] Phát hiện TopPrice trùng khóa chính (symbol, sending_time)",
     "topic": "Quote TopPrice",
@@ -294,7 +288,6 @@
     },
     "sql": "SELECT symbol, sending_time, COUNT(*) as dup_count FROM krx_mdds_v3_top_prices WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY symbol, sending_time, bid::text, offer::text, total_bid_qtty, total_offer_qtty HAVING COUNT(*) > 1 ORDER BY dup_count DESC, symbol LIMIT 50"
   },
-
   "audit-late-ticks": {
     "name": "[created_date] Tick đến muộn — lag giữa sending_time và created_date",
     "topic": "Trade (Price X)",
@@ -316,7 +309,6 @@
     },
     "sql": "SELECT symbol, COUNT(*) as late_count, ROUND(MAX(EXTRACT(EPOCH FROM (created_date - sending_time)))::numeric, 2) as max_lag_seconds, ROUND(AVG(EXTRACT(EPOCH FROM (created_date - sending_time)))::numeric, 2) as avg_lag_seconds FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' AND created_date > sending_time + make_interval(secs => {{lag_threshold_seconds}}) GROUP BY symbol ORDER BY max_lag_seconds DESC LIMIT 30"
   },
-
   "audit-late-write-after-session": {
     "name": "[created_date] Bản ghi ghi vào DB sau khi phiên giao dịch kết thúc (15:00)",
     "topic": "Trade (Price X)",
@@ -332,7 +324,6 @@
     },
     "sql": "SELECT symbol, COUNT(*) as late_write_count, MIN(created_date) as earliest_late_write, MAX(created_date) as latest_late_write, ROUND(MAX(EXTRACT(EPOCH FROM (created_date - sending_time)) / 60)::numeric, 2) as max_write_lag_minutes FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' AND created_date > '{{date}}'::date + INTERVAL '15 hours' GROUP BY symbol HAVING COUNT(*) > 0 ORDER BY late_write_count DESC LIMIT 50"
   },
-
   "audit-ingestion-rate": {
     "name": "[created_date] Tốc độ ingestion tick theo giờ trong ngày",
     "topic": "Trade (Price X)",
@@ -348,7 +339,6 @@
     },
     "sql": "SELECT time_bucket('1 hour', created_date) as hour_bucket, COUNT(*) as tick_count, COUNT(DISTINCT symbol) as active_symbols FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY hour_bucket ORDER BY hour_bucket"
   },
-
   "audit-clock-skew": {
     "name": "[created_date] Phát hiện Clock Skew — created_date sớm hơn sending_time",
     "topic": "Trade (Price X)",
@@ -364,7 +354,6 @@
     },
     "sql": "SELECT symbol, sending_time, created_date, ROUND(EXTRACT(EPOCH FROM (sending_time - created_date))::numeric, 3) as skew_seconds FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' AND created_date < sending_time - INTERVAL '1 second' ORDER BY skew_seconds DESC LIMIT 50"
   },
-
   "audit-ohlc-gap": {
     "name": "[Gap] Phát hiện Nến OHLC bị thiếu trong phiên liên tục",
     "topic": "OHLC Candlesticks",
@@ -390,9 +379,8 @@
         "description": "Phút mở phiên (15 cho HoSE, 0 cho HNX/UpCOM/PS)"
       }
     },
-    "sql": "WITH top_symbols AS (SELECT symbol FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = '1' GROUP BY symbol ORDER BY COUNT(*) DESC LIMIT 20), expected_slots AS (SELECT s.symbol, generate_series('{{date}}'::timestamp + make_interval(hours => {{open_hour}}, mins => {{open_minute}}), '{{date}}'::timestamp + INTERVAL '14 hours 29 minutes', INTERVAL '1 minute') as slot FROM top_symbols s), actual AS (SELECT symbol, time_bucket('1 minute', time) as slot FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = '1') SELECT e.symbol, COUNT(*) as missing_candles FROM expected_slots e LEFT JOIN actual a ON e.symbol = a.symbol AND e.slot = a.slot WHERE a.slot IS NULL GROUP BY e.symbol HAVING COUNT(*) > 0 ORDER BY missing_candles DESC"
+    "sql": "WITH top_symbols AS (SELECT symbol FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1' GROUP BY symbol ORDER BY COUNT(*) DESC LIMIT 20), expected_slots AS (SELECT s.symbol, generate_series('{{date}}'::timestamp + make_interval(hours => {{open_hour}}, mins => {{open_minute}}), '{{date}}'::timestamp + INTERVAL '14 hours 29 minutes', INTERVAL '1 minute') as slot FROM top_symbols s), actual AS (SELECT symbol, time_bucket('1 minute', time) as slot FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1') SELECT e.symbol, COUNT(*) as missing_candles FROM expected_slots e LEFT JOIN actual a ON e.symbol = a.symbol AND e.slot = a.slot WHERE a.slot IS NULL GROUP BY e.symbol HAVING COUNT(*) > 0 ORDER BY missing_candles DESC"
   },
-
   "recon-ticks-by-session": {
     "name": "Đối chiếu Tick V3 vs V2 phân tách theo Phiên Giao Dịch (ATO/Continuous/ATC)",
     "topic": "Trade (Price X)",
@@ -408,53 +396,21 @@
     },
     "sql": "WITH v3 AS (SELECT trading_session_id, symbol, COUNT(*) as cnt_v3, SUM(match_qtty) as vol_v3 FROM krx_mdds_v3_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' AND trading_session_id IN (2, 6, 7) GROUP BY trading_session_id, symbol), v2 AS (SELECT trading_session_id, symbol, COUNT(*) as cnt_v2, SUM(match_qtty) as vol_v2 FROM krx_mdds_v2_ticks WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' AND trading_session_id IN (2, 6, 7) GROUP BY trading_session_id, symbol) SELECT COALESCE(v3.trading_session_id, v2.trading_session_id) as session_id, CASE COALESCE(v3.trading_session_id, v2.trading_session_id) WHEN 2 THEN 'ATO (code=10)' WHEN 6 THEN 'ATC (code=30)' WHEN 7 THEN 'Continuous (code=40)' ELSE 'Other' END as session_name, COALESCE(v3.symbol, v2.symbol) as symbol, COALESCE(v3.cnt_v3, 0) as ticks_v3, COALESCE(v2.cnt_v2, 0) as ticks_v2, (COALESCE(v3.cnt_v3, 0) - COALESCE(v2.cnt_v2, 0)) as diff_ticks, COALESCE(v3.vol_v3, 0) as vol_v3, COALESCE(v2.vol_v2, 0) as vol_v2, (COALESCE(v3.vol_v3, 0) - COALESCE(v2.vol_v2, 0)) as diff_vol FROM v3 FULL OUTER JOIN v2 ON v3.symbol = v2.symbol AND v3.trading_session_id = v2.trading_session_id WHERE ABS(COALESCE(v3.cnt_v3, 0) - COALESCE(v2.cnt_v2, 0)) > 0 ORDER BY session_id, ABS(COALESCE(v3.cnt_v3, 0) - COALESCE(v2.cnt_v2, 0)) DESC LIMIT 50"
   },
-
   "audit-tick-value-fields-drift": {
     "name": "[Value Drift] So sánh các field tổng hợp V3 vs RAW prices (volume/GTGD/giá cao-thấp-mở)",
     "topic": "Trade (Price X)",
     "database": "timescale",
-    "description": "JOIN krx_mdds_v3_ticks và bảng prices (RAW Sở) theo (symbol, sending_time) để phát hiện drift các field tổng hợp: total_volume_traded, gross_trade_amount, highest_price, lowest_price, open_price. Dùng {{xxx_field}} params vì tên cột trong bảng prices chưa được xác nhận chính thức.",
+    "description": "JOIN krx_mdds_v3_ticks và prices RAW qua isin_map để phát hiện drift các field tổng hợp sau khi quy đổi đơn vị RAW→V3: KL V3 = RAW/10 (×10 khi so với RAW), giá V3 = RAW/1000 (×1000 khi so), GTGD V3 = RAW/1e9 (×1e9 khi so). highest/lowest/open lấy từ md_entry JSONB theo MDEntryType=7/8/4. Mặc định hệ số cho cổ phiếu/ETF (loại trừ phái sinh market_id = 3 do hệ số đơn vị khác).",
     "params": {
       "date": {
         "type": "string",
         "required": false,
         "default": "CURRENT_DATE",
         "description": "Ngày giao dịch"
-      },
-      "total_vol_field": {
-        "type": "string",
-        "required": false,
-        "default": "total_volume_traded",
-        "description": "Tên cột total_volume_traded trong bảng prices RAW"
-      },
-      "gross_amt_field": {
-        "type": "string",
-        "required": false,
-        "default": "gross_trade_amount",
-        "description": "Tên cột gross_trade_amount trong bảng prices RAW"
-      },
-      "highest_field": {
-        "type": "string",
-        "required": false,
-        "default": "highest_price",
-        "description": "Tên cột highest_price trong bảng prices RAW"
-      },
-      "lowest_field": {
-        "type": "string",
-        "required": false,
-        "default": "lowest_price",
-        "description": "Tên cột lowest_price trong bảng prices RAW"
-      },
-      "open_field": {
-        "type": "string",
-        "required": false,
-        "default": "open_price",
-        "description": "Tên cột open_price trong bảng prices RAW"
       }
     },
-    "sql": "SELECT v3.symbol, COUNT(*) as matched_keys, COUNT(*) FILTER (WHERE v3.total_volume_traded IS DISTINCT FROM r.{{total_vol_field}}) as total_vol_drift, COUNT(*) FILTER (WHERE v3.gross_trade_amount IS DISTINCT FROM r.{{gross_amt_field}}) as gross_amt_drift, COUNT(*) FILTER (WHERE v3.highest_price IS DISTINCT FROM r.{{highest_field}}) as highest_price_drift, COUNT(*) FILTER (WHERE v3.lowest_price IS DISTINCT FROM r.{{lowest_field}}) as lowest_price_drift, COUNT(*) FILTER (WHERE v3.open_price IS DISTINCT FROM r.{{open_field}}) as open_price_drift FROM krx_mdds_v3_ticks v3 JOIN prices r ON v3.symbol = r.symbol AND v3.sending_time = r.sending_time WHERE v3.sending_time >= '{{date}}'::date AND v3.sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY v3.symbol HAVING COUNT(*) FILTER (WHERE v3.total_volume_traded IS DISTINCT FROM r.{{total_vol_field}}) > 0 OR COUNT(*) FILTER (WHERE v3.gross_trade_amount IS DISTINCT FROM r.{{gross_amt_field}}) > 0 OR COUNT(*) FILTER (WHERE v3.highest_price IS DISTINCT FROM r.{{highest_field}}) > 0 ORDER BY total_vol_drift DESC LIMIT 30"
+    "sql": "WITH isin_map AS (SELECT DISTINCT ON (isin) symbol, isin FROM security_definition_v3 WHERE isin IS NOT NULL), r AS (SELECT p.sending_time, m.symbol, p.total_volume_traded, p.gross_trade_amt, (SELECT (e->>'price')::numeric FROM jsonb_array_elements(p.md_entry) e WHERE e->>'type' = '7' LIMIT 1) AS highest_price, (SELECT (e->>'price')::numeric FROM jsonb_array_elements(p.md_entry) e WHERE e->>'type' = '8' LIMIT 1) AS lowest_price, (SELECT (e->>'price')::numeric FROM jsonb_array_elements(p.md_entry) e WHERE e->>'type' = '4' LIMIT 1) AS open_price FROM prices p JOIN isin_map m ON p.symbol = m.isin WHERE p.sending_time >= '{{date}}'::date AND p.sending_time < '{{date}}'::date + INTERVAL '1 day' AND p.md_entry IS NOT NULL AND p.total_volume_traded IS NOT NULL) SELECT v3.symbol, COUNT(*) as matched_keys, COUNT(*) FILTER (WHERE (v3.total_volume_traded::numeric * 10) IS DISTINCT FROM r.total_volume_traded::numeric) as total_vol_drift, COUNT(*) FILTER (WHERE ROUND(v3.gross_trade_amount::numeric * 1000000000, 0) IS DISTINCT FROM ROUND(r.gross_trade_amt::numeric, 0)) as gross_amt_drift, COUNT(*) FILTER (WHERE ROUND(v3.highest_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.highest_price::numeric, 2)) as highest_price_drift, COUNT(*) FILTER (WHERE ROUND(v3.lowest_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.lowest_price::numeric, 2)) as lowest_price_drift, COUNT(*) FILTER (WHERE ROUND(v3.open_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.open_price::numeric, 2)) as open_price_drift FROM krx_mdds_v3_ticks v3 JOIN r ON v3.symbol = r.symbol AND v3.sending_time = r.sending_time WHERE v3.sending_time >= '{{date}}'::date AND v3.sending_time < '{{date}}'::date + INTERVAL '1 day' AND v3.market_id != 3 GROUP BY v3.symbol HAVING COUNT(*) FILTER (WHERE (v3.total_volume_traded::numeric * 10) IS DISTINCT FROM r.total_volume_traded::numeric) > 0 OR COUNT(*) FILTER (WHERE ROUND(v3.gross_trade_amount::numeric * 1000000000, 0) IS DISTINCT FROM ROUND(r.gross_trade_amt::numeric, 0)) > 0 OR COUNT(*) FILTER (WHERE ROUND(v3.highest_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.highest_price::numeric, 2)) > 0 OR COUNT(*) FILTER (WHERE ROUND(v3.lowest_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.lowest_price::numeric, 2)) > 0 OR COUNT(*) FILTER (WHERE ROUND(v3.open_price::numeric * 1000, 2) IS DISTINCT FROM ROUND(r.open_price::numeric, 2)) > 0 ORDER BY total_vol_drift DESC LIMIT 30"
   },
-
   "audit-foreign-value-drift": {
     "name": "[Value Drift] Phát hiện lệch GTGD Khối ngoại — buy/sell_traded_amount (V3 vs V2)",
     "topic": "Foreign Investor (MT/MF)",
@@ -468,6 +424,6 @@
         "description": "Ngày giao dịch"
       }
     },
-    "sql": "WITH v3 AS (SELECT symbol, COUNT(*) as cnt, SUM(buy_volume) as buy_vol, SUM(sell_volume) as sell_vol, SUM(buy_traded_amount) as buy_amt, SUM(sell_traded_amount) as sell_amt FROM krx_mdds_v3_trading_foreign_investors WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY symbol), v2 AS (SELECT symbol, COUNT(*) as cnt, SUM(buy_volume) as buy_vol, SUM(sell_volume) as sell_vol, SUM(buy_traded_amount) as buy_amt, SUM(sell_traded_amount) as sell_amt FROM trading_result_of_foreign_investors WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY symbol) SELECT COALESCE(v3.symbol, v2.symbol) as symbol, COALESCE(v3.buy_vol, 0) as buy_vol_v3, COALESCE(v2.buy_vol, 0) as buy_vol_v2, (COALESCE(v3.buy_vol, 0) - COALESCE(v2.buy_vol, 0)) as diff_buy_vol, COALESCE(v3.sell_vol, 0) as sell_vol_v3, COALESCE(v2.sell_vol, 0) as sell_vol_v2, (COALESCE(v3.sell_vol, 0) - COALESCE(v2.sell_vol, 0)) as diff_sell_vol, ROUND(COALESCE(v3.buy_amt, 0)::numeric / 1e9, 4) as buy_amt_v3_bil, ROUND(COALESCE(v2.buy_amt, 0)::numeric / 1e9, 4) as buy_amt_v2_bil, ROUND((COALESCE(v3.buy_amt, 0) - COALESCE(v2.buy_amt, 0))::numeric / 1e9, 4) as diff_buy_amt_bil, ROUND(COALESCE(v3.sell_amt, 0)::numeric / 1e9, 4) as sell_amt_v3_bil, ROUND(COALESCE(v2.sell_amt, 0)::numeric / 1e9, 4) as sell_amt_v2_bil, ROUND((COALESCE(v3.sell_amt, 0) - COALESCE(v2.sell_amt, 0))::numeric / 1e9, 4) as diff_sell_amt_bil FROM v3 FULL OUTER JOIN v2 ON v3.symbol = v2.symbol WHERE COALESCE(v3.buy_vol, 0) != COALESCE(v2.buy_vol, 0) OR COALESCE(v3.sell_vol, 0) != COALESCE(v2.sell_vol, 0) OR COALESCE(v3.buy_amt, 0) != COALESCE(v2.buy_amt, 0) OR COALESCE(v3.sell_amt, 0) != COALESCE(v2.sell_amt, 0) ORDER BY ABS(COALESCE(v3.buy_amt, 0) - COALESCE(v2.buy_amt, 0)) DESC LIMIT 50"
+    "sql": "WITH isin_map AS (SELECT DISTINCT ON (isin) symbol, isin FROM security_definition_v3 WHERE isin IS NOT NULL), v3 AS (SELECT symbol, COUNT(*) as cnt, SUM(buy_volume) as buy_vol, SUM(sell_volume) as sell_vol, SUM(buy_traded_amount) as buy_amt, SUM(sell_traded_amount) as sell_amt FROM krx_mdds_v3_trading_foreign_investors WHERE sending_time >= '{{date}}'::date AND sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY symbol), v2 AS (SELECT COALESCE(m.symbol, f.symbol) as symbol, COUNT(*) as cnt, SUM(f.buy_volume) as buy_vol, SUM(f.sell_volume) as sell_vol, SUM(f.buy_traded_amount) as buy_amt, SUM(f.sell_traded_amount) as sell_amt FROM trading_result_of_foreign_investors f LEFT JOIN isin_map m ON f.symbol = m.isin WHERE f.sending_time >= '{{date}}'::date AND f.sending_time < '{{date}}'::date + INTERVAL '1 day' GROUP BY COALESCE(m.symbol, f.symbol)) SELECT COALESCE(v3.symbol, v2.symbol) as symbol, COALESCE(v3.buy_vol, 0) as buy_vol_v3, COALESCE(v2.buy_vol, 0) as buy_vol_v2, (COALESCE(v3.buy_vol, 0) - COALESCE(v2.buy_vol, 0)) as diff_buy_vol, COALESCE(v3.sell_vol, 0) as sell_vol_v3, COALESCE(v2.sell_vol, 0) as sell_vol_v2, (COALESCE(v3.sell_vol, 0) - COALESCE(v2.sell_vol, 0)) as diff_sell_vol, ROUND(COALESCE(v3.buy_amt, 0)::numeric / 1e9, 4) as buy_amt_v3_bil, ROUND(COALESCE(v2.buy_amt, 0)::numeric / 1e9, 4) as buy_amt_v2_bil, ROUND((COALESCE(v3.buy_amt, 0) - COALESCE(v2.buy_amt, 0))::numeric / 1e9, 4) as diff_buy_amt_bil, ROUND(COALESCE(v3.sell_amt, 0)::numeric / 1e9, 4) as sell_amt_v3_bil, ROUND(COALESCE(v2.sell_amt, 0)::numeric / 1e9, 4) as sell_amt_v2_bil, ROUND((COALESCE(v3.sell_amt, 0) - COALESCE(v2.sell_amt, 0))::numeric / 1e9, 4) as diff_sell_amt_bil FROM v3 FULL OUTER JOIN v2 ON v3.symbol = v2.symbol WHERE COALESCE(v3.buy_vol, 0) != COALESCE(v2.buy_vol, 0) OR COALESCE(v3.sell_vol, 0) != COALESCE(v2.sell_vol, 0) OR COALESCE(v3.buy_amt, 0) != COALESCE(v2.buy_amt, 0) OR COALESCE(v3.sell_amt, 0) != COALESCE(v2.sell_amt, 0) ORDER BY ABS(COALESCE(v3.buy_amt, 0) - COALESCE(v2.buy_amt, 0)) DESC LIMIT 50"
   }
 }

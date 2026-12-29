@@ -25,6 +25,10 @@ const REPO_KNOWLEDGE_FILES = [
   { relPath: 'references/securities/06-traditional-margin.md', title: 'Sức Mua & Ký Quỹ Truyền Thống Theo Tiểu Khoản' },
   { relPath: 'references/securities/07-deal-based-margin.md', title: 'Hệ Thống Quản Trị Vị Thế Ký Quỹ Theo Deal' },
   { relPath: 'references/securities-domain-rules.md', title: 'Quy tắc nghiệp vụ Chứng khoán & Giá' },
+  { relPath: 'references/timescale-schema.md', title: 'TimescaleDB Schema Hub (MDDS KRX — 118 bảng, lineage 73 bảng)' },
+  { relPath: 'references/timescale/01-client-models-v2-v3.md', title: 'MDDS Client Models V2/V3 (TimescaleDB)' },
+  { relPath: 'references/timescale/02-exchange-raw-mdds-fix.md', title: 'MDDS Exchange Raw — FIX Realtime (30 MsgType)' },
+  { relPath: 'references/timescale/03-exchange-raw-sftp-eod.md', title: 'MDDS Exchange Raw — SFTP EOD (spec v1.6)' },
   { relPath: 'plugins/qa/skills/qa-auto-design/references/sdk-map.json', title: 'OpenAPI & MarketData Python SDK Map' },
   { relPath: 'workspace/issues/G3PTP-17734/spec/final.md', title: 'Rà soát dữ liệu giá OHLC Cơ sở / Index / Phái sinh (G3PTP-17734)' }
 ];

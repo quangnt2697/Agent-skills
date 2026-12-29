@@ -104,6 +104,12 @@ function buildDomainHandbook() {
       files.push(`references/securities/${f}`);
     }
   }
+  const tsDir = path.join(REPO_ROOT, 'references', 'timescale');
+  if (fs.existsSync(tsDir)) {
+    for (const f of fs.readdirSync(tsDir).filter(x => x.endsWith('.md')).sort()) {
+      files.push(`references/timescale/${f}`);
+    }
+  }
   const parts = ['# Cẩm Nang Nghiệp Vụ Chứng Khoán, KRX MDDS & Quy Tắc Atlassian\n'];
   for (const rel of files) {
     const c = readSafe(rel);

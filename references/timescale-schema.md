@@ -7,6 +7,10 @@
 - **Tổng số bảng trong schema public:** `118` bảng
 - **Công cụ đối chiếu & kiểm định dữ liệu:** `npm run db:recon`, `npm run db:recon:core`, `npm run db:recon:prod`
 - **Tài liệu tham chiếu chuẩn:** [`references/securities-domain-rules.md`](./securities-domain-rules.md)
+- **Bộ tri thức MDDS chi tiết (on-demand):**
+  - [Client Models V2/V3](timescale/01-client-models-v2-v3.md) — 29 bảng client model, enum INT, board grouping, snapshot, công thức dẫn xuất
+  - [Exchange Raw — MDDS FIX Realtime](timescale/02-exchange-raw-mdds-fix.md) — 30 MsgType / 33 bảng raw FIX (mô tả đầy đủ từng cột)
+  - [Exchange Raw — SFTP EOD](timescale/03-exchange-raw-sftp-eod.md) — 10 file SFTP / 11 bảng raw (spec v1.6)
 
 > [!CAUTION]
 > **QUY TẮC BẤT BIẾN VỀ TÊN BẢNG VS ID METABASE:**
@@ -41,18 +45,55 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 
 | Dữ Liệu Nghiệp Vụ | Bảng Ưu Tiên Số 1 (V3) | Bảng Dự Phòng (V2 Fallback) | Ghi Chú Nghiệp Vụ |
 | :--- | :--- | :--- | :--- |
-| **Khớp lệnh Tick Realtime** | `krx_mdds_v3_ticks` | `krx_mdds_v2_ticks` | v3 có thêm cấu trúc thông điệp chuẩn KRX mới |
-| **Khớp lệnh Tick Mở rộng** | `krx_mdds_v3_ticks_extra` | `ticks_statistic_daily_with_side_v2` | Phân loại lệnh mua/bán chủ động |
-| **Sổ lệnh Top 3/10 Giá** | `krx_mdds_v3_top_prices` | `krx_mdds_v2_top_prices` | Sổ lệnh tốt nhất mua/bán kèm snapshot |
-| **Đặc tả Mã Chứng Khoán** | `security_definition_v3` | `security_definitions` | Thông tin niêm yết, lô chẵn/lẻ, biên độ giá |
-| **Sự kiện Bảng Giao Dịch** | `krx_mdds_v3_board_events` | `krx_mdds_v2_board_events` | Cờ chuyển phiên ATO, Liên tục, ATC |
-| **Sự kiện Bảng Theo Từng Mã** | `krx_mdds_v3_symbol_board_events` | `krx_mdds_v2_symbol_board_events` | Cờ halt/suspend riêng từng mã |
-| **Chỉ số Thị Trường** | `krx_mdds_v3_market_indices` | `krx_mdds_v2_market_indices` | VN-Index, VN30, HNX-Index... |
-| **Giao Dịch Khối Ngoại** | `krx_mdds_v3_trading_foreign_investors` | `trading_result_of_foreign_investors` | Mua/bán ròng và room ngoại real-time |
-| **Giá Dự Kiến ATO/ATC** | `expected_price_v3` | *(Không có)* | Giá khớp dự kiến trong phiên định kỳ |
+| **Khớp lệnh Tick Realtime** | `krx_mdds_v3_ticks` | `krx_mdds_v2_ticks` | v3 thêm `highest_price/lowest_price/open_price`; **không có** `side`/`avg_price`/`board_id_original` (v2 ticks có `side` + `board_id_original`). Snapshot: `krx_mdds_v2_ticks_snapshots` |
+| **Khớp lệnh Tick Mở rộng** | `krx_mdds_v3_ticks_extra` | `ticks_statistic_daily_with_side_v2` | Phân loại lệnh mua/bán chủ động: `side` (BUY nếu `match_price ≥ best ask`, SELL nếu `≤ best bid`) và `avg_price` = `GrossTradeAmt / TotalVolumeTraded` (phái sinh chia thêm `contract_multiplier`). Snapshot: `krx_mdds_v3_ticks_extra_snapshots` |
+| **Sổ lệnh Top 3/10 Giá** | `krx_mdds_v3_top_prices` | `krx_mdds_v2_top_prices` | Sổ lệnh tốt nhất mua/bán dạng `bid`/`offer` jsonb. Snapshot: `krx_mdds_v3_top_price_snapshots` (V2: `krx_mdds_v2_top_price_snapshots`) |
+| **Đặc tả Mã Chứng Khoán** | `security_definition_v3` | `security_definitions` | Thông tin niêm yết, lô chẵn/lẻ, biên độ giá. Snapshot: `security_definition_snapshot_v3` |
+| **Sự kiện Bảng Giao Dịch** | `krx_mdds_v3_board_events` | `krx_mdds_v2_board_events` | Cờ chuyển phiên ATO, Liên tục, ATC. Snapshot: `krx_mdds_v3_board_event_snapshots` / `krx_mdds_v2_board_event_snapshots` |
+| **Sự kiện Bảng Theo Từng Mã** | `krx_mdds_v3_symbol_board_events` | `krx_mdds_v2_symbol_board_events` | Sự kiện phiên theo từng mã (nguồn `Security Status` có symbol) |
+| **Chỉ số Thị Trường** | `krx_mdds_v3_market_indices` | `krx_mdds_v2_market_indices` | VN-Index, VN30, HNX-Index... Snapshot: `krx_mdds_v3_market_index_snapshots` / `krx_mdds_v2_market_index_snapshots` |
+| **Giao Dịch Khối Ngoại** | `krx_mdds_v3_trading_foreign_investors` | `trading_result_of_foreign_investors` | Mua/bán ròng và room ngoại real-time (nguồn MT + MF) |
+| **Giá Dự Kiến ATO/ATC** | `expected_price_v3` | *(Không có)* | Gồm cả `close_price` (M8); snapshot `expected_price_v3_snapshots` |
 | **Giá Trần / Sàn / Tham Chiếu** | `security_definition_v3` | `krx_mdds_v2_stock_infos` | **Bảng v3** có `ceiling_price`, `floor_price`, `basic_price` (=ref) |
 | **Biểu đồ Nến (OHLC)** | *(Chưa có v3)* | `krx_mdds_v2_stock_ohlc` | **Dùng v2** cho nến cổ phiếu, index và phái sinh |
-| **Phiên giao dịch theo mã** | *(Chưa có v3)* | `krx_mdds_v2_symbol_trading_sessions` | **Dùng v2** để kiểm tra session theo symbol |
+| **Phiên giao dịch theo mã** | *(Chưa có v3)* | `krx_mdds_v2_symbol_trading_sessions` | **Dùng v2** để kiểm tra session theo symbol (snapshot: `krx_mdds_v2_symbol_trading_session_snapshots`) |
+
+---
+
+## 2.2. Data Lineage 73 Bảng & Schema Gotchas (MDDS)
+
+**Phạm vi tài liệu `market_data_schema_raw_and_models_EN.docx` (2026-12-25): 73 bảng = 65 bảng có định nghĩa cột + 8 bảng "Same structure"**
+- **Exchange raw — MDDS FIX realtime:** 30 MsgType → 33 bảng (chi tiết: [02-exchange-raw-mdds-fix.md](timescale/02-exchange-raw-mdds-fix.md))
+- **Exchange raw — SFTP EOD:** 10 file (spec v1.6) → 11 bảng, gồm `security_definition_internal` dựng từ `TRDGES0II10` + `TRDGES0II20` (chi tiết: [03-exchange-raw-sftp-eod.md](timescale/03-exchange-raw-sftp-eod.md))
+- **Client models:** 29 bảng = 14 V2 (DNSE web/app/price board) + 15 V3 (OpenAPI customers) (chi tiết: [01-client-models-v2-v3.md](timescale/01-client-models-v2-v3.md))
+- **45 bảng còn lại** trong 118 bảng là legacy/monitoring (`ticks`, `top_prices`, `stock_infos`, `stock_quote`, `pg_stat_*`, `trend_line_*`...) — chưa có mô tả cột chi tiết.
+
+**Lineage chính (raw → client model):**
+| Client model | Nguồn raw |
+| :--- | :--- |
+| `krx_mdds_v2_stock_infos` (+ snapshot) | Security Definition, Security Information Notification (M7), Open Interest (MA), Deem Trade Price (ME), Symbol Closing Information (M8), Price (X), Trading Result of Foreign Investors (MT), Foreigner Order Limit (MF) |
+| `security_definition_v3` (+ snapshot) | Security Definition (d) + M7 + MA |
+| `krx_mdds_v*_top_prices` / `*_ticks` / `*_ticks_extra` | Price (X) (+ system calculation: `side`, `avg_price` ở ticks_extra) |
+| `expected_price_v3` (+ snapshot) | Deem Trade Price (ME) + Symbol Closing Information (M8) |
+| `krx_mdds_v2_*ohlc*` | Aggregated from Price (ticks) |
+| `krx_mdds_v*_market_indices` (+ snapshot) | Index (M1) |
+| `krx_mdds_v*_board_events` (+ snapshot) | Security Status (f) — messages **without** symbol |
+| `krx_mdds_v*_symbol_board_events` | Security Status (f) — messages **with** symbol |
+| `krx_mdds_v3_trading_foreign_investors` | Trading Result of Foreign Investors (MT) + Foreigner Order Limit (MF) |
+
+**Schema Gotchas (bắt buộc nhớ khi viết SQL/assertion):**
+- **`symbol` khác bản chất giữa 2 lớp:** raw `symbol` = ISIN (thường), `ticker_code` = mã ngắn; client model `symbol` = ticker, `isin` = ISIN → JOIN chéo phải qua `security_definition_v3.isin`/`ticker_code` (hoặc `isin_map`), không JOIN trực tiếp `v3.symbol = raw.symbol`.
+- **Gộp board có chủ đích khác nhau:** `krx_mdds_v2_stock_infos` gộp `G1 = G1 + G7` và **tách `G3`**; Ticks/TopPrice/BoardEvent/SymbolBoardEvent gộp `G1 = G1 + G7 + G3`; chung: `G4` odd lot, `T1 = T1+T2+T3`, `T4 = T4+T6`; `board_id_original` chỉ có ở một số bảng V2.
+- **Kiểu dữ liệu:** raw dùng `text` cho `market_id`/`board_id`/`trading_session_id`; client model dùng INT (Protobuf enum). Ngoại lệ: `krx_mdds_v3_trading_foreign_investors.trading_session_id` là `text`; `krx_mdds_v3_trading_foreign_investors.*_traded_amount` là `bigint` (raw MT: `double precision`).
+- **Đơn vị đo raw vs client model (cổ phiếu/ETF — xác minh UAT 2026-10-23 HPG):** raw `prices` lưu giá **VNĐ** (21050), KL **cổ phiếu** (1.512.400), GTGD **VNĐ** (31.861.235.000); V3 ticks lưu giá **nghìn VNĐ** (21.05), KL **lô 10 CP** (151.240), GTGD **tỷ VNĐ** (31.861235). Quy đổi khi so sánh raw↔V3: giá `×1000`, KL `×10`, GTGD `×1e9` (xem `scripts/lib/recon-engine.js` cho KL; áp dụng mặc định cho cổ phiếu/ETF, sản phẩm khác cần kiểm tra hệ số).
+- **Enum INT client model** (spec MDDS KRX Confluence 2904293396): `market_id`: BDO=1, BDX=2, DVX=3, HCX=4, RPO=5, STO=6, STX=7, UPX=8 · `trading_session_id`: 10→2 (ATO), 30→6 (ATC), 40→7 (Continuous), 80→12 (PCA), 90→13 (Halt), 99→14 (Board Closing) · `event_id`: `BOARD_EVENT_ID_*` (AA1=1 ... GT1=30) — mô tả "3 ký tự" trong docx là mã nguồn Sở. Bảng đầy đủ: [01-client-models-v2-v3.md](timescale/01-client-models-v2-v3.md#enum-int-client-models).
+- **Công thức:** `side` (BUY nếu `match_price ≥ latest best ask`; SELL nếu `match_price ≤ latest best bid`); `avg_price` = `GrossTradeAmt / TotalVolumeTraded` (phái sinh chia thêm `contract_multiplier`); `Current Room = Total Room − Foreigner Holding Shares`; `foreigner_buy_possible_quantity` = Total Room, `foreigner_order_limit_quantity` = Current Room.
+- **OHLC `resolution` (giá trị thực trên UAT):** `MIN1, MIN3, MIN5, MIN15, MIN30, HOUR1, DAY, WEEK` (docx ghi `1m, 3m...`; docs enum ghi `1, 3...` — luôn dùng giá trị UAT).
+- **`index_type_code` (UAT):** 001=VNINDEX, 002=HNX, 100=HNX30, 101=VN30, 151=VNXALLSHARE, 301=UPCOM.
+- **Snapshot:** 14 bảng snapshot trong docx + 2 bảng V2 ngoài phạm vi (`krx_mdds_v2_top_price_snapshots`, `krx_mdds_v2_symbol_trading_session_snapshots`) — luôn là "latest record per key".
+- **Docx thiếu 4 cột so với UAT:** `prices.created_date`, `disclosures.body`, `instrument_sbrs.representative_symbol_code`, `security_definition_v3.sector_type_code` (snapshot v3 tương ứng 19 cột).
+- **Mô tả enum bị cắt `…` (117/1.005 ô):** giữ nguyên phần có, không tự đoán phần sau dấu `…`; đối chiếu enum nội bộ/spec khi cần.
+- **Typo tên cột thật trên DB (giữ nguyên khi viết SQL):** `symbol_trading_santion_status_code` (raw `security_definition*`), `redumption_date` (raw/`krx_mdds_v2_stock_infos`), `et_fi_navs`, `et_fi_indices`, `contauct_acc_trd_vol/val`, `blk_trd_acc_trd_vol/val`.
 
 ---
 
@@ -112,8 +153,8 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 | 5 | `instrument_sbrs` | `78323` | 82 | instrument_sbrs |
 | 6 | `security_definition_internal` | `86075` | 48 | security_definition_internal |
 | 7 | `security_definition_snapshot` | `78277` | 48 | security_definition_snapshot |
-| 8 | `security_definition_snapshot_v3` | `89302` | 18 | security_definition_snapshot_v3 |
-| 9 | `security_definition_v3` | `77534` | 18 | security_definition_v3 |
+| 8 | `security_definition_snapshot_v3` | `89302` | 19 | security_definition_snapshot_v3 |
+| 9 | `security_definition_v3` | `77534` | 19 | security_definition_v3 |
 | 10 | `security_definitions` | `82602` | 48 | security_definitions |
 | 11 | `security_information_notifications` | `82627` | 12 | security_information_notifications |
 | 12 | `security_statuses` | `78896` | 10 | security_statuses |
@@ -157,19 +198,18 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 
 ---
 
-### Thị Trường Phái Sinh (Derivatives) (9 bảng)
+### Thị Trường Phái Sinh (Derivatives) (8 bảng)
 
 | STT | Tên Bảng | ID Metabase | Số Cột | Tên Hiển Thị |
 | :---: | :--- | :---: | :---: | :--- |
-| 1 | `change_of_contracts` | `87554` | 19 | change_of_contracts |
-| 2 | `derivative_price` | `79717` | 24 | derivative_price |
-| 3 | `derivative_stock_info_hist` | `78376` | 34 | derivative_stock_info_hist |
-| 4 | `derivative_stock_infos` | `87092` | 33 | derivative_stock_infos |
-| 5 | `difference_derivative_and_index` | `79354` | 7 | difference_derivative_and_index |
-| 6 | `drv_product_events` | `78227` | 6 | drv_product_events |
-| 7 | `instrument_derivatives` | `75972` | 48 | instrument_derivatives |
-| 8 | `krx_mdds_v2_derivative_stock_ohlc` | `81034` | 10 | krx_mdds_v2_derivative_stock_ohlc |
-| 9 | `open_interests` | `81594` | 6 | open_interests |
+| 1 | `derivative_price` | `79717` | 24 | derivative_price |
+| 2 | `derivative_stock_info_hist` | `78376` | 34 | derivative_stock_info_hist |
+| 3 | `derivative_stock_infos` | `87092` | 33 | derivative_stock_infos |
+| 4 | `difference_derivative_and_index` | `79354` | 7 | difference_derivative_and_index |
+| 5 | `drv_product_events` | `78227` | 6 | drv_product_events |
+| 6 | `instrument_derivatives` | `75972` | 48 | instrument_derivatives |
+| 7 | `krx_mdds_v2_derivative_stock_ohlc` | `81034` | 10 | krx_mdds_v2_derivative_stock_ohlc |
+| 8 | `open_interests` | `81594` | 6 | open_interests |
 
 ---
 
@@ -225,25 +265,26 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 
 ---
 
-### Lịch Giao Dịch & Sự Kiện Quyền (15 bảng)
+### Lịch Giao Dịch, Sự Kiện Quyền & REPO (16 bảng)
 
 | STT | Tên Bảng | ID Metabase | Số Cột | Tên Hiển Thị |
 | :---: | :--- | :---: | :---: | :--- |
-| 1 | `coupon_payment_dates` | `87188` | 11 | coupon_payment_dates |
-| 2 | `disclosures` | `80121` | 15 | disclosures |
-| 3 | `drv_product_events` | `78227` | 6 | drv_product_events |
-| 4 | `events` | `81644` | 1 | events |
-| 5 | `events_view` | `75198` | 22 | events_view |
-| 6 | `holidays` | `78934` | 7 | holidays |
-| 7 | `krx_mdds_v2_board_event_snapshots` | `78438` | 7 | krx_mdds_v2_board_event_snapshots |
-| 8 | `krx_mdds_v2_board_events` | `83685` | 7 | krx_mdds_v2_board_events |
-| 9 | `krx_mdds_v2_symbol_board_events` | `79543` | 7 | krx_mdds_v2_symbol_board_events |
-| 10 | `krx_mdds_v3_board_event_snapshots` | `90996` | 7 | krx_mdds_v3_board_event_snapshots |
-| 11 | `krx_mdds_v3_board_events` | `90995` | 7 | krx_mdds_v3_board_events |
-| 12 | `krx_mdds_v3_symbol_board_events` | `90997` | 7 | krx_mdds_v3_symbol_board_events |
-| 13 | `search_events` | `87730` | 3 | search_events |
-| 14 | `symbol_events` | `74833` | 7 | symbol_events |
-| 15 | `trading_schedules` | `76986` | 8 | trading_schedules |
+| 1 | `change_of_contracts` | `87554` | 19 | change_of_contracts |
+| 2 | `coupon_payment_dates` | `87188` | 11 | coupon_payment_dates |
+| 3 | `disclosures` | `80121` | 15 | disclosures |
+| 4 | `drv_product_events` | `78227` | 6 | drv_product_events |
+| 5 | `events` | `81644` | 1 | events |
+| 6 | `events_view` | `75198` | 22 | events_view |
+| 7 | `holidays` | `78934` | 7 | holidays |
+| 8 | `krx_mdds_v2_board_event_snapshots` | `78438` | 7 | krx_mdds_v2_board_event_snapshots |
+| 9 | `krx_mdds_v2_board_events` | `83685` | 7 | krx_mdds_v2_board_events |
+| 10 | `krx_mdds_v2_symbol_board_events` | `79543` | 7 | krx_mdds_v2_symbol_board_events |
+| 11 | `krx_mdds_v3_board_event_snapshots` | `90996` | 7 | krx_mdds_v3_board_event_snapshots |
+| 12 | `krx_mdds_v3_board_events` | `90995` | 7 | krx_mdds_v3_board_events |
+| 13 | `krx_mdds_v3_symbol_board_events` | `90997` | 7 | krx_mdds_v3_symbol_board_events |
+| 14 | `search_events` | `87730` | 3 | search_events |
+| 15 | `symbol_events` | `74833` | 7 | symbol_events |
+| 16 | `trading_schedules` | `76986` | 8 | trading_schedules |
 
 ---
 
@@ -301,8 +342,9 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 | 16 | `symbol_trading_sanction_status_code` | `int4` | `type/Integer` | - |
 | 17 | `final_trade_date` | `timestamptz` | `type/DateTimeWithLocalTZ` | - |
 | 18 | `listing_date` | `timestamptz` | `type/DateTimeWithLocalTZ` | - |
+| 19 | `sector_type_code` | `varchar` | `type/Text` | - |
 
-#### Cấu trúc bảng: `krx_mdds_v3_ticks` (ID: 89304)
+#### Cấu trúc bảng: `krx_mdds_v3_ticks` (ID: 81368)
 
 | STT | Tên Cột (Column) | Kiểu Dữ Liệu | Base Type | Khóa (PK/FK) |
 | :---: | :--- | :--- | :--- | :---: |
@@ -321,7 +363,7 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 | 13 | `open_price` | `float8` | `type/Float` | - |
 | 14 | `created_date` | `timestamptz` | `type/DateTimeWithLocalTZ` | - |
 
-#### Cấu trúc bảng: `krx_mdds_v3_ticks_extra` (ID: 89305)
+#### Cấu trúc bảng: `krx_mdds_v3_ticks_extra` (ID: 84710)
 
 | STT | Tên Cột (Column) | Kiểu Dữ Liệu | Base Type | Khóa (PK/FK) |
 | :---: | :--- | :--- | :--- | :---: |
@@ -343,7 +385,7 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 | 16 | `open_price` | `float8` | `type/Float` | - |
 | 17 | `created_date` | `timestamptz` | `type/DateTimeWithLocalTZ` | - |
 
-#### Cấu trúc bảng: `krx_mdds_v3_top_prices` (ID: 89307)
+#### Cấu trúc bảng: `krx_mdds_v3_top_prices` (ID: 74604)
 
 | STT | Tên Cột (Column) | Kiểu Dữ Liệu | Base Type | Khóa (PK/FK) |
 | :---: | :--- | :--- | :--- | :---: |
@@ -489,7 +531,7 @@ node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_
 
 ---
 
-### 4.3. Bảng Dự Phòng Thế Hệ Cũ (V2 Fallback Tables)
+### 4.3. Client Models V2 (DNSE Web/App/Price Board) — dùng khi không có bảng V3 tương ứng
 
 #### Cấu trúc bảng: `krx_mdds_v2_ticks` (ID: 87224)
 
