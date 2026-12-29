@@ -2,7 +2,7 @@
 /**
  * build-codex-metadata.js
  *
- * Tự động sinh `agents/openai.yaml` cho toàn bộ 31 skills trong `plugins/<plugin>/skills/<skill>/`
+ * Tự động sinh `agents/openai.yaml` cho toàn bộ 32 skills trong `plugins/<plugin>/skills/<skill>/`
  * theo chuẩn OpenAI Codex (`skill-creator/references/openai_yaml.md`).
  *
  * Với `--normalize`: chuẩn hóa frontmatter `SKILL.md` (chuyển `trigger` và `disable-auto-invoke`

@@ -4,4 +4,5 @@
 - Review/Sec/Perf: /cr-review | /cr-code-simplify | /security-audit | /webperf-audit
 - Scrum & Ops: /sm-sprint-planning | /sm-daily-standup | /sm-impediment-triage | /sm-sprint-retrospective | /sync | /db-recon
 - Core/Meta: /save-checkpoint | /load-checkpoint | /learn | meta-cross-validation | meta-context
+- Data/Metric: .agents/rules/data-tracking-guidelines.md → references/data-analytics-guidelines.md (metric/KR, research, dashboard, A/B test)
 <SUBAGENT-STOP>Nếu là subagent thực thi tác vụ hẹp, bỏ qua bảng định tuyến này và tập trung 100% vào prompt được giao.</SUBAGENT-STOP>

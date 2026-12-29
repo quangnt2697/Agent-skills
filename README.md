@@ -13,7 +13,7 @@ Bộ sưu tập kỹ năng (skills) cấp sản xuất cho AI coding agents, chu
 ### 1. BA/PO — Business Analyst / Product Owner (`plugins/ba-po`)
 Chuyên gia phân tích nghiệp vụ, làm rõ yêu cầu, viết đặc tả, và ưu tiên backlog.
 
-**10 skills:** Import Jira/Confluence, phỏng vấn stakeholders, viết User Stories, phân tích gaps, ưu tiên backlog, tinh chỉnh backlog, mô hình hóa quy trình, thiết kế sơ đồ & mockup giao diện Prod-Twin, v.v.
+**11 skills:** Import Jira/Confluence, phỏng vấn stakeholders, viết User Stories, phân tích gaps, ưu tiên backlog, tinh chỉnh backlog, mô hình hóa quy trình, thiết kế sơ đồ & mockup giao diện Prod-Twin, thiết kế Client Tracking Snowplow/Iglu & Data Analytics, v.v.
 
 ### 2. QA/SDET — Quality Assurance / Test Engineer (`plugins/qa`)
 Chuyên gia kiểm thử, thiết kế test cases, automation testing, và đảm bảo chất lượng.
@@ -85,7 +85,7 @@ cp .env.example .env
 cp config/projects.json.example config/projects.json
 cp config/sm-config.example.yaml config/sm-config.yaml
 
-# 4. Bật Colima, nạp CA doanh nghiệp, khởi chạy Host Runner Bridge & n8n Container (19 workflows)
+# 4. Bật Colima, nạp CA doanh nghiệp, khởi chạy Host Runner Bridge & n8n Container (17 workflows)
 npm run n8n:setup
 npm run bridge:status   # Kiểm tra Host Runner Bridge đang chạy trên cổng 5680
 
@@ -140,7 +140,7 @@ agent-skills/
 ├── config/                     → Tập trung file cấu hình hệ thống (projects.json, sm-config.yaml)
 ├── plugins/                    → Chứa các plugin chuyên biệt (6 plugins)
 │   ├── core/                   → Meta-skills, shared commands (/sync, /learn, /e2e-delivery)
-│   ├── ba-po/                  → BA/PO persona & skills (10 skills)
+│   ├── ba-po/                  → BA/PO persona & skills (11 skills)
 │   ├── qa/                     → QA persona & skills (6 skills)
 │   ├── code-reviewer/          → Code Reviewer + Security Audit + Webperf (4 skills)
 │   ├── scrum-master/           → Scrum Master persona & skills (4 skills)
@@ -356,6 +356,10 @@ Mặc định dừng sau mỗi artifact (Single-Task Hard Stop). Chuỗi tự đ
 - Clear commit messages với Co-Authored-By
 
 Xem: [.agents/rules/git-workflow.md](.agents/rules/git-workflow.md)
+
+### 5. Data Tracking & Analytics
+- Task thiết kế metric/KR, phân tích dữ liệu, dashboard, A/B test tuân thủ [.agents/rules/data-tracking-guidelines.md](.agents/rules/data-tracking-guidelines.md) và tra cứu on-demand [references/data-analytics-guidelines.md](references/data-analytics-guidelines.md).
+- Client Event Tracking (Snowplow/Iglu `io_encapital_*`) dùng skill `ba-design-tracking`; Data Analytics dùng Research Template 5 mục lưu tại `trace/`.
 
 ---
 

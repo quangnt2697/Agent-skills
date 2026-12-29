@@ -8,7 +8,7 @@ Cảm ơn bạn đã đóng góp cho **agent-skills**! Tài liệu này quy đ�
 
 Repository cung cấp hệ thống kỹ năng (Skills), lệnh tắt (Slash Commands), luật vận hành (Core Rules) và luồng tự động hóa (n8n Fast-Path) cấp sản xuất cho AI Agent (**Google Antigravity IDE / Gemini CLI, Claude Code, OpenAI Codex CLI/App & ChatGPT Projects/Custom GPTs**) trong lĩnh vực **Tài chính — Chứng khoán (KRX)**.
 
-Hệ thống được module hóa thành **6 Plugins (31 Skills, 30 Slash Commands, 6 Personas)**:
+Hệ thống được module hóa thành **6 Plugins (32 Skills, 30 Slash Commands, 6 Personas)**:
 
 | Plugin | Vị trí | Số lượng Skills | Phạm vi chuyên môn cốt lõi |
 |---|---|:---:|---|
@@ -114,7 +114,7 @@ Trước khi tạo Merge Request hoặc merge vào `main`, lệnh `npm test` (ba
 ## 4. Quy Tắc Quản Trị Luật (`.agents/rules/`) & Ranh Giới Workspace
 
 1. **Single Source of Truth cho Rules:**
-   - Thư mục `.agents/rules/` là nơi duy nhất lưu trữ và chỉnh sửa các luật cốt lõi (`git-workflow.md`, `workspace-paths.md`, `grounding-contract.md`, `autonomy-contract.md`, `action-first-adhd.md`, `confidence-level.md`, `skills-contributing.md`).
+   - Thư mục `.agents/rules/` là nơi duy nhất lưu trữ và chỉnh sửa các luật cốt lõi (`git-workflow.md`, `workspace-paths.md`, `grounding-contract.md`, `autonomy-contract.md`, `action-first-adhd.md`, `confidence-level.md`, `skills-contributing.md`, `data-tracking-guidelines.md`).
    - Thư mục `.claude/rules` là **Symbolic Link** trỏ trực tiếp sang `../.agents/rules`, và `~/.codex/AGENTS.md` được symlink tới `AGENTS.md` bởi `npm run setup:codex`. Mọi chỉnh sửa trong `.agents/rules/` và `AGENTS.md` sẽ có hiệu lực đồng bộ cho Antigravity, Gemini CLI, Claude Code và OpenAI Codex.
 
 2. **Ranh giới Output Artifacts (`workspace/`):**

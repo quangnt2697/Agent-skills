@@ -32,12 +32,13 @@ workspace/issues/{issueKey}/
 ├── tech/                           # Kế hoạch kỹ thuật: tech-spec.md, plan.md, todo.md, diagrams/
 ├── test/                           # QA: fixtures/, checklist.md, {issueKey}.feature, steps/,
 │                                   #     result/{junit.xml,report.{html,md},summary.md,test-output.log,coverage/,screenshots/}
-└── trace/                          # meta-cross-validation: matrix.md, gaps.md
+└── trace/                          # meta-cross-validation: matrix.md, gaps.md;
+                                    # data analytics/research: research-report.md (nếu có)
 ```
 
 ### Sprint & Adhoc & Archive
 - **Sprint:** `workspace/sprints/{sprintId}/` gồm `tech/sprint-plan.md` và `trace/{daily-standup-report,blockers-triage,sprint-retrospective-report}.md`.
-- **Adhoc:** `workspace/adhoc/{slug}/trace/{code-review-report,security-audit-report,webperf-report,review-report}.md` (hoặc `database/`, `reports/`).
+- **Adhoc:** `workspace/adhoc/{slug}/trace/{code-review-report,security-audit-report,webperf-report,review-report,research-report}.md` (hoặc `database/`, `reports/`).
 - **Archive (> 30 ngày):** `workspace/archive/{issueKey}/` qua `npm run workspace:archive`.
 - **Dọn nháp sau push Jira:** `npm run workspace:clean [issueKey]` (giữ `refined.md`, `final.md`, `testability-manifest.json`, `mockup-decision.json`, `design-system.json`, `design-tokens.css`, `asis-inventory.*`, `tracking-plan.json`, `diagrams/`, `source/` mới nhất; xóa nháp/adf.json/.scratch).
 

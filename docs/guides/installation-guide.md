@@ -71,7 +71,7 @@ npm run setup:mac
 2. Tạo sẵn các file cấu hình cá nhân (`.env`, `config/projects.json`, `config/sm-config.yaml`) từ file mẫu.
 3. Cài đặt thư viện của dự án (`npm install`).
 4. Bật máy ảo `Colima`, tự động nạp chứng chỉ bảo mật mạng công ty từ macOS Keychain vào Colima VM và `.n8n-data/corporate-ca.pem` (`NODE_EXTRA_CA_CERTS`) để tránh lỗi TLS `x509`.
-5. Khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`), container `agent-skills-n8n` và **tự động nạp + bật (`Active = ON`) toàn bộ 19 workflows**, kèm cấu hình LaunchAgent tự khởi động trên macOS.
+5. Khởi chạy **Host Runner Bridge** (`127.0.0.1:5680`), container `agent-skills-n8n` và **tự động nạp + bật (`Active = ON`) toàn bộ 17 workflows**, kèm cấu hình LaunchAgent tự khởi động trên macOS.
 6. Tự động cài đặt toàn bộ 32 kỹ năng vào cả 3 nền tảng AI trên máy: **Google Antigravity / Gemini CLI** (`npm run setup:agy`), **Claude Code** (`npm run setup:claude`) và **OpenAI Codex** (`npm run setup:codex`).
 
 👉 *Sau khi chạy xong Tùy chọn A, bạn chỉ cần xem tiếp **Mục 1.3 (Điền thông tin vào file `.env`)** bên dưới.*
@@ -115,7 +115,7 @@ Sau khi lưu file `.env`, chạy lệnh sau:
 ```bash
 npm run n8n:setup
 ```
-*(Lệnh này sẽ tự động bật máy ảo Colima, nạp chứng chỉ mạng công ty, tải container `agent-skills-n8n` và kích hoạt sẵn 19 workflows).*
+*(Lệnh này sẽ tự động bật máy ảo Colima, nạp chứng chỉ mạng công ty, tải container `agent-skills-n8n` và kích hoạt sẵn 17 workflows).*
 
 > 💡 **Lưu ý:** Ở những lần sau, hoặc mỗi khi bạn vừa sửa nội dung file `.env`, chỉ cần chạy lệnh ngắn gọn:
 > ```bash
@@ -167,13 +167,15 @@ Lệnh này (idempotent, `setup:mac` đã chạy sẵn) làm 2 việc:
 1. Tạo symlink `~/.claude/skills/agent-skills` → thư mục repo. Claude Code nạp nó như plugin `agent-skills@skills-dir` ở **mọi project**, gồm 32 skills, 30 slash commands và 6 subagents (`agent-skills:ba-po`, `agent-skills:qa`, `agent-skills:code-reviewer`…).
 2. Ghi `env.AGENT_SKILLS_HOME` vào `~/.claude/settings.json` để skill gọi được script của repo (`node ${AGENT_SKILLS_HOME}/scripts/...`) từ bất kỳ thư mục làm việc nào. Bản sao lưu: `settings.json.agent-skills.bak`.
 
+Tùy chọn `npm run setup:claude -- --with-rules`: tạo thêm symlink `~/.claude/rules/agent-skills` → `.agents/rules` để 8 rule always-on có hiệu lực ở mọi project; nếu đã có thư mục rules thật của user thì script dừng, không ghi đè.
+
 Vì là symlink nên **sửa nội dung skill hoặc `git pull` trong repo là có hiệu lực ngay** ở mọi project (phiên mới). Thêm/xoá skill thì gõ `/reload-plugins` trong phiên đang mở. Gỡ bỏ: `npm run unlink:claude`.
 
 ### 2.3. OpenAI Codex CLI / App (toàn máy, tự cập nhật qua symlink)
 ```bash
 npm run setup:codex
 ```
-1. Tạo 31 symlink trực tiếp từ `plugins/*/skills/*` vào `~/.codex/skills/` (giữ nguyên độ sâu 4 cấp thực tế để mọi liên kết `../../../../references/...` hoạt động chính xác).
+1. Tạo 32 symlink trực tiếp từ `plugins/*/skills/*` vào `~/.codex/skills/` (giữ nguyên độ sâu 4 cấp thực tế để mọi liên kết `../../../../references/...` hoạt động chính xác).
 2. Symlink `AGENTS.md` sang `~/.codex/AGENTS.md` và ghi `AGENT_SKILLS_HOME`, tự động bật `[sandbox_workspace_write] network_access = true` (cho phép gọi n8n `localhost:5678` & Host Runner Bridge `127.0.0.1:5680` mà không cần Full Access) + 6 Agent Roles (`ba_po`, `qa`, `code_reviewer`, `security_auditor`, `webperf_auditor`, `scrum_master` — Tier 1 ép `sandbox_mode = "read-only"`) vào `~/.codex/config.toml`.
 3. Tự động cài đặt/merge 4 Lifecycle Hooks bảo vệ (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) vào `~/.codex/hooks.json` kèm đường dẫn tuyệt đối (dùng `npm run setup:codex -- --no-hooks` nếu chỉ muốn cài skills + `AGENTS.md`).
 4. Gõ `$skill-name` (ví dụ `$ba-spec`, `$qa-test-design`) trong Codex để kích hoạt. Gỡ bỏ: `npm run unlink:codex`. Xem chi tiết cấu hình nâng cao & ChatGPT tại [codex-and-chatgpt-guide.md](codex-and-chatgpt-guide.md).
@@ -316,7 +318,7 @@ ln -s /path/to/agent-skills/plugins/qa /path/to/my-microservice/.agents/plugins/
 | Sửa `.env` nhưng không có tác dụng | Container n8n chưa nạp lại cấu hình | Chạy `npm run n8n:up` (hoặc `docker-compose up -d`) để cập nhật container |
 | Agent không thấy skills mới sau `git pull` | Chưa đồng bộ bản sao vào Antigravity | Antigravity / Gemini CLI: chạy `npm run setup:agy` rồi khởi động lại IDE. Claude Code: gõ `/reload-plugins`. Codex: mở phiên mới |
 | Claude Code ở project khác không thấy skill | Chưa chạy setup Claude | Chạy `npm run setup:claude`, rồi mở phiên mới. Kiểm tra: `claude plugin list` phải có `agent-skills@skills-dir ✔ loaded` |
-| Codex ở project khác không thấy skill | Chưa chạy setup Codex | Chạy `npm run setup:codex`, rồi mở phiên mới. Kiểm tra: `ls ~/.codex/skills` có đủ 31 symlinks |
+| Codex ở project khác không thấy skill | Chưa chạy setup Codex | Chạy `npm run setup:codex`, rồi mở phiên mới. Kiểm tra: `ls ~/.codex/skills` có đủ 32 symlinks |
 | Skill báo `No such file` khi gọi script ở project khác | Thiếu `AGENT_SKILLS_HOME` | Chạy `npm run setup:claude` (cho Claude) hoặc `npm run setup:codex` (cho Codex) rồi mở phiên mới |
 
 ---
@@ -329,7 +331,7 @@ Tất cả các lệnh đều được tích hợp sẵn qua hệ thống `npm r
 |---|---|
 | `npm run setup:agy` / `npm run unlink:agy` | Cài đặt / gỡ bỏ 6 plugins & rules vào `~/.gemini/config/` cho **Google Antigravity IDE & Gemini CLI** |
 | `npm run setup:claude` / `npm run unlink:claude` | Cài đặt / gỡ bỏ symlink `agent-skills` vào `~/.claude/` cho **Claude Code** |
-| `npm run setup:codex` / `npm run unlink:codex` | Cài đặt / gỡ bỏ 31 skill symlinks, `AGENTS.md`, 6 Agent Roles & `hooks.json` vào `~/.codex/` cho **OpenAI Codex CLI & App** |
+| `npm run setup:codex` / `npm run unlink:codex` | Cài đặt / gỡ bỏ 32 skill symlinks, `AGENTS.md`, 6 Agent Roles & `hooks.json` vào `~/.codex/` cho **OpenAI Codex CLI & App** |
 | `npm run chatgpt:export` | Đóng gói 7 file tri thức vào `dist/chatgpt/` cho **ChatGPT Projects & Custom GPTs** |
 | `npm run autostart:on` | Cài đặt & kích hoạt LaunchAgent tự bật Colima + n8n khi login macOS |
 | `npm run autostart:status` | Kiểm tra trạng thái LaunchAgent, Colima, n8n và Standup hôm nay |
@@ -337,12 +339,12 @@ Tất cả các lệnh đều được tích hợp sẵn qua hệ thống `npm r
 | `npm run colima:start` | Khởi động máy ảo Colima (`--cpu 2 --memory 2 --disk 20`) |
 | `npm run colima:status` | Kiểm tra trạng thái máy ảo Colima |
 | `npm run colima:stop` | Dừng máy ảo Colima (giải phóng hoàn toàn RAM) |
-| `npm run n8n:setup` | Thiết lập tự động Colima + CA doanh nghiệp + Host Runner Bridge + Container n8n + Nạp 19 workflows |
-| `npm run n8n:up` | Khởi động Host Runner Bridge + container `agent-skills-n8n` & nạp + kích hoạt (`active = 1`) 19 workflows |
+| `npm run n8n:setup` | Thiết lập tự động Colima + CA doanh nghiệp + Host Runner Bridge + Container n8n + Nạp 17 workflows |
+| `npm run n8n:up` | Khởi động Host Runner Bridge + container `agent-skills-n8n` & nạp + kích hoạt (`active = 1`) 17 workflows |
 | `npm run bridge:start` / `:status` / `:stop` | Khởi động / kiểm tra / dừng **Host Runner Bridge** (`127.0.0.1:5680`) |
 | `npm run n8n:logs` | Xem Logs thời gian thực của container `agent-skills-n8n` |
 | `npm run n8n:down` | Dừng và gỡ container `agent-skills-n8n` (dữ liệu vẫn giữ nguyên trong `.n8n-data/`) |
-| `npm run n8n:sync-nodes` | Đồng bộ 36 code nodes từ `scripts/n8n-nodes/` vào các file JSON trong `n8n-workflows/` |
+| `npm run n8n:sync-nodes` | Đồng bộ 33 code nodes từ `scripts/n8n-nodes/` vào các file JSON trong `n8n-workflows/` |
 | `npm run n8n:export` | Xuất workflows từ container n8n ra lại thư mục `n8n-workflows/` theo phân loại |
 | `npm run plugin:export -- --plugin <id>` | Xuất plugin độc lập cho các microservice bên ngoài |
 

@@ -44,8 +44,9 @@ Các workflow n8n được lưu trữ mẫu tại thư mục `n8n-workflows/`. K
 | `/webhook/securities-rule-matrix` | `POST` | QA | Lấy ma trận loại lệnh hợp lệ và bảng Examples tham số hóa đa sàn | `{"marketId": "STO", "boardId": "G1", "symbol": "SSI", "adminStatus": "CR"}` | `{"allowedOrders", "disallowedOrders", "isMtlFiltered", "multiSymbolExamples"}` |
 | `/webhook/qa-domain-lint` | `POST` | QA | Kiểm định kịch bản Gherkin (.feature) tuân thủ quy tắc nghiệp vụ chứng khoán | `{"issueKey": "STK-100", "gherkinContent": "..."}` | `{"valid", "errorCount", "errors", "warnings", "checkedRules"}` |
 | `/webhook/metabase-query` | `POST` | Data / All | Thực thi query SQL lên Metabase TimescaleDB UAT | `{"databaseId": 2, "sql": "..."}` | `{"rows": [...], "rowCount": 10}` |
-| `/webhook/db-recon-core` | `POST` | Data / Recon | Quét và đối chiếu sai lệch dữ liệu KRX MDDS TimescaleDB theo topic | `{"topic": "orderbook", "symbol": "SSI"}` | `{"topic", "discrepancies", "status"}` |
+| `/webhook/securities-domain-engine` | `POST` | QA | Tra cứu ma trận loại lệnh hợp lệ/bị cấm theo sàn, phiên, cờ SI (`getRuleMatrix`) | `{"action": "getRuleMatrix", "marketId": "STO", "boardId": "G1", "symbol": "SSI", "adminStatus": "CR"}` | `{"allowedOrders", "disallowedOrders", "isMtlFiltered", "multiSymbolExamples"}` |
 | `/webhook/workspace-resolve` | `POST` | Core / All | Phân giải đường dẫn workspace cục bộ của issue hoặc sprint | `{"issueKey": "STK-100"}` | `{"issueKey", "workspacePath", "exists"}` |
+| `/webhook/repo-sync` | `POST` | Ops / All | Kích hoạt đồng bộ mã nguồn các repo nội bộ qua Host Bridge | `{}` | `{"success", "summary"}` |
 | `/webhook/sm-standup` | `POST` | Scrum Master | Lấy báo cáo Standup tiến độ Sprint để lưu file trace/ | `{}` | `{"reportText", "totalIssues", "stuckCount"}` |
 | `/webhook/jira-my-tasks-poll` | `POST` | All | Kích hoạt quét thủ công các task Jira được phân công cho người dùng | `{}` | `{"polled": true, "count": 2}` |
 | `/webhook/agent-trigger-skill` | `GET/POST` | All | Nhận action link click từ Slack, tự đóng tab trình duyệt, kích hoạt skill và gửi kết quả/lỗi về Slack | `{"skill": "ba-spec", "issueKey": "G3PTP-17396"}` | `HTML auto-close tab (200 OK)` |
@@ -191,7 +192,7 @@ Dự án đóng gói sẵn môi trường n8n trong [`docker-compose.yml`](../..
    ```bash
    npm run colima:start
    ```
-3. **Khởi động Host Runner Bridge + container n8n & tự động nạp + kích hoạt (`active = 1`) toàn bộ 19 workflows:**
+3. **Khởi động Host Runner Bridge + container n8n & tự động nạp + kích hoạt (`active = 1`) toàn bộ 17 workflows:**
    ```bash
    npm run n8n:up
    npm run bridge:status      # Hoặc quản lý riêng: npm run bridge:start / npm run bridge:stop
@@ -202,7 +203,7 @@ Dự án đóng gói sẵn môi trường n8n trong [`docker-compose.yml`](../..
    npm run n8n:logs
    npm run n8n:down
    ```
-5. **Đồng bộ 36 code nodes từ `scripts/n8n-nodes/` vào `n8n-workflows/` sau khi chỉnh sửa logic node:**
+5. **Đồng bộ 33 code nodes từ `scripts/n8n-nodes/` vào `n8n-workflows/` sau khi chỉnh sửa logic node:**
    ```bash
    npm run n8n:sync-nodes && npm run n8n:up
    ```

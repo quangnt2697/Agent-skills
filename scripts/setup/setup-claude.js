@@ -4,8 +4,9 @@
  * Cài / gỡ agent-skills cho Claude Code ở phạm vi user (mọi project trên máy).
  *
  * Cách dùng:
- *   node scripts/setup/setup-claude.js            # Cài (idempotent, chạy lại bao nhiêu lần cũng được)
- *   node scripts/setup/setup-claude.js --unlink   # Gỡ
+ *   node scripts/setup/setup-claude.js                # Cài (idempotent, chạy lại bao nhiêu lần cũng được)
+ *   node scripts/setup/setup-claude.js --with-rules   # Cài kèm symlink rules → <claude-config>/rules/agent-skills
+ *   node scripts/setup/setup-claude.js --unlink       # Gỡ
  *
  * Cơ chế:
  *   1. Symlink  <claude-config>/skills/agent-skills  ->  thư mục repo này.
@@ -14,6 +15,8 @@
  *      có hiệu lực ngay ở mọi project, không cần lệnh cập nhật.
  *   2. Ghi env.AGENT_SKILLS_HOME vào <claude-config>/settings.json để skill gọi
  *      được script của repo (node scripts/..., bash plugins/...) từ bất kỳ cwd nào.
+ *   3. (Tùy chọn --with-rules) Symlink <claude-config>/rules/agent-skills -> .agents/rules
+ *      để 8 rule always-on có hiệu lực ở mọi project; không ghi đè rule riêng của user.
  *
  * <claude-config> là $CLAUDE_CONFIG_DIR nếu có, mặc định ~/.claude.
  */
@@ -30,10 +33,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = fs.realpathSync(path.resolve(__dirname, '..', '..'));
 
 const isUnlink = process.argv.includes('--unlink');
+const withRules = process.argv.includes('--with-rules');
 const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const skillsDir = path.join(configDir, 'skills');
 const linkPath = path.join(skillsDir, PLUGIN_LINK_NAME);
 const settingsPath = path.join(configDir, 'settings.json');
+const rulesDir = path.join(configDir, 'rules');
+const rulesLinkPath = path.join(rulesDir, PLUGIN_LINK_NAME);
+const rulesSource = path.join(projectRoot, '.agents', 'rules');
 
 function fail(message) {
   console.error(`❌ ${message}`);
@@ -59,18 +66,18 @@ function writeSettings(settings) {
   fs.renameSync(tmp, settingsPath);
 }
 
-function linkTarget() {
-  const stat = fs.lstatSync(linkPath, { throwIfNoEntry: false });
+function inspectLink(target) {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
   if (!stat) return { kind: 'missing' };
   if (!stat.isSymbolicLink()) return { kind: 'not-symlink' };
-  const resolved = fs.existsSync(linkPath) ? fs.realpathSync(linkPath) : null;
+  const resolved = fs.existsSync(target) ? fs.realpathSync(target) : null;
   return { kind: 'symlink', resolved };
 }
 
 function install() {
   fs.mkdirSync(skillsDir, { recursive: true });
 
-  const current = linkTarget();
+  const current = inspectLink(linkPath);
   if (current.kind === 'not-symlink') {
     fail(`${linkPath} đã tồn tại và không phải symlink. Xoá hoặc đổi tên thủ công rồi chạy lại.`);
   }
@@ -91,12 +98,28 @@ function install() {
     console.log(`  ✅ Đã ghi env.${ENV_KEY}=${projectRoot} vào ${settingsPath}`);
   }
 
+  if (withRules) {
+    fs.mkdirSync(rulesDir, { recursive: true });
+    const currentRules = inspectLink(rulesLinkPath);
+    if (currentRules.kind === 'not-symlink') {
+      fail(`${rulesLinkPath} đã tồn tại và không phải symlink. Xoá hoặc đổi tên thủ công rồi chạy lại.`);
+    }
+    if (currentRules.kind === 'symlink' && currentRules.resolved === rulesSource) {
+      console.log(`  ✓ Symlink rules đã đúng: ${rulesLinkPath} -> ${rulesSource}`);
+    } else {
+      if (currentRules.kind === 'symlink') fs.unlinkSync(rulesLinkPath);
+      fs.symlinkSync(rulesSource, rulesLinkPath, 'dir');
+      console.log(`  ✅ Đã tạo symlink rules: ${rulesLinkPath} -> ${rulesSource}`);
+    }
+  }
+
   console.log('\n🎉 Xong. Mở phiên Claude Code mới (hoặc /reload-plugins) ở bất kỳ project nào.');
   console.log('   Cập nhật skill: sửa trong repo là có hiệu lực ngay; thêm/xoá skill thì /reload-plugins.');
+  if (withRules) console.log('   Rules always-on: dùng --with-rules để đồng bộ .agents/rules sang ~/.claude/rules/agent-skills.');
 }
 
 function uninstall() {
-  const current = linkTarget();
+  const current = inspectLink(linkPath);
   if (current.kind === 'symlink') {
     fs.unlinkSync(linkPath);
     console.log(`  - Đã gỡ symlink: ${linkPath}`);
@@ -112,6 +135,14 @@ function uninstall() {
     if (Object.keys(settings.env).length === 0) delete settings.env;
     writeSettings(settings);
     console.log(`  - Đã xoá env.${ENV_KEY} khỏi ${settingsPath}`);
+  }
+
+  const currentRules = inspectLink(rulesLinkPath);
+  if (currentRules.kind === 'symlink' && currentRules.resolved === rulesSource) {
+    fs.unlinkSync(rulesLinkPath);
+    console.log(`  - Đã gỡ symlink rules: ${rulesLinkPath}`);
+  } else if (currentRules.kind === 'not-symlink') {
+    console.warn(`  ⚠️ ${rulesLinkPath} không phải symlink — giữ nguyên.`);
   }
 }
 

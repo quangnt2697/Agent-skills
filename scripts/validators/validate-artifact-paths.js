@@ -113,6 +113,7 @@ const WORKSPACE_GUARDED_GLOBS = [
 ];
 const WORKSPACE_GUARDED_EXTRA = [
   'CLAUDE.md',
+  '.agents/rules/data-tracking-guidelines.md',
   'docs/architecture/ba-workflow-detail.md',
   'docs/architecture/test-ownership.md',
   'docs/architecture/subagent-handoff-protocol.md',

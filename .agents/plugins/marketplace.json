@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "agent-skills-ba-po",
-      "description": "10 kỹ năng BA/PO: import Jira/Confluence, ba-refine 5 phần, phỏng vấn gaps, sơ đồ Editorial & UI Mockup Prod-Twin.",
+      "description": "11 kỹ năng BA/PO: import Jira/Confluence, ba-refine 5 phần, phỏng vấn gaps, sơ đồ Editorial, UI Mockup Prod-Twin & Client Tracking Snowplow/Iglu.",
       "source": { "source": "local", "path": "./plugins/ba-po" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL", "products": ["CODEX"] },
       "category": "Productivity"

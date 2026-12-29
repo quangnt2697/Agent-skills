@@ -32,7 +32,7 @@ if (httpRes.error || (httpRes.status && httpRes.status >= 400)) {
   
   if (httpRes.status === 401 || httpRes.status === 403 || String(errMsg).toLowerCase().includes('unauthenticated')) {
     errMsg = 'Phiên đăng nhập Metabase (Session Token) đã hết hạn hoặc không hợp lệ.';
-    suggestion = '\n\n*👉 Hãy chạy lệnh sau trên terminal để làm mới Session Token:\n`node scripts/db/metabase-sso-login.js`*';
+    suggestion = '\n\n*👉 Cập nhật `METABASE_UAT_API_TOKEN` hoặc `METABASE_UAT_SESSION_TOKEN` trong file `.env` (UAT-only).*';
   }
   
   const reportText = `🚨 **[Lỗi Truy Vấn Metabase]** (${dbName.toUpperCase()} / ${envName}):\n> ${errMsg}${suggestion}\n\n\`\`\`sql\n${sql}\n\`\`\``;

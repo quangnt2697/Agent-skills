@@ -148,7 +148,7 @@ Handoff
 
 ## Skills chính
 
-### 10 Kỹ Năng Cốt Lõi (Core Skills)
+### 11 Kỹ Năng Cốt Lõi (Core Skills)
 1. **ba-spec** — Import Jira/Confluence, scan references, trích xuất 9 chiều, phân tích gaps, phỏng vấn và xuất `final.md`.
 2. **ba-refine** — Mài giũa ý tưởng thô, tìm kiếm ngữ cảnh liên quan (JQL/CQL), phối hợp dựng mockup Prod-Twin (`ba-design-mockup`), kiểm định hard gate `validate-ba-refine.js` và đồng bộ Jira ADF kèm `testability-manifest.json`.
 3. **ba-interview-me** — Phỏng vấn làm rõ gaps theo từng câu hỏi một, nâng cao độ tự tin (Confidence Score).
@@ -159,6 +159,7 @@ Handoff
 8. **ba-process-modeling** — Vẽ sơ đồ quy trình nghiệp vụ BPMN / Swimlane.
 9. **ba-design-flowchart** — Render sơ đồ Editorial kiến trúc, nghiệp vụ (flowchart, sequence, ERD) dạng HTML/SVG/PNG.
 10. **ba-design-mockup** — Dựng mockup giao diện Prod-Twin (WEB/APP) bám sát codebase, kiểm định độ trung thực Fidelity Score ≥ 90%, kết xuất ảnh Retina 2x đa trạng thái.
+11. **ba-design-tracking** — Thiết kế Client Tracking Plan chuẩn Snowplow/Iglu (`io_encapital_*`) khi tiêu đề task có từ khóa tracking, kiểm định `validate-tracking-plan.js`, xuất `spec/tracking-plan.json`; task metric/KR/research/dashboard tuân thủ [data-tracking-guidelines.md](../../../.agents/rules/data-tracking-guidelines.md) và đọc on-demand [data-analytics-guidelines.md](../../../references/data-analytics-guidelines.md).
 
 ## Ranh giới với các Persona khác
 

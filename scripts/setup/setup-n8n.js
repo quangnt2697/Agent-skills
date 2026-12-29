@@ -6,7 +6,7 @@
  * Ưu tiên kiến trúc Colima + Docker CLI + Docker Compose (Zero-Permission, không cần sudo hay npm -g):
  * 1. Kiểm tra Colima + Docker CLI + Docker Compose (hoặc fallback sang n8n CLI local nếu không dùng Docker)
  * 2. Tự động đồng bộ chứng chỉ CA doanh nghiệp (macOS Keychain -> Colima VM) để tránh lỗi TLS x509 khi pull image
- * 3. Khởi động container `agent-skills-n8n` và nạp + kích hoạt (active = 1) toàn bộ 19 workflows
+ * 3. Khởi động container `agent-skills-n8n` và nạp + kích hoạt (active = 1) toàn bộ 17 workflows
  *
  * Cách dùng:
  *   npm run n8n:setup
@@ -92,7 +92,7 @@ if (hasDocker && hasDockerCompose) {
   }
 
   // 3. Đồng bộ Root CA vào .n8n-data/corporate-ca.pem, khởi động container n8n và nạp workflows
-  console.log('\n📦 Đang khởi động container agent-skills-n8n và kích hoạt 19 workflows...');
+  console.log('\n📦 Đang khởi động container agent-skills-n8n và kích hoạt 17 workflows...');
   syncCorporateCaBundle(projectRoot);
   const composeCmd = hasCommand('docker-compose') ? 'docker-compose up -d' : 'docker compose up -d';
   execSync(composeCmd, { cwd: projectRoot, stdio: 'inherit' });
@@ -116,7 +116,7 @@ if (hasDocker && hasDockerCompose) {
   console.log('  • npm run autostart:off    --> Tắt chế độ tự khởi động cùng macOS');
   console.log('  • npm run autostart:on     --> Bật lại chế độ tự khởi động cùng macOS');
   console.log('  • npm run colima:start     --> Khởi động máy ảo Colima thủ công');
-  console.log('  • npm run n8n:up           --> Khởi động Host Bridge + n8n Container & kích hoạt 19 workflows');
+  console.log('  • npm run n8n:up           --> Khởi động Host Bridge + n8n Container & kích hoạt 17 workflows');
   console.log('  • npm run bridge:status    --> Kiểm tra trạng thái Host Runner Bridge (127.0.0.1:5680)');
   console.log('  • npm run n8n:logs         --> Xem log hoạt động của n8n Container');
   console.log('  • npm run n8n:down         --> Dừng n8n Container');
