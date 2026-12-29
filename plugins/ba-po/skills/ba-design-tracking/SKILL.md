@@ -52,6 +52,7 @@ Xem chi tiết tại [snowplow-iglu-guide.md](references/snowplow-iglu-guide.md)
 
 ## Tài Nguyên Mở Rộng
 - [snowplow-iglu-guide.md](references/snowplow-iglu-guide.md) · [tracking-plan-template.json](assets/tracking-plan-template.json) · [validate-tracking-plan.js](assets/validate-tracking-plan.js)
+- [data-analytics-guidelines.md](../../../../references/data-analytics-guidelines.md) — Cẩm nang đầy đủ về thuật ngữ dữ liệu, thiết kế metric/KR, Probe Analysis, A/B test và chọn biểu đồ (đọc on-demand khi cần phần phân tích/KPI).
 
 ## Những lời Biện minh Thường gặp (Common Rationalizations)
 
