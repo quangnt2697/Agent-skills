@@ -227,7 +227,7 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Editorial Diagram Style Guide** | [`plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md`](plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md) | Chuẩn thiết kế sơ đồ phẳng, tinh tế, typography hiện đại |
 | **UI Component Map & Design System** | [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json) | Từ điển linh kiện giao diện Web/Mobile Trading phục vụ dựng mockup |
 | **Data Analytics & Metric Guidelines** | [`references/data-analytics-guidelines.md`](references/data-analytics-guidelines.md) | Thuật ngữ, thiết kế metric/KR, Probe Analysis, A/B test, chọn biểu đồ, Research Template 5 mục |
-| **TimescaleDB Schema** | [`references/timescale-schema.md`](references/timescale-schema.md) | Schema bảng, enum phiên & cột nghiệp vụ TimescaleDB KRX MDDS |
+| **TimescaleDB Schema (MDDS raw + client models)** | [`references/timescale-schema.md`](references/timescale-schema.md) | Hub 118 bảng + Data Lineage 73 bảng MDDS (30 MsgType FIX · 10 file SFTP · 29 client model V2/V3) và `references/timescale/01-03` |
 | **Atlassian Rules** | [`references/atlassian-rules.md`](references/atlassian-rules.md) | Quy tắc thao tác Jira/Confluence & chuẩn ADF |
 | **Snowplow & Iglu Guide** | [`plugins/ba-po/skills/ba-design-tracking/references/snowplow-iglu-guide.md`](plugins/ba-po/skills/ba-design-tracking/references/snowplow-iglu-guide.md) | Chuẩn đặt tên `io_encapital_*`, Iglu URI, chống Bad Rows & PII |
 

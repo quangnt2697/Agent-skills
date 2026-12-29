@@ -66,6 +66,7 @@ npm run bridge:status
 - **Cấu trúc Chi tiết Artifacts:** [`.agents/rules/workspace-paths.md`](.agents/rules/workspace-paths.md)
 - **Quy trình Phân nhánh Git:** [`.agents/rules/git-workflow.md`](.agents/rules/git-workflow.md)
 - **Domain Chứng khoán KRX:** [`references/securities-domain-rules.md`](references/securities-domain-rules.md)
+- **TimescaleDB Schema (MDDS raw + client models):** [`references/timescale-schema.md`](references/timescale-schema.md) · [`references/timescale/`](references/timescale/)
 - **Data Tracking & Analytics:** [`.agents/rules/data-tracking-guidelines.md`](.agents/rules/data-tracking-guidelines.md) · [`references/data-analytics-guidelines.md`](references/data-analytics-guidelines.md)
 - **Security Assurance Case (Host Bridge & Runtime):** [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md)
 - **UI Component Map cho BA Mockup:** [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json)

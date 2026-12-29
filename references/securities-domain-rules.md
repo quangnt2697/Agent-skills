@@ -29,7 +29,8 @@ Tài liệu được chia thành các module độc lập trong thư mục [`ref
    - Instrument Halt (`EI8`/`EI1`/`EI9`), Market Halt (`AE8`/`AE1`/`BE9`), Circuit Breaker (CB), Volatility Interruption (VI).
 
 5. **[05-market-data-mdds.md](securities/05-market-data-mdds.md)** — **CẤP ĐỘ 5 (NÂNG CAO): Dữ Liệu Thị Trường Real-time (MDDS / KRX Protocols)**
-   - Bản tin MDDS từ Sở, Kênh WebSocket datafeed phân phối khách hàng, Tuần tự thời gian & Đo lường độ trễ (latency tracking).
+   - 30 bản tin MDDS FIX từ Sở, 10 file SFTP cuối ngày, Kênh WebSocket datafeed phân phối khách hàng, Tuần tự thời gian & Đo lường độ trễ (latency tracking), lớp lưu trữ TimescaleDB (raw → client models V2/V3).
+   - Schema chi tiết theo lớp: [TimescaleDB Hub](timescale-schema.md) · [Client Models V2/V3](timescale/01-client-models-v2-v3.md) · [Raw MDDS FIX](timescale/02-exchange-raw-mdds-fix.md) · [Raw SFTP EOD](timescale/03-exchange-raw-sftp-eod.md).
 
 6. **[06-traditional-margin.md](securities/06-traditional-margin.md)** — **CẤP ĐỘ 6 (CHUYÊN SÂU): Sức Mua & Ký Quỹ Truyền Thống Theo Tiểu Khoản**
    - Mô hình tiểu khoản .1 và .6, Công thức sức mua (Buying Power), Tỷ lệ $R_{tt}$, Call margin (<85%) & Force sell (<80%), Quản lý room ngoại & room CTCK.
@@ -51,6 +52,7 @@ Tài liệu được chia thành các module độc lập trong thư mục [`ref
 | Vòng đời lệnh, trạng thái, mã lỗi ORS, lệnh điều kiện | [03-order-lifecycle-and-ors](securities/03-order-lifecycle-and-ors.md) | BA, DEV, QA, CR |
 | Halt / Circuit Breaker / Volatility | [04-volatility-and-halts](securities/04-volatility-and-halts.md) | DEV, QA |
 | WebSocket datafeed, MDDS, latency | [05-market-data-mdds](securities/05-market-data-mdds.md) | DEV, Perf Auditor |
+| Schema TimescaleDB (raw FIX/SFTP, client models V2/V3, lineage, cột dữ liệu) | [timescale-schema](timescale-schema.md) + [securities/05](securities/05-market-data-mdds.md) | DEV, QA, CR |
 | Sức mua, ký quỹ truyền thống, tiểu khoản | [06-traditional-margin](securities/06-traditional-margin.md) | BA, DEV, QA |
 | Deal-based margin, giá chặn, force sell theo Deal | [07-deal-based-margin](securities/07-deal-based-margin.md) | BA, DEV, QA, CR |
 | Checklist hành động cho từng persona (BA/DEV/QA/CR/SA) | [08-persona-matrix](securities/08-persona-matrix.md) | TẤT CẢ |
