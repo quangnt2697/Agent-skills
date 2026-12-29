@@ -32,7 +32,7 @@ Bộ quy tắc này được Agent tự động tham chiếu khi thực thi skil
 - Sử dụng `@pytest.mark.parametrize` cho các scenario phải kiểm tra nhiều giá trị đầu vào/ra (phản ánh `Scenario Outline` trong Gherkin).
 - KHÔNG viết vòng lặp `for` hoặc tạo hàng chục hàm test giống hệt nhau.
 - **Ánh xạ Ranh giới Tượng trưng (Symbolic Boundaries):**
-  - Khi Gherkin sử dụng các vị trí biên tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`, `DUOI_HAN_MUC`, `TRONG_NGUONG`, `VUOT_NGUONG`), test code **TUYỆT ĐỐI KHÔNG** hardcode số cụ thể.
+  - Theo rule EE Backstage, feature file mới dùng giá trị cụ thể grounded từ UAT trong data table/`Examples`; test code dùng trực tiếp giá trị đó và ground vào `data-grounding.json`. Với feature cũ còn dùng vị trí biên tượng trưng (`TAI_HAN_MUC`, `VUOT_HAN_MUC`, `DUOI_HAN_MUC`, `TRONG_NGUONG`, `VUOT_NGUONG`), test code **TUYỆT ĐỐI KHÔNG** hardcode số cụ thể.
   - BẮT BUỘC gọi `EnvConfig.resolve_boundary(tier, metric_type, boundary_pos)` để tự động tính toán giá trị thực tế lúc runtime dựa trên cấu hình `.env`.
   - Giúp bảo toàn tính độc lập của test suite: khi người dùng thay đổi giá trị trong `.env`, không cần sửa lại bất kỳ dòng code test nào.
 

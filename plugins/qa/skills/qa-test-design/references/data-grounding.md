@@ -8,7 +8,7 @@
 |---|---|---|
 | **(a) Dữ liệu định danh/precondition** | `accountNo` có VA, `symbol` đang giao dịch, `orderId` tồn tại, `napasCode` hợp lệ, số dư ≥ giá trị lệnh | **PHẢI là thật trong UAT** — Bắt buộc phải grounding qua n8n/Metabase/API |
 | **(b) Dữ liệu xấu chủ đích** (Negative case) | token hết hạn, accountNo không tồn tại `9999999999`, napasCode sai `999999` | **Dummy là ĐÚNG thiết kế** — Không cần grounding, chỉ cần đảm bảo *không tồn tại thật* |
-| **(c) Ranh giới tượng trưng** (BVA) | `TAI_HAN_MUC`, `VUOT_HAN_MUC`, `TRONG_NGUONG` | **Giữ nguyên nhãn tượng trưng** — Tuyệt đối không thay bằng số tĩnh |
+| **(c) Ranh giới tượng trưng** (BVA) | `TAI_HAN_MUC`, `VUOT_HAN_MUC`, `TRONG_NGUONG` | Dùng trong `checklist.md`/`data-grounding.json`; khi ghi **feature file** phải quy đổi thành **giá trị cụ thể** grounded UAT (hoặc cột `Examples` cụ thể) theo quy tắc EE Backstage |
 
 ## 2. Chuỗi Ưu Tiên Nguồn Dữ Liệu (Data Source Chain)
 
@@ -19,7 +19,7 @@ Khi tìm dữ liệu loại (a), BẮT BUỘC tra cứu theo thứ tự sau. D�
 2. **Metabase UAT SQL (READ-ONLY)**: Cho `accountNo`, `VA`, `order`, trạng thái, `napasCode`, số lượng đếm được. Dùng DB ID trong UAT (644, 535, 655).
    - Lệnh: `node scripts/lib/db-client.js metabaseRunSql '{"database": 644, "query": "SELECT account_no FROM virtual_account LIMIT 1"}'`
 3. **Gọi API UAT (GET public/internal)**
-4. **Fallback (Gắn nhãn `[DATA-ASSUMED]`)**: Nếu các nguồn trên lỗi/timeout, dùng giá trị symbolic hoặc tự bịa nhưng BẮT BUỘC gắn comment `[DATA-ASSUMED] ...` phía trên Scenario trong `.feature` để cảnh báo. Việc lỗi kết nối CẤM không được làm dừng pipeline.
+4. **Fallback (Gắn nhãn `[DATA-ASSUMED]`)**: Nếu các nguồn trên lỗi/timeout, dùng giá trị tạm nhưng BẮT BUỘC ghi nhận giả định: với file tiếng Việt dùng comment `# [DATA-ASSUMED]` phía trên Scenario; với file Backstage ghi `dataAssumption` trong `backstage-manifest.json`. Việc lỗi kết nối CẤM không được làm dừng pipeline.
 
 ## 3. Chính sách Zero-Mutation (Chỉ Đọc)
 

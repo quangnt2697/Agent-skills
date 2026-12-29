@@ -130,6 +130,163 @@ test('qa-validate.js', async (t) => {
     assert.strictEqual(res.failures.length, 0);
   });
 
+  const runBackstage = ({ feature, manifest, relPath = 'test/backstage/orderForm.feature', extraArgs = [], extraManifestPath }) => {
+    const baseDir = fs.mkdtempSync(path.join(tmpDir, 'bs-'));
+    const featurePath = path.join(baseDir, relPath);
+    fs.mkdirSync(path.dirname(featurePath), { recursive: true });
+    fs.writeFileSync(featurePath, feature);
+    if (extraManifestPath && manifest !== undefined) {
+      const mp = path.join(baseDir, extraManifestPath);
+      fs.mkdirSync(path.dirname(mp), { recursive: true });
+      fs.writeFileSync(mp, typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
+    } else if (manifest !== undefined) {
+      fs.writeFileSync(path.join(path.dirname(featurePath), 'backstage-manifest.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
+    }
+    const args = [scriptPath, '--backstage', ...extraArgs, featurePath];
+    const res = spawnSync(process.execPath, args, { encoding: 'utf8' });
+    return { status: res.status, json: JSON.parse(res.stdout), featurePath, baseDir };
+  };
+
+  const backstageManifest = (name = 'Investor places a limit buy order', tcId = null) => ({
+    issueKey: 'TEST-1',
+    features: [{
+      module: 'trading',
+      backstageFeature: 'test/backstage/orderForm.feature',
+      targetRepoPath: 'features/trading/orderForm.feature',
+      specTarget: 'apps/web/playwright/tests/orderForm.spec.ts',
+      scenarios: [{ name, tcId, linkedCL: ['CL-001'], linkedAC: ['AC-01'] }]
+    }]
+  });
+
+  await t.test('passes backstage mode for flat path, @tc-PENDING tag and matching manifest', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed\n    | symbol | side | price | quantity |\n    | SSI    | Mua  | 30.50 | 100      |`;
+    const manifest = { issueKey: 'TEST-1', scenarios: [{ name: 'Investor places a limit buy order', tcId: null, linkedCL: ['CL-001'], linkedAC: ['AC-01'] }] };
+    const res = runBackstage({ feature, manifest });
+    assert.strictEqual(res.json.status, 'pass', JSON.stringify(res.json.failures));
+    assert.strictEqual(res.json.failures.length, 0);
+  });
+
+  await t.test('fails backstage-tc-tag when scenario has no @tc- tag', () => {
+    const feature = `@CL-001\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const manifest = { issueKey: 'TEST-1', scenarios: [{ name: 'Investor places a limit buy order', tcId: null, linkedCL: ['CL-001'] }] };
+    const res = runBackstage({ feature, manifest });
+    assert.strictEqual(res.json.status, 'fail');
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-tc-tag'));
+  });
+
+  await t.test('fails backstage-path when file is nested under features/ or module folder', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const manifest = { issueKey: 'TEST-1', scenarios: [{ name: 'Investor places a limit buy order', tcId: null, linkedCL: ['CL-001'] }] };
+    const res = runBackstage({ feature, manifest, relPath: 'test/backstage/features/trading/orderForm.feature' });
+    assert.strictEqual(res.json.status, 'fail');
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-path'));
+  });
+
+  await t.test('fails backstage-manifest-missing when manifest is absent', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: undefined });
+    assert.strictEqual(res.json.status, 'fail');
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-manifest-missing'));
+  });
+
+  await t.test('fails backstage-manifest-mapping when manifest lacks scenario entry', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const manifest = { issueKey: 'TEST-1', scenarios: [{ name: 'Another scenario', tcId: null, linkedCL: ['CL-001'] }] };
+    const res = runBackstage({ feature, manifest });
+    assert.strictEqual(res.json.status, 'fail');
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-manifest-mapping'));
+  });
+
+  await t.test('passes backstage-language when data table values contain Vietnamese diacritics (e.g. Bán) and header is English', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed\n    | symbol | side | price | quantity |\n    | SSI    | Bán  | 30.50 | 100      |`;
+    const manifest = backstageManifest();
+    const res = runBackstage({ feature, manifest });
+    assert.strictEqual(res.json.status, 'pass', JSON.stringify(res.json.failures));
+    assert.ok(!res.json.warnings.some(w => w.rule === 'backstage-language'));
+  });
+
+  await t.test('warns backstage-language when data table header contains Vietnamese', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | mã  | giá   | khối lượng |\n    | SSI | 30.50 | 100        |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: backstageManifest() });
+    assert.ok(res.json.warnings.some(w => w.rule === 'backstage-language'));
+  });
+
+  await t.test('Passes backstage manifest features[] multi-file schema and fails when feature entry missing', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const ok = runBackstage({ feature, manifest: backstageManifest() });
+    assert.strictEqual(ok.json.status, 'pass', JSON.stringify(ok.json.failures));
+    const missingManifest = backstageManifest();
+    missingManifest.features[0].backstageFeature = 'test/backstage/otherFile.feature';
+    const missing = runBackstage({ feature, manifest: missingManifest });
+    assert.strictEqual(missing.json.status, 'fail');
+    assert.ok(missing.json.failures.some(f => f.rule === 'backstage-manifest-feature-missing'));
+  });
+
+  await t.test('fails backstage-filename when basename is not camelCase', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: backstageManifest(), relPath: 'test/backstage/OrderForm.feature' });
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-filename'));
+  });
+
+  await t.test('fails backstage-comment when feature contains # comment', () => {
+    const feature = `Feature: Order placement\n# ghi chú\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: backstageManifest() });
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-comment'));
+  });
+
+  await t.test('fails backstage-forbidden-tag when scenario contains @CL/@AC/@JIRA tags', () => {
+    const feature = `Feature: Order placement\n@tc-PENDING @CL-001\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: backstageManifest() });
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-forbidden-tag'));
+  });
+
+  await t.test('rejects lowercase @tc-pending and multiple @tc tags; warns tcId mismatch with null', () => {
+    const feature = `Feature: Order placement\n@tc-pending\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const res = runBackstage({ feature, manifest: backstageManifest() });
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-tc-tag'));
+
+    const featureMultiple = `Feature: Order placement\n@tc-PENDING @tc-123\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const resMulti = runBackstage({ feature: featureMultiple, manifest: backstageManifest() });
+    assert.ok(resMulti.json.failures.some(f => f.rule === 'backstage-tc-tag'));
+
+    const featureMismatch = `Feature: Order placement\n@tc-123\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const resMismatch = runBackstage({ feature: featureMismatch, manifest: backstageManifest() });
+    assert.ok(resMismatch.json.warnings.some(w => w.rule === 'backstage-tc-mismatch'));
+  });
+
+  await t.test('fails backstage-tc-duplicate when two scenarios share a real @tc-<id>', () => {
+    const feature = `Feature: Order placement\n@tc-123\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed\n\n@tc-123\nScenario: Investor places a limit sell order\n  When I place a limit sell order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed`;
+    const manifest = { issueKey: 'TEST-1', features: [{ module: 'trading', backstageFeature: 'test/backstage/orderForm.feature', scenarios: [{ name: 'Investor places a limit buy order', tcId: '123', linkedCL: ['CL-001'] }, { name: 'Investor places a limit sell order', tcId: '123', linkedCL: ['CL-002'] }] }] };
+    const res = runBackstage({ feature, manifest });
+    assert.ok(res.json.failures.some(f => f.rule === 'backstage-tc-duplicate'));
+  });
+
+  await t.test('directory mode skips backstage/ and explicit backstage path without flag fails clear', () => {
+    const base = fs.mkdtempSync(path.join(tmpDir, 'dir-'));
+    const testDir = path.join(base, 'test');
+    fs.mkdirSync(path.join(testDir, 'backstage'), { recursive: true });
+    fs.writeFileSync(path.join(testDir, 'issue.feature'), '@CL-001\nFeature: Vietnamese feature\n  @CL-001\n  Scenario: Happy flow\n    Given market is open\n    Then order accepted');
+    fs.writeFileSync(path.join(testDir, 'backstage', 'orderForm.feature'), 'Feature: Order placement\n@tc-PENDING\nScenario: Investor places a limit buy order\n  When I place a limit buy order as followed\n    | symbol | price | quantity |\n    | SSI    | 30.50 | 100      |\n  Then I see the order in the order book as followed');
+    fs.writeFileSync(path.join(testDir, 'backstage', 'backstage-manifest.json'), JSON.stringify(backstageManifest()));
+    const dirRes = spawnSync(process.execPath, [scriptPath, testDir], { encoding: 'utf8' });
+    const dirJson = JSON.parse(dirRes.stdout);
+    assert.strictEqual(dirJson.status, 'pass', JSON.stringify(dirJson.failures));
+    assert.strictEqual(dirJson.filesChecked, 1);
+    const needFlag = spawnSync(process.execPath, [scriptPath, path.join(testDir, 'backstage', 'orderForm.feature')], { encoding: 'utf8' });
+    assert.strictEqual(needFlag.status, 1);
+    const needFlagJson = JSON.parse(needFlag.stdout);
+    assert.ok(needFlagJson.failures.some(f => f.rule === 'backstage-flag-required'));
+  });
+
+  await t.test('warns ee-step-length/ee-symbolic-data on legacy feature content', () => {
+    const checklist = `- [P0] CL-001 test`;
+    const feature = `@CL-001\nScenario: test long flow\nGiven step 1\nAnd step 2\nAnd step 3\nWhen step 4\nAnd step 5\nAnd step 6\nThen step 7\nAnd step 8\nAnd result "VUOT_HAN_MUC"`;
+    const res = runValidate(checklist, feature, null);
+    assert.strictEqual(res.status, 'pass');
+    assert.ok(res.warnings.some(w => w.rule === 'ee-step-length'));
+    assert.ok(res.warnings.some(w => w.rule === 'ee-symbolic-data'));
+  });
+
   await t.test('enforces tracking-coverage and tracking-negative-coverage when spec/tracking-plan.json exists', () => {
     const issueDir = fs.mkdtempSync(path.join(tmpDir, 'trk-issue-'));
     const specDir = path.join(issueDir, 'spec');

@@ -237,7 +237,7 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 
 | Lệnh / Tiện ích | Cú pháp | Mục đích |
 |---|---|---|
-| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + 50 unit test suites (367 tests) + 164 trigger evals & 47 behavioral evals |
+| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + 50 unit test suites (382 tests) + 164 trigger evals & 47 behavioral evals |
 | **Chạy Validators (Lint)** | `npm run lint` hoặc `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
 | ↳ *Gate 1: Skills Structure* | `npm run validate:skills` | Kiểm định cấu trúc SKILL.md, frontmatter YAML và từ khóa kích hoạt |
 | ↳ *Gate 2: Command Parity* | `npm run validate:commands` | Kiểm định đồng bộ giữa commands TOML và Markdown |

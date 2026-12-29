@@ -31,6 +31,7 @@ workspace/issues/{issueKey}/
 │                                   #        user-stories.md, backlog.md, process-{as-is,to-be}.md, stakeholders.md, push-log.json
 ├── tech/                           # Kế hoạch kỹ thuật: tech-spec.md, plan.md, todo.md, diagrams/
 ├── test/                           # QA: fixtures/, checklist.md, {issueKey}.feature, steps/,
+│                                   #     backstage/<camelCase>.feature, backstage/backstage-manifest.json,
 │                                   #     result/{junit.xml,report.{html,md},summary.md,test-output.log,coverage/,screenshots/}
 └── trace/                          # meta-cross-validation: matrix.md, gaps.md;
                                     # data analytics/research: research-report.md (nếu có)

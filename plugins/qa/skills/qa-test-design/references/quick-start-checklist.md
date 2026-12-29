@@ -139,16 +139,19 @@ Muốn Gherkin mẫu → xem [gherkin-patterns.md Section 10](gherkin-patterns.m
 
 ## BƯỚC 4 — Viết `{issueKey}.feature`
 
-**Quy tắc cứng khi viết Gherkin:**
+**Quy tắc cứng khi viết Gherkin (áp dụng cả bản tiếng Việt và bản Backstage):**
 
 - [ ] Đúng 1 khối `Feature:` duy nhất per file
-- [ ] Feature có 3 dòng User Story (`As a / I want / So that`)
+- [ ] Feature có 3 dòng User Story (`As a / I want / So that`) nếu bản tiếng Việt
 - [ ] Mỗi Scenario có tags trước dòng `Scenario:`
-- [ ] Tags bắt buộc: `@JIRA-{issueKey}` + `@CL-xxx` + `@AC-xx` + 1 trong `@smoke/@regression` + 1 trong `@happy-path/@negative/@edge-case` + `@security` (cho API/WS/Web/Mobile) + `@validation` (cho API/WS)
+- [ ] Bản tiếng Việt (`test/{issueKey}.feature`) giữ tags: `@JIRA-{issueKey}` + `@CL-xxx` + `@AC-xx` + 1 trong `@smoke/@regression` + 1 trong `@happy-path/@negative/@edge-case` + `@security` (cho API/WS/Web/Mobile) + `@validation` (cho API/WS)
+- [ ] Bản Backstage (`test/backstage/<camelCase>.feature`) chỉ dùng tag `@tc-<id>` (existing, immutable) hoặc `@tc-PENDING` (new); không tự bịa số `tc-`; không tự thêm `@CL/@AC/@JIRA`; path phẳng không có `features/`
 - [ ] Không có từ kỹ thuật: `xpath`, `css`, `SQL`, `url`, `.env`, `os.getenv`
-- [ ] Dùng ranh giới tượng trưng: `"VUOT_HAN_MUC"` không phải `"500001"`
-- [ ] Không quá 10 steps / Scenario
+- [ ] Dùng giá trị cụ thể grounded UAT trong data table/`Examples`; không dùng token tượng trưng `TAI_HAN_MUC`/`VUOT_HAN_MUC` trong feature file
+- [ ] Một scenario = một hành vi; mục tiêu 3–5 steps (tối đa 10); không step click/nhập UI thay vì mô tả ý định; UI text trong ngoặc kép
+- [ ] Không dùng `#` comment trong scenario (ngoại lệ file tiếng Việt: `# [DATA-ASSUMED]` ngay trên `Scenario:`); file Backstage dùng `dataAssumption` trong manifest
 - [ ] Không lặp chu kỳ Given → When → Then → **Given** (vi phạm GWT order)
+- [ ] Nếu có bản Backstage: tạo thêm `test/backstage/<camelCase>.feature` + `test/backstage/backstage-manifest.json`; hai file cùng tập scenario/thứ tự/data; chạy `qa-validate.js --backstage <file>` PASS
 
 Tham khảo mẫu theo task type: [gherkin-patterns.md](gherkin-patterns.md)
 

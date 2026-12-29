@@ -65,9 +65,10 @@ Feature: Đặt lệnh giới hạn (LO) trên tiểu khoản giao dịch
 
 ## 🧪 2. QA/SDET: Executable BDD Gherkin Trong `qa-test-design` (`test/{issueKey}.feature`)
 
-Khi nhận bàn giao `spec/final.md` hoặc `spec/refined.md` từ BA, kỹ năng `qa-test-design` thực hiện 2 giai đoạn:
+Khi nhận bàn giao `spec/final.md` hoặc `spec/refined.md` từ BA, kỹ năng `qa-test-design` thực hiện 3 bước:
 1. Thiết kế `test/checklist.md` theo **7 trục kiểm thử**: lập bảng `## Input Field Inventory` (14 loại input field API/WS), phân tích phân vùng tương đương (EP), giá trị biên (BVA: `min-1`, `min`, `max`, `max+1`), ma trận 4 sàn chứng khoán và bộ kiểm thử bảo mật 4 nền tảng (**API / WebSocket / Web UI / Mobile App**).
-2. Chuyển hóa thành file `test/{issueKey}.feature` (**Executable BDD Gherkin**) sẵn sàng để đẩy lên **Squash TM** (`/qa-squash-push`) và sinh code Automation (`/qa-auto-design`).
+2. Chuyển hóa thành file `test/{issueKey}.feature` (**Executable BDD Gherkin**, tiếng Việt) sẵn sàng để đẩy lên **Squash TM** (`/qa-squash-push`) và sinh code Automation (`/qa-auto-design`).
+3. Khi task cần Backstage/Playwright BDD, xuất thêm bản tiếng Anh `test/backstage/<camelCase>.feature` + `test/backstage/backstage-manifest.json` (tag `@tc-<id>`/`@tc-PENDING`) với **cùng tập scenario/thứ tự/data** và cùng quy tắc nội dung EE; chi tiết tại [backstage-bdd-guidelines.md](../../plugins/qa/skills/qa-test-design/references/backstage-bdd-guidelines.md).
 
 ### Đặc điểm của QA Executable Gherkin
 - ✅ Có đầy đủ **`@tags` phân loại và truy vết** (`@JIRA-xxx`, `@CL-xxx`, `@AC-xx`, `@P0`, `@validation`, `@security`, `@negative`, `@edge-case`, `@api`/`@websocket`/`@web-ui`/`@mobile`).

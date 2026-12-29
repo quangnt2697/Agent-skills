@@ -2,6 +2,8 @@
 
 > Đây là thư viện mẫu Gherkin cho từng loại task phổ biến. Copy mẫu phù hợp, điền nội dung nghiệp vụ thực tế.
 > **Tuyệt đối KHÔNG** copy tên scenario hoặc giá trị ví dụ mà phải thay thế bằng nội dung từ spec thực tế.
+>
+> ⚠️ **Quy tắc nội dung EE áp dụng cho cả 2 feature file:** một scenario = một hành vi; Given→When→Then; 3–5 steps (tối đa 10); mô tả ý định thay vì click UI (UI text trong ngoặc kép); data table/`Scenario Outline`; dữ liệu cụ thể grounded UAT (không dùng token tượng trưng trong feature); không `#` comment trong scenario. Bản `test/{issueKey}.feature` viết **tiếng Việt**; bản `test/backstage/<camelCase>.feature` viết **tiếng Anh** theo [backstage-bdd-guidelines.md](backstage-bdd-guidelines.md).
 
 ---
 
@@ -101,26 +103,18 @@ Feature: [Web] {Tên trang hoặc tính năng}
   I want to {xem/thao tác gì trên giao diện}
   So that {mục đích nghiệp vụ}
 
-  Background:
-    Given Hệ thống đang hoạt động bình thường
-    And Không yêu cầu đăng nhập để truy cập trang (Public) [Hoặc: Người dùng đã đăng nhập]
-
   @P0 @happy-path @smoke
-  Scenario: Truy cập trang qua URL hợp lệ
-    When Người dùng truy cập vào đường dẫn "{/path}"
-    Then Hệ thống hiển thị thành công trang {tên trang}
-    And Tiêu đề chính của trang hiển thị "{nội dung tiêu đề}"
+  Scenario: Nhà đầu tư mở trang {tên trang} hợp lệ
+    When nhà đầu tư mở trang {tên trang} như sau
+      | đường dẫn | {/path} |
+    Then nhà đầu tư thấy trang {tên trang} như sau
+      | tiêu đề | "{nội dung tiêu đề}" |
+      | trạng thái | "{hiển thị thành công}" |
 
   @P1 @negative
-  Scenario: Truy cập URL không tồn tại
-    When Người dùng truy cập vào đường dẫn "{/path-not-exist}"
-    Then Hệ thống hiển thị trang lỗi 404
-
-  @P0 @happy-path
-  Scenario: Điều hướng từ menu Sidebar
-    Given Người dùng đang ở trang chủ
-    When Người dùng nhấp vào mục "{Tên mục}" trong Sidebar
-    Then Hệ thống điều hướng thành công tới trang {tên trang}
+  Scenario: Nhà đầu tư thấy trang lỗi khi mở đường dẫn không tồn tại
+    When nhà đầu tư mở trang với đường dẫn "{/path-not-exist}"
+    Then nhà đầu tư thấy trang lỗi "{404}"
 ```
 
 ---
@@ -129,32 +123,28 @@ Feature: [Web] {Tên trang hoặc tính năng}
 
 ```gherkin
 @domain-securities @boundary @JIRA-{issueKey}
-Feature: [Chứng khoán] Kiểm soát giới hạn {giá/khối lượng/tiền} lệnh chứng khoán
+Feature: [Chứng khoán] Kiểm soát giới hạn giá và khối lượng lệnh chứng khoán
   As a Nhà đầu tư
   I want to đặt lệnh trong giới hạn cho phép của Sở giao dịch
   So that Hệ thống xử lý đúng theo quy định thị trường
 
-  Background:
-    Given Nhà đầu tư đã đăng nhập vào tài khoản giao dịch hợp lệ
-    And Phiên giao dịch đang trong trạng thái "{ATO|Continuous|ATC}"
-
-  @P0 @happy-path
-  Scenario: Chấp nhận lệnh khi {giá/khối lượng} đúng bằng giới hạn cho phép (TAI_HAN_MUC)
-    Given Số dư khả dụng đủ giá trị lệnh
-    When Nhà đầu tư đặt lệnh {Mua/Bán} mã "{SYMBOL}" với {tham số} "TAI_HAN_MUC"
-    Then Hệ thống chấp nhận lệnh và trả về trạng thái "{RECEIVE|New}"
+  @P0 @happy-path @boundary
+  Scenario: Nhà đầu tư đặt lệnh mua giới hạn trong biên độ giá
+    Given nhà đầu tư có đủ sức mua khả dụng cho lệnh dự kiến
+    When nhà đầu tư đặt lệnh mua giới hạn như sau
+      | mã  | giá   | khối lượng |
+      | SSI | 30.50 | 100        |
+    Then nhà đầu tư thấy lệnh trong sổ lệnh như sau
+      | mã  | bên | giá   | khối lượng |
+      | SSI | Mua | 30.50 | 100        |
 
   @P0 @negative @boundary
-  Scenario: Từ chối lệnh khi {giá/khối lượng} vượt quá giới hạn (VUOT_HAN_MUC)
-    Given Số dư khả dụng đủ giá trị lệnh
-    When Nhà đầu tư đặt lệnh {Mua/Bán} mã "{SYMBOL}" với {tham số} "VUOT_HAN_MUC"
-    Then Hệ thống từ chối lệnh và trả về thông báo lỗi "{nội dung lỗi theo spec}"
-
-  @P1 @happy-path @boundary
-  Scenario: Chấp nhận lệnh khi {giá/khối lượng} thấp hơn giới hạn trên (DUOI_HAN_MUC)
-    Given Số dư khả dụng đủ giá trị lệnh
-    When Nhà đầu tư đặt lệnh {Mua/Bán} mã "{SYMBOL}" với {tham số} "DUOI_HAN_MUC"
-    Then Hệ thống chấp nhận lệnh và trả về trạng thái "{RECEIVE|New}"
+  Scenario: Hệ thống từ chối lệnh mua giới hạn khi giá vượt biên độ trần
+    Given nhà đầu tư có đủ sức mua khả dụng cho lệnh dự kiến
+    When nhà đầu tư đặt lệnh mua giới hạn như sau
+      | mã  | giá   | khối lượng |
+      | SSI | 31.00 | 100        |
+    Then hệ thống từ chối lệnh với thông báo "{thông báo lỗi theo spec}"
 ```
 
 ---
@@ -175,6 +165,7 @@ Feature: [Chứng khoán] Kiểm soát giới hạn {giá/khối lượng/tiền
 | `@security` | Kiểm thử bảo mật (API / WS / Web / Mobile) | ✅ cho 4 nền tảng |
 | `@edge-case` | Kịch bản ngoại lệ | Khi phát hiện |
 | `@P0` / `@P1` / `@P2` | Mức ưu tiên (Web UI tasks) | Cho Web UI |
+| `@tc-<id>` / `@tc-PENDING` | Mã scenario do Backstage cấp (existing immutable) hoặc placeholder cho scenario mới — chỉ dùng ở `test/backstage/<camelCase>.feature` | Bắt buộc với file Backstage; không tự bịa số `tc-`; không dùng ở file tiếng Việt |
 
 ---
 
@@ -184,18 +175,45 @@ Feature: [Chứng khoán] Kiểm soát giới hạn {giá/khối lượng/tiền
 # ❌ SAI — lộ biến kỹ thuật
 When gọi API với header "x-api-key" lấy từ os.getenv("API_KEY")
 
-# ❌ SAI — hardcode số thay vì ranh giới tượng trưng
-When đặt lệnh với khối lượng "500001"
-
 # ❌ SAI — selector UI lọt vào Gherkin
 When click vào button "#btn-submit-order"
 
 # ❌ SAI — SQL trong Gherkin
 Then SELECT status FROM orders WHERE id = "123" trả về "FILLED"
 
-# ✅ ĐÚNG — ngôn ngữ nghiệp vụ thuần túy + ranh giới tượng trưng
-When Nhà đầu tư đặt lệnh mua mã "VNM" với khối lượng "VUOT_HAN_MUC_SAN"
-Then Hệ thống từ chối và trả về thông báo lỗi "Khối lượng vượt quá giới hạn sàn HOSE"
+# ❌ SAI — chuỗi step click/nhập UI thay vì mô tả ý định
+When Nhà đầu tư chọn mã "SSI" và nhập giá "30.50" và nhập khối lượng "100" và nhấn "Mua"
+
+# ❌ SAI — dùng token tượng trưng trong feature file
+When Nhà đầu tư đặt lệnh mua mã "SSI" với khối lượng "VUOT_HAN_MUC_SAN"
+
+# ✅ ĐÚNG — mô tả ý định + data table + giá trị cụ thể grounded
+When nhà đầu tư đặt lệnh mua giới hạn như sau
+  | mã  | giá   | khối lượng |
+  | SSI | 30.50 | 100        |
+Then nhà đầu tư thấy lệnh trong sổ lệnh như sau
+  | mã  | bên | giá   | khối lượng |
+  | SSI | Mua | 30.50 | 100        |
+```
+
+---
+
+## 7b. Backstage Feature File (Tiếng Anh) — Mẫu Dùng Cho `test/backstage/<camelCase>.feature`
+
+> Nội dung nghiệp vụ giống bản tiếng Việt; tag theo PDF Backstage: `@tc-<id>` (existing) hoặc `@tc-PENDING` (new); không tự thêm `@CL/@AC/@JIRA`; UI text giữ nguyên ngôn ngữ gốc.
+
+```gherkin
+Feature: Order placement
+
+  @tc-PENDING
+  Scenario: Investor places a limit buy order within the price band
+    Given the investor has sufficient buying power for the order
+    When I place a limit buy order as followed
+      | symbol | price | quantity |
+      | SSI    | 30.50 | 100      |
+    Then I see the order in the order book as followed
+      | symbol | side | price | quantity |
+      | SSI    | Mua  | 30.50 | 100      |
 ```
 
 ---
@@ -550,6 +568,8 @@ Scenario Outline: Từ chối khung tin WebSocket không hợp lệ theo loại 
     | DINH_DANG_JSON_KHONG_HOP_LE      |
     | KICH_THUOC_KHUNG_TIN_VUOT_NGUONG |
 ```
+
+> Ghi chú: `KICH_THUOC_KHUNG_TIN_VUOT_NGUONG` (và các mã tương tự trong mẫu) là **nhãn mô tả case lỗi** trong `@validation/@security`, không phải giá trị biên cần thay bằng số cụ thể; với feature mới ưu tiên đưa giá trị cụ thể grounded UAT vào cột `Examples` khi có dữ liệu thật.
 
 ---
 
