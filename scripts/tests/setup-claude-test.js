@@ -78,3 +78,22 @@ test("--unlink: gỡ symlink và AGENT_SKILLS_HOME, giữ env khác", () => {
   assert.equal(fs.existsSync(path.join(dir, "skills", "agent-skills")), false);
   assert.deepEqual(readSettings(dir).env, { KEEP: "1" });
 });
+
+test("--with-rules: tạo symlink rules và --unlink gỡ cả hai", () => {
+  const dir = makeConfigDir();
+  const res = run(dir, "--with-rules");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fs.realpathSync(path.join(dir, "skills", "agent-skills")), REPO_ROOT);
+  assert.equal(fs.realpathSync(path.join(dir, "rules", "agent-skills")), path.join(REPO_ROOT, ".agents", "rules"));
+  assert.equal(run(dir, "--unlink").status, 0);
+  assert.equal(fs.existsSync(path.join(dir, "skills", "agent-skills")), false);
+  assert.equal(fs.existsSync(path.join(dir, "rules", "agent-skills")), false);
+});
+
+test("--with-rules: không xoá thư mục rules/agent-skills thật của user", () => {
+  const dir = makeConfigDir();
+  fs.mkdirSync(path.join(dir, "rules", "agent-skills"), { recursive: true });
+  const res = run(dir, "--with-rules");
+  assert.equal(res.status, 1);
+  assert.ok(fs.lstatSync(path.join(dir, "rules", "agent-skills")).isDirectory());
+});

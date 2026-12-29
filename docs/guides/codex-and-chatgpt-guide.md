@@ -12,7 +12,7 @@ Chạy lệnh duy nhất từ thư mục gốc repo:
 npm run setup:codex
 ```
 Lệnh này (idempotent, tự động tạo `.agent-skills.bak` trước khi sửa file sẵn có) thực hiện đầy đủ 4 việc:
-1. Tạo **31 symlinks** từ `plugins/*/skills/*` sang `~/.codex/skills/` (giữ nguyên đường dẫn thật 4 cấp để mọi liên kết `../../../../references/...` hoạt động chuẩn).
+1. Tạo **32 symlinks** từ `plugins/*/skills/*` sang `~/.codex/skills/` (giữ nguyên đường dẫn thật 4 cấp để mọi liên kết `../../../../references/...` hoạt động chuẩn).
 2. Symlink `AGENTS.md` gốc sang `~/.codex/AGENTS.md` để Codex ở mọi project khác đều tự động nhận đầy đủ rules hệ thống.
 3. Cấu hình `~/.codex/config.toml`: ghi `AGENT_SKILLS_HOME` dưới `[shell_environment_policy.set]`, tự động bật `[sandbox_workspace_write] network_access = true` (giúp Codex gọi n8n `localhost:5678` và **Host Runner Bridge** `127.0.0.1:5680` để chạy Playwright headless / `agent-browser` mà **không cần quyền Full Access**), bật `[features] hooks` & `multi_agent`, và đăng ký **6 Persona Subagents (`[agents.*]`)** trỏ tuyệt đối tới `config/codex/agents/*.toml` (các vai trò Tier 1 `code_reviewer`, `security_auditor`, `webperf_auditor` được ép cứng `sandbox_mode = "read-only"` ở tầng OS Sandbox).
 4. Merge **4 Lifecycle Hooks** (`.agents/hooks/codex/*.sh`) vào `~/.codex/hooks.json` kèm `AGENT_SKILLS_HOME` inline: chặn rò rỉ secret (`glpat-`, `AIzaSy...`, JWT), chặn ghi ngoài `workspace/`, chặn `pytest` thiếu log và tự lưu `.checkpoints/auto-save.json` + SQLite FTS5 Memory Store (`.checkpoints/memory.db`) khi kết thúc phiên.
@@ -56,7 +56,7 @@ npm run chatgpt:export
 ```
 Lệnh sẽ tạo **7 files** sạch secret tại `dist/chatgpt/`:
 1. `00-INSTRUCTIONS-SYSTEM-PROMPT.md` (**< 8.000 ký tự**) — dán toàn bộ nội dung vào ô **Instructions** của Custom GPT hoặc ChatGPT Project.
-2. `01-BUNDLE-BA-PO-SKILLS.md` — 10 skills BA/PO.
+2. `01-BUNDLE-BA-PO-SKILLS.md` — 11 skills BA/PO.
 3. `02-BUNDLE-QA-SDET-SKILLS.md` — 6 skills QA/SDET.
 4. `03-BUNDLE-CR-SECURITY-WEBPERF.md` — 4 skills Review/Security/WebPerf.
 5. `04-BUNDLE-SCRUM-MASTER-CORE.md` — 11 skills SM, Core & Data Ops.

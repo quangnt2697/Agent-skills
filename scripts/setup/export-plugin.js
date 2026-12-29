@@ -82,6 +82,27 @@ function getPluginCommands(pluginDir) {
   return fs.readdirSync(commandsDir).filter(f => f.endsWith('.toml')).map(f => f.replace('.toml', ''));
 }
 
+function rewriteSharedRelativeLinks(outDir) {
+  const skillsRoot = path.join(outDir, 'skills');
+  if (!fs.existsSync(skillsRoot)) return;
+  const rewriteFile = (file) => {
+    const relDir = path.relative(outDir, path.dirname(file));
+    const depth = relDir.split(path.sep).filter(Boolean).length;
+    const prefix = '../'.repeat(depth);
+    const content = fs.readFileSync(file, 'utf8');
+    const updated = content.replace(/\]\(((?:\.\.\/)+)((?:references|\.agents|docs)\/[^)]+)\)/g, (_m, _ups, rest) => `](${prefix}${rest})`);
+    if (updated !== content) fs.writeFileSync(file, updated, 'utf8');
+  };
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.md')) rewriteFile(full);
+    }
+  };
+  walk(skillsRoot);
+}
+
 function main() {
   const options = parseArgs();
   const availablePlugins = getAvailablePlugins();
@@ -125,21 +146,17 @@ function main() {
   // 1. Sao chép toàn bộ thư mục plugin
   copyRecursive(srcDir, outDir);
 
-  // 2. Tự động đính kèm shared references nếu plugin thuộc domain tài chính/chứng khoán
-  const sharedDomainPlugins = ['qa', 'ba-po', 'fintech-data'];
-  if (sharedDomainPlugins.includes(options.plugin)) {
-    const targetRefDir = path.join(outDir, 'references');
-    mkdirp(targetRefDir);
-    const domainRulesSrc = path.join(REFERENCES_DIR, 'securities-domain-rules.md');
-    if (fs.existsSync(domainRulesSrc)) {
-      fs.copyFileSync(domainRulesSrc, path.join(targetRefDir, 'securities-domain-rules.md'));
-    }
-    const secDirSrc = path.join(REFERENCES_DIR, 'securities');
-    if (fs.existsSync(secDirSrc)) {
-      copyRecursive(secDirSrc, path.join(targetRefDir, 'securities'));
-    }
-    console.log('   📚 Đã đính kèm references/securities dùng chung vào gói plugin.');
+  // 2. Đính kèm shared references, rules & architecture docs và viết lại link tương đối theo độ sâu gói standalone
+  const sharedDirs = [
+    ['references', REFERENCES_DIR],
+    [path.join('.agents', 'rules'), path.join(REPO_ROOT, '.agents', 'rules')],
+    [path.join('docs', 'architecture'), path.join(REPO_ROOT, 'docs', 'architecture')],
+  ];
+  for (const [relDir, src] of sharedDirs) {
+    if (fs.existsSync(src)) copyRecursive(src, path.join(outDir, relDir));
   }
+  rewriteSharedRelativeLinks(outDir);
+  console.log('   📚 Đã đính kèm references/, .agents/rules/ & docs/architecture/ dùng chung vào gói plugin.');
 
   // 2b. Đóng gói dependencies & helper nội bộ tối thiểu nếu plugin có script Node (vd: ba-po cần md-to-adf)
   let hasPkgDeps = false;

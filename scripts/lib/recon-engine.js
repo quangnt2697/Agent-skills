@@ -4,7 +4,7 @@
  * Engine tập trung thực thi, đối chiếu chéo và đánh giá tính toàn vẹn dữ liệu
  * KRX MDDS trên TimescaleDB. Dùng chung cho:
  * - CLI: `scripts/db/db-recon.js`
- * - n8n Code Nodes: `db-recon-core-runner.js`, `watchdog-verify-health.js`
+ * - n8n Code Nodes: `metabase-query-executor` / workflow data-recon (Metabase UAT read-only)
  * - Watchdog & Automation Suites
  */
 

@@ -41,13 +41,9 @@ scripts/n8n-nodes/
 │   └── jira-push-preflight.js         # Preflight kiểm tra quyền & chuẩn bị ADF
 ├── cr/                                # Domain Code Review
 │   └── cr-filter-diff.js              # Lọc bỏ lockfiles, binary và phân tầng diff
-├── db/                                # Domain Cơ Sở Dữ Liệu & MDDS Recon
-│   ├── db-recon-core-format.js        # Tách kết quả đối chiếu thành 4 mục riêng biệt
-│   ├── db-recon-core-runner.js        # Thực thi runner db-recon-core.js
+├── db/                                # Domain Cơ Sở Dữ Liệu & Metabase (UAT-only)
 │   ├── metabase-normalize-response.js # Chuẩn hóa bảng kết quả truy vấn Metabase
-│   ├── metabase-prepare-query.js      # Kiểm tra sanitizer & chuẩn bị câu SQL Metabase
-│   ├── watchdog-prepare-query.js      # SQL kiểm tra dữ liệu MDDS TimescaleDB
-│   └── watchdog-verify-health.js      # Đánh giá trạng thái sức khỏe và tính toàn vẹn
+│   └── metabase-prepare-query.js      # Kiểm tra sanitizer & chuẩn bị câu SQL Metabase
 ├── qa/                                # Domain QA / Automation Testing
 │   ├── jira-poll-prepare.js           # Chuẩn bị truy vấn Jira polling
 │   ├── jira-ready-to-test-filter.js   # Lọc sự kiện Jira Ready to Test (Board G.3.1)
@@ -61,8 +57,9 @@ scripts/n8n-nodes/
 │   ├── web-ui-format-response.js      # Định dạng kết quả khám phá locator Web UI
 │   ├── web-ui-locator-runner.js       # Ủy quyền Playwright headless khám phá locator qua Host Bridge
 │   └── web-ui-validate-input.js       # Kiểm tra & chuẩn hóa URL/params cho Web UI Locator Discovery
-├── ops/                               # Domain Vận hành (Global Error Handler)
-│   └── error-log-writer.js            # Ghi lỗi workflow ra workspace/.n8n-errors.log
+├── ops/                               # Domain Vận hành (Global Error Handler, Workspace Resolver)
+│   ├── error-log-writer.js            # Ghi lỗi workflow ra workspace/.n8n-errors.log
+│   └── local-workspace-resolver.js    # Phân giải đường dẫn workspace cục bộ của issue/sprint
 ├── security/                          # Domain Bảo Mật
 │   ├── run-security-scanner.js        # Thực thi quét lỗ hổng bảo mật & secrets trên repo
 │   └── security-digest-engine.js      # Trích xuất CVE High/Critical & tổng hợp báo cáo bảo mật
@@ -76,7 +73,7 @@ scripts/n8n-nodes/
 
 ---
 
-## 🗺️ Bảng Ánh Xạ Node Script -> Workflow JSON (36 Nodes)
+## 🗺️ Bảng Ánh Xạ Node Script -> Workflow JSON (33 Nodes)
 
 | Domain | Node Script File | Workflow File | Node Name |
 | :--- | :--- | :--- | :--- |
@@ -104,10 +101,7 @@ scripts/n8n-nodes/
 | **QA** | `qa/web-ui-format-response.js` | `n8n-workflows/qa-squash/web-ui-locator-discovery.json` | `4. Format Response` |
 | **DB** | `db/metabase-prepare-query.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Prepare & Sanitize Query` |
 | **DB** | `db/metabase-normalize-response.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Normalize & Format Response` |
-| **DB** | `db/watchdog-prepare-query.js` | `n8n-workflows/data-recon/db-mdds-recon-watchdog.json` | `Prepare Watchdog Query` |
-| **DB** | `db/watchdog-verify-health.js` | `n8n-workflows/data-recon/db-mdds-recon-watchdog.json` | `Verify Health & Parity` |
-| **DB** | `db/db-recon-core-runner.js` | `n8n-workflows/data-recon/db-mdds-recon-core.json` | `Run Core Recon Engine` |
-| **DB** | `db/db-recon-core-format.js` | `n8n-workflows/data-recon/db-mdds-recon-core.json` | `Format 4 Separate Messages` |
+
 | **SM** | `sm/sm-prepare-standup.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Prepare Standup Request` |
 | **SM** | `sm/sm-prepare-issues.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Prepare Sprint Issues Request` |
 | **SM** | `sm/sm-analyze-standup.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Analyze Velocity & Blockers` |
@@ -116,3 +110,4 @@ scripts/n8n-nodes/
 | **Security** | `security/security-digest-engine.js` | `n8n-workflows/ops/security-vulnerability-digest.json` | `Security Digest Engine` |
 | **Sync** | `sync/daily-repo-sync-node.js` | `n8n-workflows/ops/daily-repo-sync-cron.json` | `Execute & Parse Daily Sync` |
 | **Ops** | `ops/error-log-writer.js` | `n8n-workflows/ops/global-error-handler.json` | `Write Error Log` |
+| **Ops** | `ops/local-workspace-resolver.js` | `n8n-workflows/data-recon/local-workspace-resolver.json` | `Resolve Workspace Path` |

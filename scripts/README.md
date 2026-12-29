@@ -10,7 +10,7 @@ Thư mục `scripts/` chứa toàn bộ các công cụ dòng lệnh (CLI), kị
 scripts/
 ├── README.md                 # Tài liệu tổng quan cấu trúc & hướng dẫn sử dụng scripts
 │
-├── tests/                    # Toàn bộ Unit Test Suite (44 file test suites, 337 test cases)
+├── tests/                    # Toàn bộ Unit Test Suite (50 file test suites, 367 test cases)
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
@@ -22,20 +22,26 @@ scripts/
 │   ├── cleanup-hygiene-test.js      # Kiểm thử dọn dẹp định kỳ cache/trace/memory checkpoints (bảo toàn issues/lessons)
 │   ├── code-outline-test.js         # Kiểm thử trích xuất AST code outline (Python/TS/JS/Go)
 │   ├── codex-hooks-test.js          # Kiểm thử PreToolUse guard & apply_patch đa file trên Codex
+│   ├── catchup-staff-test.js        # Kiểm thử cơ chế catch-up thông báo cho staff
 │   ├── codex-setup-test.js          # Kiểm thử setup-codex, agent roles & config/hooks templates
-│   ├── db-recon-core-test.js        # Kiểm thử suite 4 query cốt lõi TimescaleDB
 │   ├── db-recon-test.js             # Kiểm thử CLI parser, thay thế tham số & catalog đối chiếu
+│   ├── doc-drift-test.js            # Chống trôi lệch số liệu inventory & tham chiếu file đã xóa trong tài liệu
+│   ├── discord-support-test.js      # Kiểm thử Discord Support Bot, ticket store & knowledge engine
+│   ├── kb-hygiene-test.js           # Kiểm thử vệ sinh Knowledge Base chunks
+│   ├── llm-fallback-test.js         # Kiểm thử cơ chế fallback LLM (DeepSeek/Gemini)
 │   ├── error-log-writer-test.js     # Kiểm thử bộ ghi lỗi n8n ops
 │   ├── export-chatgpt-test.js       # Kiểm thử đóng gói 7 knowledge bundles cho ChatGPT & quét secret
 │   ├── host-bridge-test.js          # Kiểm thử Host Runner Bridge (auth, DNS guard, pytest, Playwright, repo-sync, agent-browser)
 │   ├── jira-clean-payload-multisource-test.js # Kiểm thử dọn dẹp payload Jira đa nguồn
 │   ├── jira-my-tasks-notifier-test.js # Kiểm thử polling task Jira người dùng
 │   ├── memory-store-test.js         # Kiểm thử SQLite FTS5 Memory Store & mask secrets/PII
+│   ├── mockup-design-system-and-locator-test.js # Kiểm thử Design System & locator cho mockup
 │   ├── n8n-autostart-test.js        # Kiểm thử kịch bản quản lý LaunchAgent n8n
 │   ├── n8n-client-test.js           # Kiểm thử n8n fast-path client, CA certs & retry logic
 │   ├── no-mattermost-test.js        # Kiểm thử ngăn chặn rò rỉ cấu hình Mattermost cũ
 │   ├── qa-init-test.js              # Kiểm thử khởi tạo thư mục test, fixtures & scaffolding
 │   ├── qa-lint-test.js              # Kiểm thử lint mã test & parity @security/@validation/@pytest.mark.parametrize
+│   ├── qa-report-formatter-test.js  # Kiểm thử format báo cáo QA (report-formatter)
 │   ├── qa-validate-test.js          # Kiểm thử quy tắc checklist, Input Field Inventory, security 4 nền tảng & BDD syntax
 │   ├── repo-sync-test.js            # Kiểm thử remote-mirror sync toàn bộ nhánh local & 2-tier scanning
 │   ├── review-diff-validator-test.js# Kiểm thử đối chiếu dòng code review với git diff
@@ -43,6 +49,7 @@ scripts/
 │   ├── scope-containment-test.js    # Kiểm thử giới hạn sửa đổi theo scope
 │   ├── security-audit-validator-test.js # Kiểm thử schema 6 pha security audit & chặn secret thô
 │   ├── security-hardening-test.js   # Kiểm thử bảo mật hooks, TLS guard & chống injection
+│   ├── security-nodes-hardening-test.js # Kiểm thử hardening n8n security nodes
 │   ├── setup-claude-test.js         # Kiểm thử tạo symlink & biến môi trường Claude Code
 │   ├── skill-lint-test.js           # Kiểm thử lint cấu trúc SKILL.md đa ngôn ngữ
 │   ├── slack-client-test.js         # Kiểm thử gửi thông báo kết quả qua Slack
@@ -73,10 +80,7 @@ scripts/
 │   └── diff-checkpoint.js           # Đối chiếu thay đổi filesystem workspace với checkpoint snapshot
 │
 ├── db/                       # Bộ công cụ kết nối & đối chiếu dữ liệu TimescaleDB / Metabase
-│   ├── db-recon.js                  # Engine đối chiếu chung TimescaleDB KRX MDDS (Master Dashboard)
-│   ├── db-recon-prod.js             # Engine đối chiếu chuyên dụng trên môi trường Production (Lock hardcoded)
-│   ├── db-recon-core.js             # Bộ đối chiếu 4 query cốt lõi & volume traded (16:00 daily)
-│   └── metabase-sso-login.js        # Helper đăng nhập SSO tự động qua Playwright lấy Session Token
+│   └── db-recon.js                  # Engine đối chiếu UAT-only TimescaleDB KRX MDDS (chạy qua Host Bridge/n8n)
 │
 ├── setup/                    # Bộ cài đặt môi trường & liên kết theo từng AI Agent
 │   ├── setup-mac.sh                 # Script bootstrap môi trường macOS (Homebrew, Node.js, Colima, Docker, Agents)
@@ -99,8 +103,10 @@ scripts/
 │
 ├── n8n/                      # Các script bảo trì hạ tầng & workflow n8n
 │   ├── sync-n8n-nodes.js            # Đồng bộ trực tiếp mã nguồn từ scripts/n8n-nodes/ vào JSON
-│   ├── import-and-activate.js       # Import, dọn dẹp (--clean) và kích hoạt (active = 1) 19 workflows
+│   ├── import-and-activate.js       # Import, dọn dẹp (--clean) và kích hoạt (active = 1) 17 workflows
 │   └── export-workflows.js          # Xuất và phân loại tự động workflows vào 4 thư mục con
+│
+├── discord-support/          # Discord Support Bot (gateway, KB SQLite FTS5, LLM fallback, scheduler, ticket store)
 │
 ├── evals/                    # Runner đánh giá chất lượng kỹ năng (Routing & Behavioral Evals)
 │   └── run-evals.js                 # Runner thực thi Tier 2 (lexical trigger) & Tier 3 (behavioral)
@@ -126,27 +132,27 @@ scripts/
 │   └── skill-lint.js                # Bộ parser và ruleset kiểm tra cấu trúc SKILL.md (đa ngôn ngữ)
 │
 └── n8n-nodes/                # Clean JavaScript source code của các Code Node trong n8n workflows
-    ├── README.md                    # Catalog chi tiết 36 code nodes ánh xạ vào 19 workflows
+    ├── README.md                    # Catalog chi tiết 33 code nodes ánh xạ vào 17 workflows
     ├── atlassian/                   # Node scripts tích hợp Jira My Tasks và Action Skills
     ├── ba/                          # Node scripts domain BA / PO (Jira prep, push, Confluence clean)
     ├── qa/                          # Node scripts domain QA (Pytest, Web UI Locator, Squash batch, Fixtures)
-    ├── db/                          # Node scripts domain Database (Recon runner, format, Watchdog)
+    ├── db/                          # Node scripts domain Database (Metabase prepare/normalize)
     ├── sm/                          # Node scripts domain Scrum Master (Daily standup aggregator)
     ├── cr/                          # Node scripts domain Code Review (Diff cleaner & layer classifier)
     ├── security/                    # Node scripts domain Security (Scanner, Audit digest & secrets scanner)
     ├── sync/                        # Node scripts đồng bộ repository tự động qua Host Bridge
-    └── ops/                         # Node scripts vận hành (Global Error Handler → workspace/.n8n-errors.log)
+    └── ops/                         # Node scripts vận hành (Global Error Handler, Local Workspace Resolver)
 ```
 
 ---
 
-## 🚀 Toàn Bộ 54 Lệnh NPM Được Hỗ Trợ
+## 🚀 Toàn Bộ 65 Lệnh NPM Được Hỗ Trợ
 
 ### 1. Kiểm định Chất lượng & Kiểm thử (Validation & Testing)
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm test` | Chạy toàn bộ pipeline: 10 validators + 44 unit test suites (337 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm test` | Chạy toàn bộ pipeline: 10 validators + 50 unit test suites (367 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
 | `npm run lint` | Alias của `npm run validate` | `npm run validate` |
 | `npm run pretest` | Alias chuẩn bị kiểm thử (tự động build commands & Codex metadata) | `npm run build` |
 | `npm run validate` | Chạy toàn bộ 10 cổng kiểm định hệ thống | Cả 10 script kiểm định dưới đây |
@@ -158,9 +164,9 @@ scripts/
 | `npm run validate:refs` | Gate 6: Kiểm tra tính tồn tại của code references | `node scripts/validators/validate-code-refs.js` |
 | `npm run validate:paths` | Gate 7: Kiểm định ranh giới 5 thư mục canonical workspace | `node scripts/validators/validate-artifact-paths.js` |
 | `npm run validate:icons` | Gate 8: Kiểm tra thư viện icon gallery của flowchart | `node plugins/ba-po/skills/ba-design-flowchart/assets/build_icons_gallery.mjs --check` |
-| `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 36 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
+| `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 33 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
 | `npm run validate:tokens` | Gate 10: Kiểm định ngân sách token cho 32 file SKILL.md | `node scripts/validators/validate-skill-tokens.js` |
-| `npm run test:unit` | Thực thi toàn bộ 44 file unit test suites (337 test cases) | `node --test scripts/tests/*-test.js` |
+| `npm run test:unit` | Thực thi toàn bộ 50 file unit test suites (367 test cases) | `node --test scripts/tests/*-test.js` |
 | `npm run evals` | Đo lường độ nhạy kích hoạt kỹ năng (Rank-1 trigger rate ≥ 90%) | `node scripts/evals/run-evals.js --min-rank1 90` |
 
 ### 2. Quản lý Không gian Làm việc & Snapshot (Workspace & Checkpoints)
@@ -179,9 +185,9 @@ scripts/
 | `npm run setup:mac` | Cài đặt trọn bộ môi trường macOS (Homebrew, Colima, n8n, Antigravity, Claude, Codex) | `bash scripts/setup/setup-mac.sh` |
 | `npm run setup:agy` | Cài đặt/đồng bộ 6 plugins & rules cho **Google Antigravity IDE / Gemini CLI** (`~/.gemini/config/`) | `node scripts/setup/setup-agy.js` |
 | `npm run unlink:agy` | Gỡ bỏ plugins & rules khỏi cấu hình **Google Antigravity IDE / Gemini CLI** | `node scripts/setup/setup-agy.js --unlink` |
-| `npm run setup:claude` | Cài đặt symlink agent-skills cho **Claude Code** toàn máy (`~/.claude/`) | `node scripts/setup/setup-claude.js` |
+| `npm run setup:claude` | Cài đặt symlink agent-skills cho **Claude Code** toàn máy (`~/.claude/`); thêm `--with-rules` để symlink rules | `node scripts/setup/setup-claude.js` |
 | `npm run unlink:claude` | Gỡ bỏ cài đặt agent-skills khỏi **Claude Code** | `node scripts/setup/setup-claude.js --unlink` |
-| `npm run setup:codex` | Cài đặt 31 skill symlinks, `AGENTS.md`, `AGENT_SKILLS_HOME`, 6 Agent Roles & `hooks.json` cho **OpenAI Codex** (`~/.codex/`) | `node scripts/setup/setup-codex.js` |
+| `npm run setup:codex` | Cài đặt 32 skill symlinks, `AGENTS.md`, `AGENT_SKILLS_HOME`, 6 Agent Roles & `hooks.json` cho **OpenAI Codex** (`~/.codex/`) | `node scripts/setup/setup-codex.js` |
 | `npm run unlink:codex` | Gỡ bỏ symlinks, agent roles và hooks của repo khỏi **OpenAI Codex** | `node scripts/setup/setup-codex.js --unlink` |
 | `npm run chatgpt:export` | Đóng gói 7 file tri thức vào `dist/chatgpt/` cho **ChatGPT Projects / Custom GPTs** | `node scripts/setup/export-chatgpt.js` |
 | `npm run plugin:export` | Đóng gói 1 plugin độc lập ra thư mục hoặc tarball cho microservice | `node scripts/setup/export-plugin.js` |
@@ -193,10 +199,7 @@ scripts/
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm run metabase:login` | Đăng nhập SSO Metabase tự động lấy session token | `node scripts/db/metabase-sso-login.js` |
 | `npm run db:recon` | Đối chiếu dữ liệu TimescaleDB UAT mặc định | `node scripts/db/db-recon.js` |
-| `npm run db:recon:prod` | Chạy đối chiếu TimescaleDB Production (Production LOCK) | `node scripts/db/db-recon-prod.js` |
-| `npm run db:recon:core` | Chạy suite 4 bài đối chiếu Core (Ticks, TopPrice, Trade Extra) | `node scripts/db/db-recon-core.js` |
 | `npm run sync` | Smart Git sync đa repo microservices trong group | `node scripts/sync/repo-sync.js` |
 
 ### 5. Hạ tầng Tự Động Hóa n8n Container & Host Runner Bridge (Colima + Docker Compose)
@@ -212,11 +215,23 @@ scripts/
 | `npm run bridge:start` | Khởi động nền **Host Runner Bridge** (`127.0.0.1:5680`) | `node scripts/lib/host-bridge.js --ensure-bg` |
 | `npm run bridge:status` | Kiểm tra trạng thái sống & PID của Host Runner Bridge | `node scripts/lib/host-bridge.js --status` |
 | `npm run bridge:stop` | Dừng tiến trình nền Host Runner Bridge | `node scripts/lib/host-bridge.js --stop` |
-| `npm run n8n` / `npm run n8n:up` | Bật Host Bridge + container `agent-skills-n8n` & nạp + active 19 workflows | `node scripts/lib/host-bridge.js --ensure-bg && docker-compose up -d && node scripts/n8n/import-and-activate.js` |
+| `npm run n8n` / `npm run n8n:up` | Bật Host Bridge + container `agent-skills-n8n` & nạp + active 17 workflows | `node scripts/lib/host-bridge.js --ensure-bg && docker-compose up -d && node scripts/n8n/import-and-activate.js` |
 | `npm run n8n:setup` | Thiết lập tự động Colima + CA doanh nghiệp + Container n8n + LaunchAgent | `node scripts/setup/setup-n8n.js` |
 | `npm run n8n:down` | Dừng và gỡ container `agent-skills-n8n` | `docker-compose down` |
 | `npm run n8n:logs` | Xem luồng logs thời gian thực của container `agent-skills-n8n` | `docker-compose logs -f n8n` |
-| `npm run n8n:activate` | Nạp và kích hoạt (`active = 1`) toàn bộ 19 workflows | `node scripts/n8n/import-and-activate.js` |
-| `npm run n8n:clean` | Xoá sạch workflow cũ trong SQLite và nạp lại 19 workflows chuẩn | `node scripts/n8n/import-and-activate.js --clean` |
+| `npm run n8n:activate` | Nạp và kích hoạt (`active = 1`) toàn bộ 17 workflows | `node scripts/n8n/import-and-activate.js` |
+| `npm run n8n:clean` | Xoá sạch workflow cũ trong SQLite và nạp lại 17 workflows chuẩn | `node scripts/n8n/import-and-activate.js --clean` |
 | `npm run n8n:export` | Xuất và phân loại tự động workflows n8n vào đúng 4 thư mục con | `node scripts/n8n/export-workflows.js` |
-| `npm run n8n:sync-nodes` | Đồng bộ 36 file code node JS vào n8n workflow JSON | `node scripts/n8n/sync-n8n-nodes.js` |
+| `npm run n8n:sync-nodes` | Đồng bộ 33 file code node JS vào n8n workflow JSON | `node scripts/n8n/sync-n8n-nodes.js` |
+
+
+### 6. Discord Support Bot & Tiện Ích Khác
+
+| Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
+|---|---|---|
+| `npm run discord:check` | Kiểm tra cấu hình Discord Support Bot | `node scripts/discord-support/index.js --check` |
+| `npm run discord:bot` | Chạy Discord Support Bot | `node scripts/discord-support/index.js` |
+| `npm run discord:up` / `down` / `logs` | Bật, tắt hoặc xem log container Discord Support Bot | `docker-compose --profile discord ...` |
+| `npm run discord:kb:ingest` / `:confluence` / `:dnse-docs` | Nạp KB từ docs, Confluence hoặc DNSE docs | `node scripts/discord-support/kb-*.js` |
+| `npm run discord:kb:scan` / `:inc` / `:synthesize` / `:ask` | Quét, tổng hợp và truy vấn Knowledge Base | `node scripts/discord-support/kb-*.js` / `knowledge-engine.js` |
+| `npm run env:split-n8n` | Tách cấu hình `.env.n8n` từ `.env` | `node scripts/setup/split-n8n-env.js` |

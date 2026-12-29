@@ -27,7 +27,7 @@ Cẩm nang áp dụng Agent Skills vào quy trình thực tế của đội ngũ
 
 ### [guides/agents.md](guides/agents.md)
 Chi tiết về **6 Agent Personas** và sự phân tách giữa 3 tầng (*Persona — Skill — Slash Command*):
-- **BA/PO (`ba-po`):** Phân tích yêu cầu, mài giũa ý tưởng, dựng sơ đồ Editorial & Prod-Twin UI Mockup (10 skills).
+- **BA/PO (`ba-po`):** Phân tích yêu cầu, mài giũa ý tưởng, dựng sơ đồ Editorial, Prod-Twin UI Mockup & Client Tracking Snowplow/Iglu (11 skills).
 - **QA/SDET (`qa`):** Thiết kế Checklist 7 trục (`Input Field Inventory` 14 loại field API/WS + Bảo mật 4 nền tảng API/WS/Web/Mobile) & Gherkin, sinh code Automation POM (`qa-lint.js` parity), chạy test & đồng bộ Squash TM (6 skills).
 - **Scrum Master (`scrum-master`):** Lập kế hoạch Sprint, Daily Standup (lưu báo cáo vào `trace/`), xử lý điểm nghẽn, tổng kết Sprint (4 skills).
 - **Code Reviewer (`code-reviewer`):** Đánh giá code đa chiều 5 trục và đơn giản hóa mã nguồn (2 skills).
@@ -77,7 +77,7 @@ Hướng dẫn cài đặt, vận hành và xử lý sự cố **Discord Support
 
 ### [architecture/n8n-integration-strategy.md](architecture/n8n-integration-strategy.md)
 **Chiến lược Tích hợp n8n Fast-Path, Host Runner Bridge & CLI Helpers**
-- Danh mục đầy đủ các n8n Webhooks, **Host Runner Bridge** (`127.0.0.1:5680` cho `pytest`, Playwright headless, `agent-browser`, `web-vitals`, `repo-sync`), truyền `NODE_EXTRA_CA_CERTS` và nguyên tắc đồng bộ 36 node scripts (`npm run n8n:sync-nodes`).
+- Danh mục đầy đủ các n8n Webhooks, **Host Runner Bridge** (`127.0.0.1:5680` cho `pytest`, Playwright headless, `agent-browser`, `web-vitals`, `repo-sync`), truyền `NODE_EXTRA_CA_CERTS` và nguyên tắc đồng bộ 33 node scripts (`npm run n8n:sync-nodes`).
 
 ### [architecture/security-assurance-case.md](architecture/security-assurance-case.md)
 **Phân tích Mô hình Mối đe dọa & Ranh giới Tin cậy (`Security Assurance Case`)**
@@ -91,5 +91,7 @@ Hướng dẫn cài đặt, vận hành và xử lý sự cố **Discord Support
 - [../CATALOG.md](../CATALOG.md) — Bảng tra cứu nhanh toàn diện 32 Skills, 30 Slash Commands, 6 Personas và bộ lệnh CLI.
 - [../LEARNING-ROADMAP.md](../LEARNING-ROADMAP.md) — Lộ trình làm chủ hệ thống theo từng cột mốc (15 phút, 1 giờ, nửa ngày, Làm chủ chuyên sâu).
 - [../CLAUDE.md](../CLAUDE.md) — Chỉ dẫn dự án và các bất biến kiến trúc dành cho Agent.
+- [../.agents/rules/data-tracking-guidelines.md](../.agents/rules/data-tracking-guidelines.md) — Quy tắc cốt lõi & định tuyến cho task Data Tracking / Metric / Analytics.
+- [../references/data-analytics-guidelines.md](../references/data-analytics-guidelines.md) — Cẩm nang on-demand: thuật ngữ, thiết kế metric/KR, Probe Analysis, A/B test, chọn biểu đồ, Research Template.
 - [../CONTRIBUTING.md](../CONTRIBUTING.md) — Hướng dẫn đóng góp và 10 cổng kiểm định tự động (`npm test`).
 - [../README.md](../README.md) — Tổng quan kho lưu trữ và bắt đầu nhanh.

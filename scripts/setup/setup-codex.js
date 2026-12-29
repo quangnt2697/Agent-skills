@@ -4,7 +4,7 @@
  * Cài / gỡ agent-skills cho OpenAI Codex CLI & App ở phạm vi user (mọi project trên máy).
  *
  * Cách dùng:
- *   node scripts/setup/setup-codex.js            # Cài đầy đủ (31 skills + AGENTS.md + AGENT_SKILLS_HOME + 6 Agent Roles + hooks.json)
+ *   node scripts/setup/setup-codex.js            # Cài đầy đủ (32 skills + AGENTS.md + AGENT_SKILLS_HOME + 6 Agent Roles + hooks.json)
  *   node scripts/setup/setup-codex.js --no-hooks # Chỉ cài skills + AGENTS.md + AGENT_SKILLS_HOME (bỏ qua hooks.json & agent roles)
  *   node scripts/setup/setup-codex.js --unlink   # Gỡ toàn bộ cấu hình của agent-skills khỏi ~/.codex/
  *

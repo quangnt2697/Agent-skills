@@ -34,7 +34,8 @@ Task đến
     │   ├── Cần sắp xếp backlog Sprint/Release? → ba-backlog-prioritization
     │   ├── Cần vẽ quy trình / sơ đồ kiến trúc? ─→ ba-process-modeling / ba-design-flowchart
     │   ├── Cần thiết kế mockup UI (Web/App)? ──→ ba-design-mockup
-    │   └── Cần thiết kế Tracking (Snowplow)? ──→ ba-design-tracking
+    │   ├── Cần thiết kế Tracking (Snowplow)? ──→ ba-design-tracking
+    │   └── Cần metric/KR, phân tích dữ liệu, dashboard, A/B test? → .agents/rules/data-tracking-guidelines.md + [data-analytics-guidelines.md](../../../../references/data-analytics-guidelines.md)
     ├── Kiểm thử & Chất lượng (QA/SDET):
     │   ├── Có code sẵn, cần dịch ra spec? ─────→ qa-code2spec
     │   ├── Thiết kế checklist & BDD Gherkin? ──→ qa-test-design

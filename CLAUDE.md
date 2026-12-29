@@ -27,7 +27,7 @@ npm run evals
 # Đồng bộ mã nguồn các microservices trong nhóm (mặc định remote-mirror toàn bộ nhánh local)
 npm run sync
 
-# Khởi động Colima VM, Host Runner Bridge (127.0.0.1:5680) & n8n Fast-Path Container (19 workflows)
+# Khởi động Colima VM, Host Runner Bridge (127.0.0.1:5680) & n8n Fast-Path Container (17 workflows)
 npm run colima:start
 npm run n8n:up
 npm run bridge:status
@@ -66,6 +66,7 @@ npm run bridge:status
 - **Cấu trúc Chi tiết Artifacts:** [`.agents/rules/workspace-paths.md`](.agents/rules/workspace-paths.md)
 - **Quy trình Phân nhánh Git:** [`.agents/rules/git-workflow.md`](.agents/rules/git-workflow.md)
 - **Domain Chứng khoán KRX:** [`references/securities-domain-rules.md`](references/securities-domain-rules.md)
+- **Data Tracking & Analytics:** [`.agents/rules/data-tracking-guidelines.md`](.agents/rules/data-tracking-guidelines.md) · [`references/data-analytics-guidelines.md`](references/data-analytics-guidelines.md)
 - **Security Assurance Case (Host Bridge & Runtime):** [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md)
 - **UI Component Map cho BA Mockup:** [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json)
 - **SDK Index cho QA Automation:** [`plugins/qa/skills/qa-auto-design/references/sdk-map.json`](plugins/qa/skills/qa-auto-design/references/sdk-map.json)

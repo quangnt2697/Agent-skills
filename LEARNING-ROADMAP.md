@@ -133,6 +133,7 @@ sequenceDiagram
 |---|---|---|
 | **Làm rõ yêu cầu nghiệp vụ còn mơ hồ** | `/ba-spec` + `/ba-interview` + `/ba-process` | [`docs/architecture/ba-workflow-detail.md`](docs/architecture/ba-workflow-detail.md) |
 | **Mài giũa ý tưởng & Dựng mockup Prod-Twin** | `/ba-refine` + `ba-design-mockup` + `validate-ba-refine.js` | [`docs/architecture/ba-workflow-detail.md`](docs/architecture/ba-workflow-detail.md) |
+| **Thiết kế metric/KR, review research, chọn biểu đồ dashboard** | Tuân thủ `data-tracking-guidelines.md` + đọc on-demand `data-analytics-guidelines.md` | [`.agents/rules/data-tracking-guidelines.md`](.agents/rules/data-tracking-guidelines.md) · [`references/data-analytics-guidelines.md`](references/data-analytics-guidelines.md) |
 | **Tự động hóa kiểm thử API chứng khoán** | `/qa-test-design` + `/qa-auto-design` + `sdk-map.json` | [`references/securities-domain-rules.md`](references/securities-domain-rules.md) |
 | **Kiểm tra và audit bảo mật mã nguồn** | `/security-audit` + `/cr-review` | [`plugins/code-reviewer/skills/security-code-audit/`](plugins/code-reviewer/skills/security-code-audit/) |
 | **Đối chiếu dữ liệu thị trường KRX** | `/db-recon` + TimescaleDB UAT v3 | [`plugins/fintech-data/skills/db-timescale-reconciler/`](plugins/fintech-data/skills/db-timescale-reconciler/) |

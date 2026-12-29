@@ -85,7 +85,7 @@ echo "🔌 [Claude Code] Đang cài symlink agent-skills vào ~/.claude/..."
 npm run setup:claude
 
 # 9. Cài đặt agent-skills cho OpenAI Codex CLI / App (~/.codex/)
-echo "🔌 [OpenAI Codex] Đang cài symlink 31 skills vào ~/.codex/skills/..."
+echo "🔌 [OpenAI Codex] Đang cài symlink 32 skills vào ~/.codex/skills/..."
 npm run setup:codex
 
 echo ""
@@ -99,7 +99,7 @@ echo "   • npm run autostart:status # Kiểm tra trạng thái tự khởi đ�
 echo "   • npm run autostart:off    # Tắt tự khởi động cùng máy"
 echo "   • npm run autostart:on     # Bật lại tự khởi động cùng máy"
 echo "   • npm run colima:start     # Bật máy ảo Colima thủ công"
-echo "   • npm run n8n:up           # Bật Host Bridge + n8n Container & kích hoạt 19 workflows"
+echo "   • npm run n8n:up           # Bật Host Bridge + n8n Container & kích hoạt 17 workflows"
 echo "   • npm run bridge:status    # Kiểm tra trạng thái Host Runner Bridge (127.0.0.1:5680)"
 echo "   • npm run n8n:logs         # Xem log n8n Container"
 echo "   • npm run n8n:down         # Dừng n8n Container"

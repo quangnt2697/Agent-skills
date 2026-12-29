@@ -9,7 +9,7 @@
 | Loại Task | Nguồn chuẩn áp dụng | Đầu ra mục tiêu |
 |---|---|---|
 | **Client Event Tracking** (Snowplow / Iglu `io_encapital_*`) | Skill `ba-design-tracking` ([SKILL.md](../../plugins/ba-po/skills/ba-design-tracking/SKILL.md)) | `spec/tracking-plan.json` (pass `validate-tracking-plan.js`) + đồng bộ `testability-manifest.json`. **KHÔNG** ép Research Template 5 mục vào `tracking-plan.json` hay `refined.md`. |
-| **Data Analytics, Metric/KR, Research Report, Dashboard, A/B Test** | [references/data-analytics-guidelines.md](../../references/data-analytics-guidelines.md) | Báo cáo phân tích theo Research Template (5 mục) lưu tại `workspace/issues/{issueKey}/trace/` hoặc `workspace/adhoc/{slug}/trace/`. |
+| **Data Analytics, Metric/KR, Research Report, Dashboard, A/B Test** | [references/data-analytics-guidelines.md](../../references/data-analytics-guidelines.md) | Báo cáo phân tích theo Research Template (5 mục) lưu tại `workspace/issues/{issueKey}/trace/research-report.md` hoặc `workspace/adhoc/{slug}/trace/research-report.md`. |
 
 ---
 

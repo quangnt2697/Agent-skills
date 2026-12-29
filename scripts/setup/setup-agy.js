@@ -216,6 +216,7 @@ function buildLeanGlobalAgentsMd() {
 - **Web UI / Playwright:** ỦY QUYỀN qua \`scripts/lib/n8n-client.js\` (Host Runner Bridge); cấm tự chạy Chromium trong shell sandbox. (Ngoại lệ: dùng plugin Chrome DevTools cho CWV/a11y/cookie/memory; dùng \`ba-design-flowchart/assets/export.py\` để render diagram HTML tĩnh).
 - **n8n-First:** Ưu tiên \`scripts/lib/n8n-client.js\` cho Jira/Confluence/Standup; nếu n8n offline → báo \`npm run n8n\` và DỪNG.
 - **Git & Confidence:** Không commit trực tiếp vào \`main\`/\`master\` (\`rules/git-workflow.md\`); luôn kèm \`## 📊 Confidence Assessment\` (\`rules/confidence-level.md\`).
+- **Data Tracking & Analytics:** Task metric/KR, phân tích dữ liệu, dashboard, A/B test tuân thủ \`rules/data-tracking-guidelines.md\`; mở on-demand \`references/data-analytics-guidelines.md\` (tách rõ Client Event Tracking Snowplow/Iglu với Data Analytics).
 `;
 }
 

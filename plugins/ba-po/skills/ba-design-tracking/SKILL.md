@@ -23,7 +23,7 @@ Thiết kế Client Tracking Plan cho Web/Mobile App theo chuẩn **Snowplow + I
 ## Khi nào sử dụng (When to Use)
 
 - **Kích hoạt tự động từ `ba-spec` / `ba-refine` (Title Trigger Gate):** Khi **tiêu đề task** (không phân biệt hoa/thường, có dấu/không dấu) chứa ít nhất 1 từ khóa: `tracking`, `theo dõi thao tác`, `lấy dữ liệu thao tác`, `ghi nhận thao tác`, `log thao tác`, `đo lường thao tác`, `snowplow`, `iglu`, `event tracking`, `user tracking`.
-- **Gọi độc lập:** Khi người dùng gọi trực tiếp `/ba-design-tracking {issueKey}` để tạo mới hoặc bổ sung kế hoạch tracking cho task đã có spec.
+- **Gọi độc lập:** Khi người dùng gọi trực tiếp skill `ba-design-tracking` để tạo mới hoặc bổ sung kế hoạch tracking cho task đã có spec.
 
 **Khi KHÔNG sử dụng:**
 - Tiêu đề task **KHÔNG** chứa các từ khóa tracking nêu trên khi chạy qua `ba-spec` hoặc `ba-refine` → **MẶC ĐỊNH SKIP 100%** (không hỏi interview về tracking, không tạo `spec/tracking-plan.json`, không bật `QA-PROFILE-TRACKING`).

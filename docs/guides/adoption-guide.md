@@ -1,6 +1,6 @@
 # Cẩm Nang Áp Dụng Agent Skills Trong Doanh Nghiệp (Adoption Guide)
 
-Tài liệu này hướng dẫn cách áp dụng bộ kỹ năng **agent-skills** (Nhánh `main`: **6 Plugins, 31 Skills, 30 Slash Commands, 6 Personas**) vào quy trình phát triển và đảm bảo chất lượng phần mềm thực tế theo mô hình Agile/Scrum trong lĩnh vực Tài chính — Chứng khoán (KRX).
+Tài liệu này hướng dẫn cách áp dụng bộ kỹ năng **agent-skills** (Nhánh `main`: **6 Plugins, 32 Skills, 30 Slash Commands, 6 Personas**) vào quy trình phát triển và đảm bảo chất lượng phần mềm thực tế theo mô hình Agile/Scrum trong lĩnh vực Tài chính — Chứng khoán (KRX).
 
 ---
 
@@ -31,7 +31,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
 
 ## 2. Hướng Dẫn Áp Dụng Cho Từng Nhóm Vai Trò (6 Plugins)
 
-### 2.1. Chuyên Gia Phân Tích Nghiệp Vụ & Sản Phẩm (`plugins/ba-po` — 10 Skills)
+### 2.1. Chuyên Gia Phân Tích Nghiệp Vụ & Sản Phẩm (`plugins/ba-po` — 11 Skills)
 - **Kỹ năng cốt lõi:** `ba-spec`, `ba-refine`, `ba-interview-me`, `ba-design-flowchart`, `ba-design-mockup`, `ba-design-tracking`, `ba-gap-analysis`, `ba-user-story-writing`, `ba-backlog-prioritization`, `ba-stakeholder-interview`, `ba-process-modeling`.
 - **Quy trình chuẩn:**
   1. **Khi Jira task đã có tài liệu rõ ràng:** Chạy `/ba-spec {issueKey}` để tự động tải Jira/Confluence, quét gaps theo 9 chiều phân tích và tổng hợp thành `workspace/issues/{issueKey}/spec/final.md`.
@@ -41,6 +41,7 @@ Jira / Confluence               Checklist, BDD & Auto Test       Review, Securit
      - Gọi `ba-design-flowchart` (`/flowchart`) khi cần vẽ sơ đồ quy trình, kiến trúc, sequence hoặc ERD theo phong cách Editorial.
      - Gọi `ba-design-mockup` khi tính năng có thay đổi giao diện WEB/APP để bóc tách AS-IS từ codebase (`extract-asis-ui.js`), dựng Prod-Twin mockup đa trạng thái (`mockup-case-1..3.png`) và kiểm định độ trung thực `validate-mockup-fidelity.js` (Fidelity Score ≥ 90%).
   5. **Kiểm định Hard Gate & Đồng bộ Jira:** Chạy `validate-ba-refine.js` đạt 100% PASS, đẩy đặc tả chuẩn kèm ảnh inline ADF lên Jira Description và xuất `spec/testability-manifest.json` bàn giao cho QA.
+  6. **Tracking & Phân tích dữ liệu:** Task có từ khóa tracking (Snowplow/Iglu) dùng `ba-design-tracking` xuất `spec/tracking-plan.json`; task metric/KR, research, dashboard hoặc A/B test tuân thủ [`.agents/rules/data-tracking-guidelines.md`](../../.agents/rules/data-tracking-guidelines.md) và mở on-demand [`references/data-analytics-guidelines.md`](../../references/data-analytics-guidelines.md).
 
 ### 2.2. Kỹ Sư Đảm Bảo Chất Lượng & Tự Động Hóa (`plugins/qa` — 6 Skills)
 - **Kỹ năng cốt lõi:** `qa-test-design`, `qa-auto-design`, `qa-run-test`, `qa-squash-push`, `qa-code2spec`, `qa-full-pipeline`.
@@ -88,11 +89,11 @@ workspace/
 │       ├── spec/        # BA/PO sở hữu: final.md, refined.md, asis-inventory.*, testability-manifest.json, diagrams/
 │       ├── tech/        # Tài liệu kỹ thuật & kế hoạch: tech-spec.md, plan.md, diagrams/
 │       ├── test/        # QA sở hữu: fixtures/, checklist.md, {issueKey}.feature, steps/, result/
-│       └── trace/       # Truy vết chéo: matrix.md, gaps.md
+│       └── trace/       # Truy vết chéo: matrix.md, gaps.md; research-report.md (Analytics)
 ├── sprints/
 │   └── {sprintId}/      # Scrum Master sở hữu: tech/sprint-plan.md, trace/daily-standup-report.md...
 └── adhoc/
-    └── {slug}/          # Báo cáo đối chiếu DB (database/), đánh giá nội bộ không gắn ticket lẻ
+    └── {slug}/          # Báo cáo đối chiếu DB (database/), đánh giá nội bộ không gắn ticket lẻ (trace/research-report.md...)
 ```
 
 ---

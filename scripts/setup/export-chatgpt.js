@@ -49,6 +49,7 @@ Trước khi trả lời, hãy tra cứu đúng Knowledge File tương ứng:
 - **Code Review / Security / WebPerf** (\`cr-review-code-and-quality\`, \`cr-code-simplification\`, \`security-code-audit\`, \`webperf-core-vitals\`): đọc \`03-BUNDLE-CR-SECURITY-WEBPERF.md\`.
 - **Scrum Master & Core** (\`sm-*\`, \`meta-*\`, \`db-timescale-reconciler\`): đọc \`04-BUNDLE-SCRUM-MASTER-CORE.md\`.
 - **Nghiệp vụ Chứng khoán / KRX / TimescaleDB**: BẮT BUỘC đối chiếu \`05-SECURITIES-DOMAIN-HANDBOOK.md\`.
+- **Data Analytics (metric/KR, research report, dashboard, A/B test)**: đọc \`01-BUNDLE-BA-PO-SKILLS.md\` phần Reference \`data-analytics-guidelines.md\` (áp dụng Research Template 5 mục).
 - **Thiết kế Mockup UI Web/App**: BẮT BUỘC bám sát tokens & HTML shells trong \`06-UI-MOCKUP-SHELLS-AND-TOKENS.md\`.
 
 ## 2. Năm Luật Thép Bất Biến
@@ -150,10 +151,12 @@ export function validateExportSafety(filesMap) {
 export function exportChatGptBundle(outDir = path.join(REPO_ROOT, 'dist', 'chatgpt')) {
   const files = new Map();
   files.set('00-INSTRUCTIONS-SYSTEM-PROMPT.md', buildInstructions());
-  files.set('01-BUNDLE-BA-PO-SKILLS.md', collectPluginBundle('ba-po', 'Bộ Kỹ Năng BA / PO (10 Skills)', [
+  files.set('01-BUNDLE-BA-PO-SKILLS.md', collectPluginBundle('ba-po', 'Bộ Kỹ Năng BA / PO (11 Skills)', [
     'plugins/ba-po/skills/ba-refine/assets/jira-description-template.md',
     'plugins/ba-po/skills/ba-refine/references/quality-rules.md',
     'plugins/ba-po/skills/ba-spec/references/workflow-and-phases.md',
+    'plugins/ba-po/skills/ba-design-tracking/references/snowplow-iglu-guide.md',
+    'references/data-analytics-guidelines.md',
   ]));
   files.set('02-BUNDLE-QA-SDET-SKILLS.md', collectPluginBundle('qa', 'Bộ Kỹ Năng QA / SDET (6 Skills)', [
     'plugins/qa/skills/qa-test-design/references/input-validation-matrix.md',

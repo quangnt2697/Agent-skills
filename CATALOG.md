@@ -1,6 +1,6 @@
 # Danh Mục Tính Năng & Kỹ Năng (Feature & Skill Catalog)
 
-> **Bảng tra cứu nhanh toàn diện:** Tổng hợp 32 Skills, 30 Slash Commands, 6 Personas, 6 Plugins, 7 Core Rules và các Workflow tự động hóa trong hệ thống `agent-skills` (Nhánh `main` chuyên trách BA - QA - SM - Code Review).
+> **Bảng tra cứu nhanh toàn diện:** Tổng hợp 32 Skills, 30 Slash Commands, 6 Personas, 6 Plugins, 8 Core Rules và các Workflow tự động hóa trong hệ thống `agent-skills` (Nhánh `main` chuyên trách BA - QA - SM - Code Review).
 
 **Điều hướng nhanh:** [Tổng quan](#1-tổng-quan-hệ-thống) | [Slash Commands](#2-danh-mục-slash-commands-30-lệnh) | [Kỹ năng Skills](#3-danh-mục-kỹ-năng-skills-32-skills) | [Ma trận Vai trò Personas](#4-ma-trận-vai-trò-personas--ranh-giới) | [Luật Cốt lõi Rules](#5-hệ-thống-luật-rules--chính-sách) | [Domain & References](#6-tài-liệu-nghiệp-vụ--references)
 
@@ -14,8 +14,8 @@
 | **Vai trò (Personas)** | 6 | `plugins/*/agents/` | BA/PO, QA/SDET, Scrum Master, Code Reviewer, Security Auditor, Web Performance Auditor |
 | **Skills** | 32 | `plugins/*/skills/` | Kỹ năng chuyên môn thực thi theo chuẩn Progressive Disclosure 3 tầng |
 | **Slash Commands** | 30 | `plugins/*/commands/` | Lệnh tắt kích hoạt nhanh quy trình nghiệp vụ |
-| **Core Rules** | 7 | `.agents/rules/` + `AGENTS.md` | Luật định hình hành vi, an toàn git, và chuẩn mực output |
-| **n8n Nodes / Workflows** | 19 workflows / 36 nodes | `n8n-workflows/`, `scripts/n8n-nodes/` | Tự động hóa Fast-Path, Host Bridge, Cron & Webhooks |
+| **Core Rules** | 8 | `.agents/rules/` + `AGENTS.md` | Luật định hình hành vi, an toàn git, và chuẩn mực output |
+| **n8n Nodes / Workflows** | 17 workflows / 33 nodes | `n8n-workflows/`, `scripts/n8n-nodes/` | Tự động hóa Fast-Path, Host Bridge, Cron & Webhooks |
 | **Domain Guides** | 40+ docs | `references/`, `docs/` | Tri thức chứng khoán KRX, Trading API, TimescaleDB, QA SDK |
 
 ---
@@ -183,7 +183,7 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
    - *Matter-of-Fact Errors:* Báo lỗi gồm `Dòng lỗi` + `Nguyên nhân` + `Cách khắc phục`.
    - *Focus Protocol:* Giữ vững 1 task duy nhất, cấm lạc đề (No rabbit holes, scope guard).
 2. **[autonomy-contract.md](.agents/rules/autonomy-contract.md) — Hợp đồng Tự chủ**
-   - Mặc định tự động chạy (Autonomous by default).
+   - Mặc định **DỪNG SAU MỖI ARTIFACT (Single-Task Hard Stop)**; chỉ tự chuyển phase trong Orchestrator (`/qa-full-pipeline`, `/e2e-delivery`) hoặc khi có cờ `--auto`.
    - Chỉ dừng hỏi người dùng trong 5 trường hợp đóng: thiếu input bắt buộc, thiếu credential, câu hỏi 🔴 Critical, sắp commit/merge vào main, hoặc thao tác không hoàn tác được bằng git.
 3. **[git-workflow.md](.agents/rules/git-workflow.md) — Quy trình Phân nhánh Git**
    - ❌ **CẤM commit trực tiếp vào `main`/`master`** (Được bảo vệ bằng Git Hook & Agent Hook).
@@ -204,6 +204,9 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 7. **[grounding-contract.md](.agents/rules/grounding-contract.md) — Hợp Đồng Bắt Rễ Dữ Liệu & Chống Ảo Giác**
    - Bắt rễ 100% assertion/endpoint/mã lỗi vào nguồn thật (Jira, Spec, DB, Code); thiếu thông tin ghi `# NEEDS-SPEC`.
    - *Evidence-or-Stop & Few-Shot Quarantine:* Chỉ báo hoàn thành khi có exit code 0 / file thật; cấm sao chép số liệu ví dụ mẫu.
+8. **[data-tracking-guidelines.md](.agents/rules/data-tracking-guidelines.md) — Quy Tắc Data Tracking & Analytics**
+   - Phân tách rõ Client Event Tracking (Snowplow/Iglu `io_encapital_*` — skill `ba-design-tracking`) với Data Analytics (metric/KR, research report, dashboard, A/B test — mở on-demand `references/data-analytics-guidelines.md`).
+   - Năm nguyên tắc bất biến: chốt định nghĩa trước, dữ liệu UAT READ-ONLY, sample hợp lệ/xử lý ngoại lai, mọi nhận định kèm evidence, trung thực trong thử nghiệm.
 
 *(Xem thêm quy tắc **Anti-Leak & Zero Pollution** trong `AGENTS.md`: không in nội dung nội bộ của `SKILL.md` ra báo cáo và không tạo file rác ngoài `workspace/`.)*
 
@@ -223,6 +226,10 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Security Assurance Case** | [`docs/architecture/security-assurance-case.md`](docs/architecture/security-assurance-case.md) | Mô hình mối đe dọa (T1–T6) & ranh giới tin cậy cho runtime cục bộ |
 | **Editorial Diagram Style Guide** | [`plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md`](plugins/ba-po/skills/ba-design-flowchart/references/style-guide.md) | Chuẩn thiết kế sơ đồ phẳng, tinh tế, typography hiện đại |
 | **UI Component Map & Design System** | [`plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json`](plugins/ba-po/skills/ba-design-mockup/references/ui-component-map.json) | Từ điển linh kiện giao diện Web/Mobile Trading phục vụ dựng mockup |
+| **Data Analytics & Metric Guidelines** | [`references/data-analytics-guidelines.md`](references/data-analytics-guidelines.md) | Thuật ngữ, thiết kế metric/KR, Probe Analysis, A/B test, chọn biểu đồ, Research Template 5 mục |
+| **TimescaleDB Schema** | [`references/timescale-schema.md`](references/timescale-schema.md) | Schema bảng, enum phiên & cột nghiệp vụ TimescaleDB KRX MDDS |
+| **Atlassian Rules** | [`references/atlassian-rules.md`](references/atlassian-rules.md) | Quy tắc thao tác Jira/Confluence & chuẩn ADF |
+| **Snowplow & Iglu Guide** | [`plugins/ba-po/skills/ba-design-tracking/references/snowplow-iglu-guide.md`](plugins/ba-po/skills/ba-design-tracking/references/snowplow-iglu-guide.md) | Chuẩn đặt tên `io_encapital_*`, Iglu URI, chống Bad Rows & PII |
 
 ---
 
@@ -230,7 +237,7 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 
 | Lệnh / Tiện ích | Cú pháp | Mục đích |
 |---|---|---|
-| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + toàn bộ unit test suites + 159 skill evals |
+| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + 50 unit test suites (367 tests) + 164 trigger evals & 47 behavioral evals |
 | **Chạy Validators (Lint)** | `npm run lint` hoặc `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
 | ↳ *Gate 1: Skills Structure* | `npm run validate:skills` | Kiểm định cấu trúc SKILL.md, frontmatter YAML và từ khóa kích hoạt |
 | ↳ *Gate 2: Command Parity* | `npm run validate:commands` | Kiểm định đồng bộ giữa commands TOML và Markdown |
@@ -256,6 +263,5 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | **Xuất Workflows n8n Phân Loại**| `npm run n8n:export` | Xuất và tự động phân loại workflows về đúng 4 thư mục con |
 | **Làm Sạch & Nạp Lại Workflows**| `npm run n8n:clean` | Xóa sạch workflow cũ trong SQLite và nạp lại 17 workflows chuẩn |
 | **Đồng Bộ Node Code n8n** | `npm run n8n:sync-nodes` | Đồng bộ 33 node scripts từ `scripts/n8n-nodes/` vào JSON |
-| **Git Worktree Isolation** | `bash scripts/lib/qa-worktree.sh create {key}` | Cách ly môi trường chạy test E2E Playwright để không làm bẩn working tree |
 
 
