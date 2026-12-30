@@ -176,7 +176,7 @@ Bên trong `openapi-tyk/sdk/python/`, Agent cần khảo sát các phân hệ:
         api_key=os.getenv("API_KEY"),
         api_secret=os.getenv("API_SECRET"),
         base_url=os.getenv("BASE_URL"),
-        api_version=os.getenv("DNSE_API_VERSION", "2026-05-07")
+        api_version="2026-05-07"
     )
     ```
   - Hỗ trợ cơ chế `dry_run=True/False` và tự động gắn version header.

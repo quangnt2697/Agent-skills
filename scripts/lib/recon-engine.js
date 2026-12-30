@@ -348,7 +348,7 @@ export async function executeSingleCoreQuery(queryKey, dateStr, { env = 'uat', s
   }
 
   const finalSql = applyLimit(check.cleanSql, 100);
-  const dbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
+  const dbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || '', 10);
 
   const start = Date.now();
   const result = await metabaseFetch('/api/dataset', {
@@ -494,7 +494,7 @@ export function formatCoreReport(outcome) {
  * Kiểm tra trạng thái giá tham chiếu/trần/sàn trước giờ mở phiên trên TimescaleDB UAT.
  */
 export async function checkPreMarketSync({ statementTimeout = 60000 } = {}) {
-  const uatDbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
+  const uatDbId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || '', 10);
 
   const querySql = `
     SELECT

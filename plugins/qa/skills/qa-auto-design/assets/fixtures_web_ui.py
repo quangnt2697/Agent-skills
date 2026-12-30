@@ -66,8 +66,8 @@ def pytest_addoption(parser):
     """Đăng ký CLI options cho Web UI."""
     options = [
         ("--web-base-url", os.getenv("WEB_BASE_URL", ""), "Base URL của Web Trading"),
-        ("--trading-username", os.getenv("TRADING_USERNAME", ""), "Tài khoản đăng nhập Web Trading"),
-        ("--trading-password", os.getenv("TRADING_PASSWORD", ""), "Mật khẩu đăng nhập Web Trading"),
+        ("--trading-username", os.getenv("TRADING_UAT_USERNAME", ""), "Tài khoản đăng nhập Web Trading"),
+        ("--trading-password", os.getenv("TRADING_UAT_PASSWORD", ""), "Mật khẩu đăng nhập Web Trading"),
         ("--target-browser", os.getenv("TARGET_BROWSER", os.getenv("BROWSER", "chromium")), "Trình duyệt mục tiêu: chromium, coccoc, chrome, msedge, firefox, webkit"),
         ("--headless-mode", os.getenv("HEADLESS", "true"), "Chạy headless: true | false (mặc định true để chạy tự động không cần quyền GUI)"),
     ]
@@ -92,17 +92,17 @@ def web_base_url(request):
 @pytest.fixture(scope="session")
 def trading_username(request):
     try:
-        return request.config.getoption("--trading-username") or os.getenv("TRADING_USERNAME", "")
+        return request.config.getoption("--trading-username") or os.getenv("TRADING_UAT_USERNAME", "")
     except Exception:
-        return os.getenv("TRADING_USERNAME", "")
+        return os.getenv("TRADING_UAT_USERNAME", "")
 
 
 @pytest.fixture(scope="session")
 def trading_password(request):
     try:
-        return request.config.getoption("--trading-password") or os.getenv("TRADING_PASSWORD", "")
+        return request.config.getoption("--trading-password") or os.getenv("TRADING_UAT_PASSWORD", "")
     except Exception:
-        return os.getenv("TRADING_PASSWORD", "")
+        return os.getenv("TRADING_UAT_PASSWORD", "")
 
 
 @pytest.fixture(scope="session")
@@ -222,7 +222,7 @@ def authenticated_page(page: Page, web_base_url: str, trading_username: str, tra
 
     if not trading_username or not trading_password:
         pytest.fail(
-            "[CONFIG_ERROR] Thiếu thông tin tài khoản đăng nhập (TRADING_USERNAME hoặc TRADING_PASSWORD). "
+            "[CONFIG_ERROR] Thiếu thông tin tài khoản đăng nhập (TRADING_UAT_USERNAME hoặc TRADING_UAT_PASSWORD). "
             "Vui lòng cấu hình trong file .env trước khi chạy test."
         )
 

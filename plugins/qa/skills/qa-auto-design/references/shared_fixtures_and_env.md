@@ -40,7 +40,7 @@ Khi khởi tạo hoặc sinh mã test cho một task tại `workspace/issues/{is
 
 0. **Tier 0: Central Agent-Skills Config (Repo `agent-skills/.env`):**
    - **Vị trí:** File `.env` tại thư mục gốc của repository `agent-skills` (đã có trong `.gitignore`, không lo lộ secret).
-   - **Mục đích:** Lưu trữ tập trung 100% credentials kiểm thử (`API_KEY`, `API_SECRET`, `BASE_URL`, `WS_URL`, `DASHBOARD_URL`, `TRADING_USERNAME`...).
+   - **Mục đích:** Lưu trữ tập trung 100% credentials kiểm thử (`API_KEY`, `API_SECRET`, `BASE_URL`, `WS_URL`, `DASHBOARD_URL`, `TRADING_UAT_USERNAME`...).
    - **Khi gọi skill ở project khác:** Agent tự động đọc từ repo `agent-skills/.env` để lấy thông số điền vào test mà **không bao giờ phải hỏi lại người dùng**.
    - **Khi chạy test ở project khác:** `conftest.py` tự động phát hiện và nạp từ `agent-skills/.env`.
 
@@ -202,7 +202,6 @@ def get_cached_or_fresh_token(login_func, username, password, expiry_seconds=360
 | :--- | :--- | :--- |
 | **Kết nối Gateway** | `BASE_URL` | Endpoint REST API (ví dụ: `https://services.entrade.com.vn` hoặc UAT) |
 | | `WS_URL` | Endpoint WebSocket (ví dụ: `wss://services.entrade.com.vn/ws` hoặc UAT) |
-| | `DNSE_API_VERSION` | Header version gọi API (mặc định: `2026-05-07`) |
 | **Xác thực SDK** | `API_KEY` | Khóa xác thực OpenAPI do DNSE cấp |
 | | `API_SECRET` | Khóa bí mật dùng tạo HMAC SHA256 signature |
 | | `API_TOKEN` | Bearer/JWT token sau khi đăng nhập |
@@ -228,8 +227,8 @@ def get_cached_or_fresh_token(login_func, username, password, expiry_seconds=360
 | **Trading Platform URLs** | `WEB_BASE_URL` | URL dev/test ổn định cho Trading Platform (VD: `https://dev.trading-test.dnse.com.vn`) |
 | | `ISSUE_KEY_URL` | URL per-feature-branch, chứa `{issueKey}` (VD: `https://{issueKey}.trading-test.dnse.com.vn`) |
 | | `DASHBOARD_URL` | URL Dashboard/Backoffice (VD: `https://dashboard-uat.dnse.com.vn`) |
-| **Trading Platform Credentials** | `TRADING_USERNAME` | Username đăng nhập Trading Platform UAT (VD: `064CXXXXXX`) |
-| | `TRADING_PASSWORD` | Password đăng nhập Trading Platform UAT |
+| **Trading Platform Credentials** | `TRADING_UAT_USERNAME` | Username đăng nhập Trading Platform UAT (VD: `064CXXXXXX`) |
+| | `TRADING_UAT_PASSWORD` | Password đăng nhập Trading Platform UAT |
 | | `TRADING_INVESTOR_ID` | Investor ID (nếu cần để bypass OTP hoặc identify tài khoản) |
 | | `WEB_API_TOKEN` | Token lấy được sau khi đăng nhập (auto-populate bởi fixture hoặc n8n discoverWebUILocators) |
 | **Dashboard Credentials** | `DASHBOARD_USERNAME` | Username đăng nhập Dashboard (VD: `dnse.admin@dnse.com.vn`) |
@@ -238,7 +237,6 @@ def get_cached_or_fresh_token(login_func, username, password, expiry_seconds=360
 | | `VIEWPORT_WIDTH` / `VIEWPORT_HEIGHT` | Độ phân giải chuẩn: `1920` × `1080` |
 | | `HEADLESS` | `true` (mặc định để chạy tự động qua Host Bridge không cần quyền GUI); `false` khi muốn hiện cửa sổ debug trực tiếp |
 | | `PLAYWRIGHT_TIMEOUT_MS` | Timeout mỗi action (ms, mặc định: `30000`) |
-| | `PLAYWRIGHT_TRACE` | `retain-on-failure` — lưu trace khi test fail |
 | **Output** | `SCREENSHOT_DIR` | Thư mục ảnh chụp khi fail (VD: `workspace/issues/{issueKey}/test/result/screenshots`) |
 | | `RESULT_DIR` | Thư mục kết quả test (VD: `workspace/issues/{issueKey}/test/result`) |
 
@@ -267,14 +265,14 @@ Trong `conftest.py`, fixture `target_environment` tự động nhận diện mô
 def target_environment():
     base_url = os.getenv("BASE_URL", "")
     if "sandbox" in base_url.lower() or "sb-openapi" in base_url.lower():
-        sandbox_id = os.getenv("METABASE_UAT_DB_OPENAPI_SANDBOX_ID") or os.getenv("METABASE_DB_OPENAPI_SANDBOX_ID") or "0"
+        sandbox_id = os.getenv("METABASE_UAT_DB_OPENAPI_SANDBOX_ID") or "0"
         return {
             "name": "sandbox",
             "db_id": int(sandbox_id),
             "db_name": "openapi-sandbox",
             "base_url": base_url
         }
-    openapi_id = os.getenv("METABASE_UAT_DB_OPENAPI_ID") or os.getenv("METABASE_DB_OPENAPI_ID") or "0"
+    openapi_id = os.getenv("METABASE_UAT_DB_OPENAPI_ID") or "0"
     return {
         "name": "openapi",
         "db_id": int(openapi_id),

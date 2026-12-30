@@ -98,9 +98,9 @@ if (!hasLimit) {
 // E. Phân giải Database ID (luôn khóa cứng môi trường Metabase UAT)
 const rawDb = (payload.database || payload.db || 'openapi').toString().toLowerCase().trim();
 
-const defaultTimescale = parseInt(($env && ($env.METABASE_UAT_DB_TIMESCALE_ID || $env.METABASE_DB_TIMESCALE_ID)) || '', 10);
-const defaultOpenApi = parseInt(($env && ($env.METABASE_UAT_DB_OPENAPI_ID || $env.METABASE_DB_OPENAPI_ID)) || '', 10);
-const defaultSandbox = parseInt(($env && ($env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || $env.METABASE_DB_OPENAPI_SANDBOX_ID)) || '', 10);
+const defaultTimescale = parseInt(($env && $env.METABASE_UAT_DB_TIMESCALE_ID) || '', 10);
+const defaultOpenApi = parseInt(($env && $env.METABASE_UAT_DB_OPENAPI_ID) || '', 10);
+const defaultSandbox = parseInt(($env && $env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID) || '', 10);
 
 let dbName = 'openapi';
 let databaseId = defaultOpenApi;
@@ -154,8 +154,8 @@ if (dbName === 'timescale') {
 }
 
 // F. Phân giải URL và API/Session Token (Metabase UAT)
-let metabaseUrl = (($env && $env.METABASE_UAT_URL) || ($env && $env.METABASE_URL) || '').replace(/\/+$/, '');
-let sessionToken = ($env && $env.METABASE_UAT_API_TOKEN) || ($env && $env.METABASE_UAT_SESSION_TOKEN) || ($env && $env.METABASE_API_TOKEN) || ($env && $env.METABASE_SESSION_TOKEN) || '';
+let metabaseUrl = (($env && $env.METABASE_UAT_URL) || '').replace(/\/+$/, '');
+let sessionToken = ($env && $env.METABASE_UAT_API_TOKEN) || ($env && $env.METABASE_UAT_SESSION_TOKEN) || '';
 
 // Fallback nạp API token từ .env trực tiếp nếu $env chưa cập nhật
 if (!sessionToken && typeof require !== 'undefined') {

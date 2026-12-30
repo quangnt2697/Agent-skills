@@ -6,9 +6,9 @@
 # Sử dụng: bash jira-auth-check.sh
 #
 # Env vars yêu cầu:
-#   JIRA_BASE_URL   - URL Jira (VD: https://example.atlassian.net)
-#   JIRA_EMAIL      - Email đăng nhập Jira
-#   JIRA_API_TOKEN  - API token
+#   ATLASSIAN_BASE_URL   - URL Jira (VD: https://example.atlassian.net)
+#   ATLASSIAN_EMAIL      - Email đăng nhập Jira
+#   ATLASSIAN_API_TOKEN  - API token
 #
 # Exit codes:
 #   0 - Xác thực thành công
@@ -45,10 +45,10 @@ if [[ -f "${PROJECT_ROOT}/.env" ]]; then
     source "${PROJECT_ROOT}/.env"
 fi
 
-# Fallback biến ATLASSIAN_* nếu chưa có JIRA_*
-JIRA_BASE_URL="${JIRA_BASE_URL:-${ATLASSIAN_BASE_URL:-}}"
-JIRA_EMAIL="${JIRA_EMAIL:-${ATLASSIAN_EMAIL:-}}"
-JIRA_API_TOKEN="${JIRA_API_TOKEN:-${ATLASSIAN_API_TOKEN:-}}"
+# Biến nội bộ lấy từ bộ ATLASSIAN_* (tên canonical trong .env)
+JIRA_BASE_URL="${ATLASSIAN_BASE_URL:-}"
+JIRA_EMAIL="${ATLASSIAN_EMAIL:-}"
+JIRA_API_TOKEN="${ATLASSIAN_API_TOKEN:-}"
 
 # --- Kiểm tra biến môi trường ---
 echo ""
@@ -57,26 +57,26 @@ echo "🔍 Kiểm tra biến môi trường..."
 MISSING=0
 
 if [[ -z "${JIRA_BASE_URL:-}" ]]; then
-    log_error "JIRA_BASE_URL chưa được cấu hình"
+    log_error "ATLASSIAN_BASE_URL chưa được cấu hình"
     MISSING=1
 else
-    log_ok "JIRA_BASE_URL = ${JIRA_BASE_URL}"
+    log_ok "ATLASSIAN_BASE_URL = ${JIRA_BASE_URL}"
 fi
 
 if [[ -z "${JIRA_EMAIL:-}" ]]; then
-    log_error "JIRA_EMAIL chưa được cấu hình"
+    log_error "ATLASSIAN_EMAIL chưa được cấu hình"
     MISSING=1
 else
-    log_ok "JIRA_EMAIL = ${JIRA_EMAIL}"
+    log_ok "ATLASSIAN_EMAIL = ${JIRA_EMAIL}"
 fi
 
 if [[ -z "${JIRA_API_TOKEN:-}" ]]; then
-    log_error "JIRA_API_TOKEN chưa được cấu hình"
+    log_error "ATLASSIAN_API_TOKEN chưa được cấu hình"
     MISSING=1
 else
     # Chỉ hiển thị 4 ký tự đầu + ***
     TOKEN_PREVIEW="${JIRA_API_TOKEN:0:4}***"
-    log_ok "JIRA_API_TOKEN = ${TOKEN_PREVIEW}"
+    log_ok "ATLASSIAN_API_TOKEN = ${TOKEN_PREVIEW}"
 fi
 
 if [[ $MISSING -eq 1 ]]; then
@@ -120,7 +120,7 @@ case "$HTTP_CODE" in
         ;;
     401)
         log_error "Xác thực thất bại (HTTP 401)"
-        echo "   Kiểm tra lại JIRA_EMAIL và JIRA_API_TOKEN"
+        echo "   Kiểm tra lại ATLASSIAN_EMAIL và ATLASSIAN_API_TOKEN"
         echo "   Hướng dẫn tạo API token: https://id.atlassian.com/manage-profile/security/api-tokens"
         exit 3
         ;;
@@ -131,7 +131,7 @@ case "$HTTP_CODE" in
         ;;
     000)
         log_error "Không kết nối được tới Jira"
-        echo "   Kiểm tra lại JIRA_BASE_URL: ${JIRA_BASE_URL}"
+        echo "   Kiểm tra lại ATLASSIAN_BASE_URL: ${JIRA_BASE_URL}"
         echo "   Kiểm tra kết nối mạng"
         exit 2
         ;;

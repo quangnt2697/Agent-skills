@@ -77,7 +77,7 @@ Hub schema đầy đủ: [TimescaleDB Schema Hub](../../../../../references/time
 
 | Lỗi | Nguyên nhân | Cách xử lý |
 |---|---|---|
-| HTTP 401/403 | Session token hết hạn | Tự động hoặc chạy `npm run metabase:login` để làm mới token |
+| HTTP 401/403 | Session token hết hạn | Cập nhật `METABASE_UAT_API_TOKEN` hoặc `METABASE_UAT_SESSION_TOKEN` trong `.env` rồi thử lại |
 | Query timeout | Scan dữ liệu quá lớn | Kiểm tra điều kiện `sending_time >= ...` (partition pruning), thu hẹp khoảng thời gian |
 | Column not found | Sai lệch schema v2/v3 | Xác nhận tên cột qua `\d table_name`, không tự ý đổi tên cột trong SQL |
 | Kết quả rỗng | Không có dữ liệu | Xác nhận ngày kiểm tra có phải ngày giao dịch (loại trừ T7, CN, ngày lễ) |

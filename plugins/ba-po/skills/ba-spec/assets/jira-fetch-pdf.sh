@@ -10,9 +10,9 @@
 #   bash jira-fetch-pdf.sh G3PTP-16584 ./workspace
 #
 # Env vars yêu cầu:
-#   JIRA_BASE_URL   - URL Jira (VD: https://example.atlassian.net)
-#   JIRA_EMAIL      - Email đăng nhập Jira
-#   JIRA_API_TOKEN  - API token
+#   ATLASSIAN_BASE_URL   - URL Jira (VD: https://example.atlassian.net)
+#   ATLASSIAN_EMAIL      - Email đăng nhập Jira
+#   ATLASSIAN_API_TOKEN  - API token
 #
 # Dependencies: curl, jq
 # Optional: wkhtmltopdf (để convert HTML → PDF)
@@ -84,10 +84,10 @@ if [[ -f "${PROJECT_ROOT}/.env" ]]; then
 fi
 
 # --- Kiểm tra biến môi trường ---
-# .env của repo dùng ATLASSIAN_*; JIRA_* giữ lại cho các shell đã export sẵn.
-JIRA_BASE_URL="${JIRA_BASE_URL:-${ATLASSIAN_BASE_URL:-}}"
-JIRA_EMAIL="${JIRA_EMAIL:-${ATLASSIAN_EMAIL:-}}"
-JIRA_API_TOKEN="${JIRA_API_TOKEN:-${ATLASSIAN_API_TOKEN:-}}"
+# Biến nội bộ lấy từ bộ ATLASSIAN_* (tên canonical trong .env)
+JIRA_BASE_URL="${ATLASSIAN_BASE_URL:-}"
+JIRA_EMAIL="${ATLASSIAN_EMAIL:-}"
+JIRA_API_TOKEN="${ATLASSIAN_API_TOKEN:-}"
 
 if [[ -z "${JIRA_BASE_URL:-}" ]] || [[ -z "${JIRA_EMAIL:-}" ]] || [[ -z "${JIRA_API_TOKEN:-}" ]]; then
     log_error "Thiếu biến môi trường. Chạy jira-auth-check.sh trước."

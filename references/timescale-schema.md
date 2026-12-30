@@ -2,10 +2,9 @@
 
 ## 1. Tổng Quan
 - **Database ID trên Metabase UAT:** `${METABASE_UAT_DB_TIMESCALE_ID}` (Mặc định: `644`)
-- **Database ID trên Metabase PROD:** `${METABASE_PROD_DB_TIMESCALE_ID}` (Mặc định: `7`)
 - **Hệ quản trị CSDL:** TimescaleDB (PostgreSQL Extension)
 - **Tổng số bảng trong schema public:** `118` bảng
-- **Công cụ đối chiếu & kiểm định dữ liệu:** `npm run db:recon`, `npm run db:recon:core`, `npm run db:recon:prod`
+- **Công cụ đối chiếu & kiểm định dữ liệu:** `npm run db:recon` (Master Dashboard UAT), `npm run db:recon -- --suite=core` (4 query cốt lõi UAT)
 - **Tài liệu tham chiếu chuẩn:** [`references/securities-domain-rules.md`](./securities-domain-rules.md)
 - **Bộ tri thức MDDS chi tiết (on-demand):**
   - [Client Models V2/V3](timescale/01-client-models-v2-v3.md) — 29 bảng client model, enum INT, board grouping, snapshot, công thức dẫn xuất
@@ -26,11 +25,8 @@
 # Đối chiếu tổng quan TimescaleDB KRX MDDS (Master Dashboard):
 npm run db:recon
 
-# Chạy đối chiếu 4 query cốt lõi & volume traded (16:00 daily):
-npm run db:recon:core
-
-# Đối chiếu dữ liệu trực tiếp trên Production:
-npm run db:recon:prod
+# Chạy đối chiếu 4 query cốt lõi & volume traded (16:00 daily, UAT):
+npm run db:recon -- --suite=core
 
 # Truy vấn qua n8n Fast-Path:
 node scripts/lib/n8n-client.js queryMetabase "SELECT * FROM security_definition_v3 LIMIT 10;"

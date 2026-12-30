@@ -33,8 +33,8 @@ const issueKeyUrl = issueKeyTemplate.includes('{issueKey}')
   ? issueKeyTemplate.replace('{issueKey}', rawIssueKey.toLowerCase())
   : issueKeyTemplate;
 
-const tradingUsername = ($env && $env.TRADING_USERNAME) || '';
-const tradingPassword = ($env && $env.TRADING_PASSWORD) || '';
+const tradingUsername = ($env && $env.TRADING_UAT_USERNAME) || '';
+const tradingPassword = ($env && $env.TRADING_UAT_PASSWORD) || '';
 
 // Mặc định HEADLESS = true để tự động chạy ngầm trên Host Bridge không cần xin quyền hay mở cửa sổ
 const headless = raw.headless !== undefined
