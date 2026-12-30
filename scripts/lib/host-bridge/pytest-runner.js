@@ -208,10 +208,10 @@ const SAFE_ENV_KEYS = new Set([
   'HEADLESS', 'CHROME_BIN', 'TARGET_BROWSER', 'DISPLAY'
 ]);
 const SAFE_ENV_PREFIXES = [
-  'TEST_', 'TRADING_', 'DASHBOARD_', 'MOBILE_', 'API_', 'WS_', 'GRAPHQL_', 'UAT_', 'BASE_',
+  'TEST_', 'TRADING_UAT_', 'DASHBOARD_', 'MOBILE_', 'API_', 'WS_', 'GRAPHQL_', 'UAT_', 'BASE_',
   'WEB_', 'ISSUE_', 'OPENAPI_', 'COCCOC_', 'METABASE_UAT_', 'PLAYWRIGHT_'
 ];
-const SAFE_ENV_EXACT = new Set(['BASE_URL', 'WEB_BASE_URL', 'API_BASE_URL', 'HEADLESS', 'CHROME_BIN', 'TARGET_BROWSER']);
+const SAFE_ENV_EXACT = new Set(['BASE_URL', 'WEB_BASE_URL', 'API_BASE_URL', 'HEADLESS', 'CHROME_BIN', 'TARGET_BROWSER', 'TRADING_INVESTOR_ID']);
 
 function isSafeEnvKey(key) {
   if (SAFE_ENV_KEYS.has(key) || SAFE_ENV_EXACT.has(key)) return true;

@@ -3,7 +3,7 @@
 Tài liệu này chứa các quy tắc sống còn mà QA Agent **bắt buộc** phải tuân thủ trong suốt toàn bộ pipeline kiểm thử (Design, Auto, Run Test).
 
 ## 1. Môi trường và Dữ liệu
-- **Metabase UAT Strict Policy:** QA pipeline CHỈ scan/query trên Metabase UAT (`${METABASE_UAT_URL}`, DB Timescale: `${METABASE_UAT_DB_TIMESCALE_ID}`). NGHIÊM CẤM chạy automation test trên Metabase Production (`${METABASE_PROD_URL}`). Code phải có Security Gate: raise `ValueError` nếu phát hiện môi trường là `prod` hoặc trỏ tới `METABASE_PROD_URL`.
+- **Metabase UAT Strict Policy:** QA pipeline CHỈ scan/query trên Metabase UAT (`${METABASE_UAT_URL}`, DB Timescale: `${METABASE_UAT_DB_TIMESCALE_ID}`). NGHIÊM CẤM chạy automation test trên Metabase Production. Code phải có Security Gate: raise `ValueError` nếu phát hiện môi trường là `prod` hoặc URL Metabase chứa `prod`.
 - **Zero-Mutation Policy:** Mọi truy vấn Metabase là Read-Only (chỉ `SELECT`). Tuyệt đối cấm các lệnh DDL/DML.
 - **Real Base URLs Only:** Bắt buộc kết nối `BASE_URL` và `WS_URL` cấu hình trong `.env`. NGHIÊM CẤM mock server.
 - **TimescaleDB:** Ưu tiên bảng v3, fallback v2. Chi tiết bảng xem [timescale-schema.md](../../../../../references/timescale-schema.md). Mọi câu truy vấn bắt buộc dùng Tên Bảng (Table Name), không dùng Metabase Table ID.

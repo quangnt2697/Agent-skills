@@ -219,11 +219,11 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
   ).toLowerCase().trim();
 
   const tradingUsername = resolvedAuthType === 'dashboard'
-    ? String(payload.username || payload.tradingUsername || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_USERNAME || '').trim()
-    : String(payload.username || payload.tradingUsername || mergedEnv.TRADING_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim();
+    ? String(payload.username || payload.tradingUsername || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_UAT_USERNAME || '').trim()
+    : String(payload.username || payload.tradingUsername || mergedEnv.TRADING_UAT_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim();
   const tradingPassword = resolvedAuthType === 'dashboard'
-    ? String(payload.password || payload.tradingPassword || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_PASSWORD || '').trim()
-    : String(payload.password || payload.tradingPassword || mergedEnv.TRADING_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim();
+    ? String(payload.password || payload.tradingPassword || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_UAT_PASSWORD || '').trim()
+    : String(payload.password || payload.tradingPassword || mergedEnv.TRADING_UAT_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim();
   const skipLogin = payload.skipLogin !== undefined
     ? Boolean(payload.skipLogin)
     : Boolean(urlOverride && (!tradingUsername || !tradingPassword));
@@ -239,7 +239,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
         resolvedUrl,
         urlSource,
         authType: resolvedAuthType,
-        stderr: `Thiếu credentials cho authType="${resolvedAuthType}" (TRADING_USERNAME/PASSWORD hoặc DASHBOARD_USERNAME/PASSWORD trong .env; truyền skipLogin: true nếu trang không cần đăng nhập).`,
+        stderr: `Thiếu credentials cho authType="${resolvedAuthType}" (TRADING_UAT_USERNAME/TRADING_UAT_PASSWORD hoặc DASHBOARD_USERNAME/PASSWORD trong .env; truyền skipLogin: true nếu trang không cần đăng nhập).`,
         executedVia: 'host-bridge'
       }
     };
@@ -1367,11 +1367,11 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
         payload.authType || (/dadmin|admin|dashboard/i.test(targetUrl) ? 'dashboard' : 'trading')
       ).toLowerCase().trim();
       const username = resolvedAuthType === 'dashboard'
-        ? String(payload.username || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_USERNAME || mergedEnv.UAT_USERNAME || '').trim()
-        : String(payload.username || mergedEnv.TRADING_USERNAME || mergedEnv.DASHBOARD_USERNAME || mergedEnv.UAT_USERNAME || '').trim();
+        ? String(payload.username || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_UAT_USERNAME || '').trim()
+        : String(payload.username || mergedEnv.TRADING_UAT_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim();
       const password = resolvedAuthType === 'dashboard'
-        ? String(payload.password || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_PASSWORD || mergedEnv.UAT_PASSWORD || '').trim()
-        : String(payload.password || mergedEnv.TRADING_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.UAT_PASSWORD || '').trim();
+        ? String(payload.password || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_UAT_PASSWORD || '').trim()
+        : String(payload.password || mergedEnv.TRADING_UAT_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim();
       if (username && password) {
         const userSelector = 'input[placeholder*="Tên đăng nhập"], input[name="username"], input[placeholder*="tài khoản"], input[placeholder*="username"], input[type="text"]';
         const passSelector = 'input[placeholder*="Mật khẩu"], input[name="password"], input[type="password"]';

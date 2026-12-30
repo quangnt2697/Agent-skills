@@ -375,10 +375,9 @@ async function main() {
         }
     }
 
-    // .env của repo dùng ATLASSIAN_*; JIRA_* giữ lại cho các shell đã export sẵn.
-    const baseUrl = (process.env.ATLASSIAN_BASE_URL || process.env.JIRA_BASE_URL || '').replace(/\/$/, '');
-    const email = process.env.ATLASSIAN_EMAIL || process.env.JIRA_EMAIL;
-    const apiToken = process.env.ATLASSIAN_API_TOKEN || process.env.JIRA_API_TOKEN;
+    const baseUrl = (process.env.ATLASSIAN_BASE_URL || '').replace(/\/$/, '');
+    const email = process.env.ATLASSIAN_EMAIL;
+    const apiToken = process.env.ATLASSIAN_API_TOKEN;
 
     if (!baseUrl || !email || !apiToken) {
         console.error("❌ Thiếu biến môi trường (ATLASSIAN_BASE_URL, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN). Vui lòng check file .env");

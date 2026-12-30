@@ -115,11 +115,11 @@ if (!targetUrl) {
     if (shouldLogin) {
       const isDash = authType === 'dashboard' || /dadmin|admin|dashboard/i.test(targetUrl);
       const username = isDash
-        ? (process.env.DASHBOARD_USERNAME || process.env.TRADING_USERNAME || process.env.UAT_USERNAME || '')
-        : (process.env.TRADING_USERNAME || process.env.DASHBOARD_USERNAME || process.env.UAT_USERNAME || '');
+        ? (process.env.DASHBOARD_USERNAME || process.env.TRADING_UAT_USERNAME || '')
+        : (process.env.TRADING_UAT_USERNAME || process.env.DASHBOARD_USERNAME || '');
       const password = isDash
-        ? (process.env.DASHBOARD_PASSWORD || process.env.TRADING_PASSWORD || process.env.UAT_PASSWORD || '')
-        : (process.env.TRADING_PASSWORD || process.env.DASHBOARD_PASSWORD || process.env.UAT_PASSWORD || '');
+        ? (process.env.DASHBOARD_PASSWORD || process.env.TRADING_UAT_PASSWORD || '')
+        : (process.env.TRADING_UAT_PASSWORD || process.env.DASHBOARD_PASSWORD || '');
 
       if (username && password) {
         const userSel = 'input[placeholder*="Tên đăng nhập"], input[name="username"], input[placeholder*="tài khoản"], input[placeholder*="username"], input[type="text"]';

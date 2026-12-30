@@ -119,12 +119,12 @@ Bộ quy tắc này được Agent tự động tham chiếu khi thực thi skil
 ### 1.14. Chỉ Luôn Thiết Kế & Scan Test Trên Metabase UAT (Metabase UAT Strict Policy & Zero-Mutation)
 - **Môi trường Duy nhất:** Agent **BẮT BUỘC CHỈ LUÔN** thiết kế kịch bản kiểm thử, quét dữ liệu thị trường (scan/recon) và thực thi test trên môi trường **Metabase UAT** (`${METABASE_UAT_URL}`, Database ID: `${METABASE_UAT_DB_TIMESCALE_ID}`).
 - **Khóa Chặn Bảo Mật Tuyệt Đối (Security Gate):**
-  - **NGHIÊM CẤM** chạy automation test trên **Metabase Production** (`${METABASE_PROD_URL}`).
+  - **NGHIÊM CẤM** chạy automation test trên **Metabase Production**.
   - Mã nguồn service/test runner BẮT BUỘC phải cài đặt kiểm tra an toàn:
     ```python
-    prod_url = os.getenv("METABASE_PROD_URL", "")
+    metabase_url = os.getenv("METABASE_UAT_URL", "")
     current_env = os.getenv("METABASE_ENV", "uat").lower()
-    if current_env in ["prod", "production"] or (prod_url and prod_url in metabase_url):
+    if current_env in ["prod", "production"] or "prod" in metabase_url.lower():
         raise ValueError("[SECURITY_VIOLATION] Nghiêm cấm chạy automation test trên Metabase Production!")
     ```
 - **Zero-Mutation Policy:**
@@ -154,7 +154,7 @@ Khi làm việc với các task kiểm thử Web UI, Agent **BẮT BUỘC** thao
 1. **Resolve URL & Credentials từ `.env` (Bước 0 — Không hardcode):**
    - **BẮT BUỘC** đọc URL và tài khoản từ `.env`:
      - **Trading Platform (per-feature-branch):** `ISSUE_KEY_URL` (thay `{issueKey}` bằng issueKey thực tế, tự động probe HTTP HEAD 5s, nếu lỗi tự fallback về `WEB_BASE_URL`).
-     - **Trading Platform (dev/test ổn định):** `WEB_BASE_URL` + `TRADING_USERNAME` / `TRADING_PASSWORD`.
+     - **Trading Platform (dev/test ổn định):** `WEB_BASE_URL` + `TRADING_UAT_USERNAME` / `TRADING_UAT_PASSWORD`.
      - **Dashboard/Backoffice:** `DASHBOARD_URL` + `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
    - Trong code POM Python, dùng hàm `resolve_web_url(issue_key)` từ [`web_ui_pom.py`](../assets/web_ui_pom.py).
 
@@ -314,11 +314,11 @@ def verify_field_accuracy(field_name: str, api_value, metabase_query: str, logge
     Verify tính chính xác của 1 field: so sánh API response với Metabase UAT runtime.
     """
     metabase_url = os.getenv("METABASE_UAT_URL")
-    db_id = int(os.getenv("METABASE_UAT_DB_ID"))
+    db_id = int(os.getenv("METABASE_UAT_DB_TIMESCALE_ID"))
 
     # Bước 1: Query Metabase UAT lấy current_value (READ-ONLY)
     payload = {"database": db_id, "type": "native", "native": {"query": metabase_query}}
-    headers = {"X-Metabase-Session": os.getenv("METABASE_SESSION_TOKEN")}
+    headers = {"X-Metabase-Session": os.getenv("METABASE_UAT_SESSION_TOKEN")}
 
     # Kiểm tra không phải Production (Security Gate bắt buộc)
     if "prod" in metabase_url.lower():

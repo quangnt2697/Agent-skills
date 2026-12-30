@@ -89,7 +89,7 @@ class LoginPage(BasePage):
 
     ⚠️ LOCATOR POLICY:
     - Locator BẮT BUỘC được xác thực từ DOM thật qua discoverWebUILocators / browser devtools
-      sau khi đăng nhập thật bằng TRADING_USERNAME/TRADING_PASSWORD từ .env.
+      sau khi đăng nhập thật bằng TRADING_UAT_USERNAME/TRADING_UAT_PASSWORD từ .env.
     - KHÔNG tự suy đoán locator — soi DOM thật trước khi code.
     """
     def __init__(self, page: Page):
@@ -151,11 +151,11 @@ def trading_credentials() -> dict:
     Session-scoped fixture trả về credentials từ .env.
     NGHIÊM CẤM hardcode username/password — BẮT BUỘC đọc từ os.getenv().
     """
-    username = os.getenv("TRADING_USERNAME")
-    password = os.getenv("TRADING_PASSWORD")
+    username = os.getenv("TRADING_UAT_USERNAME")
+    password = os.getenv("TRADING_UAT_PASSWORD")
     investor_id = os.getenv("TRADING_INVESTOR_ID", "")
     if not username or not password:
-        pytest.fail("[CONFIG] Thiếu TRADING_USERNAME hoặc TRADING_PASSWORD trong .env")
+        pytest.fail("[CONFIG] Thiếu TRADING_UAT_USERNAME hoặc TRADING_UAT_PASSWORD trong .env")
     return {
         "username": username,
         "password": password,
@@ -233,7 +233,7 @@ def test_login_success(page: Page, trading_web_url: str, trading_credentials: di
     Feature: G3PTP-17145.feature
     Scenario: Đăng nhập thành công với tài khoản và mật khẩu hợp lệ
       Given người dùng mở trang đăng nhập Trading Platform
-      When nhập TRADING_USERNAME và TRADING_PASSWORD từ .env
+      When nhập TRADING_UAT_USERNAME và TRADING_UAT_PASSWORD từ .env
       Then hệ thống chuyển hướng đến Dashboard "Bảng giá trực tuyến"
 
     ⚠️ LOCATOR NOTE: Xác thực locator qua DOM thật / discoverWebUILocators trước khi chạy.

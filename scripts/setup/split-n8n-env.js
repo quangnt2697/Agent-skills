@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * split-n8n-env.js — Tạo `.env.n8n` từ `.env` cho container n8n (least privilege).
- * Loại bỏ biến chỉ dùng cho discord-support-bot: DISCORD_*, GEMINI_*.
+ * Loại bỏ biến chỉ dùng local/không cần cho n8n: DISCORD_*, GEMINI_*, TRADING_PROD_*, MO_ADMIN_*.
  * Không in giá trị secret ra stdout.
  */
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
 const src = path.join(projectRoot, '.env');
 const dest = path.join(projectRoot, '.env.n8n');
-const EXCLUDED = [/^DISCORD_/, /^GEMINI_/];
+const EXCLUDED = [/^DISCORD_/, /^GEMINI_/, /^TRADING_PROD_/, /^MO_ADMIN_/];
 
 if (!fs.existsSync(src)) {
   console.error('Không tìm thấy .env');

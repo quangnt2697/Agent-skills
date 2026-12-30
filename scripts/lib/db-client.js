@@ -36,20 +36,17 @@ const DEFAULT_STATEMENT_TIMEOUT_MS = parseInt(process.env.DB_STATEMENT_TIMEOUT |
 // ─── 3. Metabase Database ID Map ─────────────────────────────────────────────
 
 const METABASE_DB_MAP = {
-    'timescale':      parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10) || null,
-    'openapi':        parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10) || null,
-    'openapi-sandbox':parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10) || null,
-    'sandbox':        parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10) || null,
+    'timescale':      parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || '', 10) || null,
+    'openapi':        parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || '', 10) || null,
+    'openapi-sandbox':parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || '', 10) || null,
+    'sandbox':        parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || '', 10) || null,
 };
 
 function isMetabaseMode() {
     return Boolean(
         process.env.METABASE_UAT_URL ||
-        process.env.METABASE_URL ||
         process.env.METABASE_UAT_API_TOKEN ||
-        process.env.METABASE_API_TOKEN ||
-        process.env.METABASE_UAT_SESSION_TOKEN ||
-        process.env.METABASE_SESSION_TOKEN
+        process.env.METABASE_UAT_SESSION_TOKEN
     );
 }
 
@@ -57,8 +54,8 @@ function isMetabaseMode() {
  * Phân giải cấu hình Metabase UAT (UAT-only, Read-only)
  */
 function getMetabaseConfig() {
-    const baseUrl = process.env.METABASE_UAT_URL || process.env.METABASE_URL || '';
-    const token = process.env.METABASE_UAT_API_TOKEN || process.env.METABASE_UAT_SESSION_TOKEN || process.env.METABASE_API_TOKEN || process.env.METABASE_SESSION_TOKEN || '';
+    const baseUrl = process.env.METABASE_UAT_URL || '';
+    const token = process.env.METABASE_UAT_API_TOKEN || process.env.METABASE_UAT_SESSION_TOKEN || '';
 
     return {
         isProd: false,
@@ -68,9 +65,9 @@ function getMetabaseConfig() {
 }
 
 function resolveDatabaseId(dbIdentifier) {
-    const timescaleId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
-    const openapiId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10);
-    const openapiSandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10);
+    const timescaleId = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || '', 10);
+    const openapiId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || '', 10);
+    const openapiSandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || '', 10);
 
     const activeDbMap = {
         'timescale': timescaleId,
@@ -93,9 +90,9 @@ function resolveDatabaseId(dbIdentifier) {
 
 function getDatabaseName(dbId) {
     const parsed = parseInt(dbId, 10);
-    const uatTimescale = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || process.env.METABASE_DB_TIMESCALE_ID || '', 10);
-    const uatOpenApi = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || process.env.METABASE_DB_OPENAPI_ID || '', 10);
-    const sandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || process.env.METABASE_DB_OPENAPI_SANDBOX_ID || '', 10);
+    const uatTimescale = parseInt(process.env.METABASE_UAT_DB_TIMESCALE_ID || '', 10);
+    const uatOpenApi = parseInt(process.env.METABASE_UAT_DB_OPENAPI_ID || '', 10);
+    const sandboxId = parseInt(process.env.METABASE_UAT_DB_OPENAPI_SANDBOX_ID || '', 10);
 
     if (uatTimescale && parsed === uatTimescale) return 'timescale';
     if (uatOpenApi && parsed === uatOpenApi) return 'openapi';
@@ -172,7 +169,7 @@ async function metabaseFetch(endpoint, options = {}) {
             if (freshConfig.token && freshConfig.token !== headers['X-Metabase-Session'] && freshConfig.token !== headers['x-api-key']) {
                 return await metabaseFetch(endpoint, { ...options, _retried: true });
             }
-            throw new Error(`Xác thực Metabase thất bại (${res.status}): Kiểm tra METABASE_SESSION_TOKEN hoặc METABASE_API_TOKEN trong .env. Nếu dùng SSO trên Production (${baseUrl}), hãy chạy 'npm run metabase:login' để đăng nhập và làm mới session token. Chi tiết: ${errMsg}`);
+            throw new Error(`Xác thực Metabase thất bại (${res.status}): Kiểm tra METABASE_UAT_API_TOKEN hoặc METABASE_UAT_SESSION_TOKEN trong .env. Cập nhật METABASE_UAT_API_TOKEN hoặc METABASE_UAT_SESSION_TOKEN trong .env rồi thử lại (${baseUrl}). Chi tiết: ${errMsg}`);
         }
         throw new Error(`Lỗi Metabase API (${res.status}): ${errMsg}`);
     }
