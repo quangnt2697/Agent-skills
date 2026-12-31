@@ -358,7 +358,7 @@
     "name": "[Gap] Phát hiện Nến OHLC bị thiếu trong phiên liên tục",
     "topic": "OHLC Candlesticks",
     "database": "timescale",
-    "description": "Phát hiện các slot 1 phút trong phiên liên tục không có nến OHLC cho top 20 mã. Tham số open_time: HoSE dùng 09:15, HNX/UpCOM/PS dùng 09:00. Dấu hiệu pipeline tổng hợp nến bị lỗi hoặc thiếu tick nguồn",
+    "description": "Phát hiện các slot 1 phút trong phiên liên tục không có nến OHLC cho top 20 mã, loại trừ giờ nghỉ trưa 11:30-13:00 (HoSE 09:15-11:29 + 13:00-14:29 = 225 slot; HNX/UpCOM/PS 09:00-11:29 + 13:00-14:29 = 240 slot). Tham số open_time: HoSE dùng 09:15, HNX/UpCOM/PS dùng 09:00. Dấu hiệu pipeline tổng hợp nến bị lỗi hoặc thiếu tick nguồn",
     "params": {
       "date": {
         "type": "string",
@@ -379,7 +379,7 @@
         "description": "Phút mở phiên (15 cho HoSE, 0 cho HNX/UpCOM/PS)"
       }
     },
-    "sql": "WITH top_symbols AS (SELECT symbol FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1' GROUP BY symbol ORDER BY COUNT(*) DESC LIMIT 20), expected_slots AS (SELECT s.symbol, generate_series('{{date}}'::timestamp + make_interval(hours => {{open_hour}}, mins => {{open_minute}}), '{{date}}'::timestamp + INTERVAL '14 hours 29 minutes', INTERVAL '1 minute') as slot FROM top_symbols s), actual AS (SELECT symbol, time_bucket('1 minute', time) as slot FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1') SELECT e.symbol, COUNT(*) as missing_candles FROM expected_slots e LEFT JOIN actual a ON e.symbol = a.symbol AND e.slot = a.slot WHERE a.slot IS NULL GROUP BY e.symbol HAVING COUNT(*) > 0 ORDER BY missing_candles DESC"
+    "sql": "WITH top_symbols AS (SELECT symbol FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1' GROUP BY symbol ORDER BY COUNT(*) DESC LIMIT 20), expected_slots AS (SELECT s.symbol, gs.slot FROM top_symbols s CROSS JOIN LATERAL generate_series('{{date}}'::timestamp + make_interval(hours => {{open_hour}}, mins => {{open_minute}}), '{{date}}'::timestamp + INTERVAL '14 hours 29 minutes', INTERVAL '1 minute') AS gs(slot) WHERE gs.slot::time < TIME '11:30' OR gs.slot::time >= TIME '13:00'), actual AS (SELECT symbol, time_bucket('1 minute', time) as slot FROM krx_mdds_v2_stock_ohlc WHERE time >= '{{date}}'::date AND time < '{{date}}'::date + INTERVAL '1 day' AND resolution = 'MIN1') SELECT e.symbol, COUNT(*) as missing_candles FROM expected_slots e LEFT JOIN actual a ON e.symbol = a.symbol AND e.slot = a.slot WHERE a.slot IS NULL GROUP BY e.symbol HAVING COUNT(*) > 0 ORDER BY missing_candles DESC"
   },
   "recon-ticks-by-session": {
     "name": "Đối chiếu Tick V3 vs V2 phân tách theo Phiên Giao Dịch (ATO/Continuous/ATC)",

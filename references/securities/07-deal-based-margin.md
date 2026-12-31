@@ -193,10 +193,11 @@ $$P_{\text{breakeven}} = \frac{costPrice + \frac{\text{Phí mua chưa chốt}}{o
 
 * **Trường hợp 2: Khi Giá vốn cổ phiếu $costPrice \le 10,000$ VNĐ:**
 
-$$P_{\text{breakeven}} = \frac{costPrice + \frac{\text{Phí mua chưa chốt}}{openQuantity} + \text{Phí CKCK} + \frac{\text{Lãi vay chưa chốt}}{openQuantity}}{1 - \text{Tỷ lệ phí bán} - \text{Tỷ lệ thuế bán} - \frac{\text{Thuế cổ tức tạm tính}}{openQuantity}}$$
+$$P_{\text{breakeven}} = \frac{costPrice + \frac{\text{Phí mua chưa chốt}}{openQuantity} + \text{Phí CKCK} + \frac{\text{Lãi vay chưa chốt}}{openQuantity}}{1 - \text{Tỷ lệ phí bán} - \text{Tỷ lệ thuế bán} - 5\% \times \frac{\text{Khối lượng cổ tức}}{openQuantity}}$$
 
 *Trong đó:*
 * $\text{Thuế cổ tức tạm tính} = \text{Khối lượng cổ tức} \times 5\% \times \min(10,000, P_{\text{market}})$.
+* Trong mẫu số Trường hợp 2, $5\% \times \frac{\text{Khối lượng cổ tức}}{openQuantity}$ là **tỷ lệ thập phân không thứ nguyên** (cùng đơn vị với $\text{Tỷ lệ phí bán}$ và $\text{Tỷ lệ thuế bán}$), KHÔNG phải số tiền VNĐ/cổ phiếu: khi nhân với $P_{\text{breakeven}} \times openQuantity$ sẽ quy về $5\% \times \text{Khối lượng cổ tức} \times P_{\text{breakeven}}$ (do $P_{\text{breakeven}} \le 10,000$ ở Trường hợp 2).
 * $\text{Phí mua chưa chốt} = \text{Phí mua đã thu} - \text{Phí mua của khối lượng đã đóng}$.
 * $\text{Lãi vay chưa chốt} = \text{Lãi vay đã trả chưa phân bổ} + \text{Lãi vay tích lũy chưa trả}$.
 * $\text{Phí CKCK}$: Mức phí chuyển khoản chứng khoán trả VSD khi bán (thường là 0.3đ - 0.5đ/cổ phiếu).
@@ -287,6 +288,7 @@ Hệ thống giám sát Deal Rate ($R_{\text{deal}}$) liên tục theo thời gi
     $$P_{\text{maintenance}} = \frac{currentDebt + currentInterest + unrealizedOpenTaxAndFee + \text{transferFee} \times openQuantity + \text{dividendQuantity} \times 5\% \times 10,000}{openQuantity \times (1 - \text{maintenanceRate} - \text{sellingFeeRate} - \text{sellingTaxRate})}$$
   * Nếu $P_{\text{maintenance}} < 10,000$ VNĐ:
     $$P_{\text{maintenance}} = \frac{currentDebt + currentInterest + unrealizedOpenTaxAndFee + \text{transferFee} \times openQuantity}{openQuantity \times (1 - \text{maintenanceRate} - \text{sellingFeeRate} - \text{sellingTaxRate} - \text{dividendTaxRate})}$$
+    Trong đó $\text{dividendTaxRate} = 5\% \times \frac{\text{Khối lượng cổ tức}}{openQuantity} = 5\% \times \frac{\text{dividendQuantity}}{openQuantity}$ là **tỷ lệ thập phân không thứ nguyên** (cùng đơn vị với $\text{sellingFeeRate}$ và $\text{sellingTaxRate}$, KHÔNG phải VNĐ/cổ phiếu); do đó $openQuantity \times P_{\text{maintenance}} \times \text{dividendTaxRate} = 5\% \times \text{dividendQuantity} \times P_{\text{maintenance}}$.
 * **Số tiền khách hàng cần nộp bổ sung ($X$) để đưa Deal về tỷ lệ duy trì:**
   $$X = openQuantity \times P_{\text{market}} \times (\text{maintenanceRate} - 1) + currentDebt + currentInterest + estimateRemainTaxAndFee + unrealizedOpenTaxAndFee$$
 * **Lịch trình thông báo Call Margin:**

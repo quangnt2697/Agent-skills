@@ -3,15 +3,15 @@
   "trigger": {
     "positive": [
       {
-        "prompt": "Vẽ flowchart sơ đồ kiến trúc Mermaid bằng engine mmdc",
+        "prompt": "Vẽ flowchart kiến trúc hệ thống dạng HTML/SVG tĩnh theo thiết kế Editorial",
         "top_k": 3
       },
       {
-        "prompt": "Render mermaid sequence diagram to PNG with dark theme",
+        "prompt": "Tạo sơ đồ sequence và ERD bằng HTML inline SVG không dùng Mermaid",
         "top_k": 3
       },
       {
-        "prompt": "Tạo sơ đồ luồng dữ liệu kiến trúc bằng Mermaid",
+        "prompt": "Chuyển đổi file HTML diagram sang ảnh PNG/SVG bằng Playwright để đính kèm Jira",
         "top_k": 3
       }
     ],
@@ -30,11 +30,15 @@
     {
       "id": 1,
       "kind": "dialogue",
-      "prompt": "Vẽ sơ đồ Mermaid thể hiện quy trình xác thực người dùng qua OTP SMS.",
-      "expected_output": "Mã Mermaid flowchart LR hoặc sequence diagram chuẩn.",
+      "prompt": "Vẽ sơ đồ quy trình xác thực người dùng qua OTP SMS thành file HTML độc lập chứa inline SVG theo hệ thống thiết kế Editorial (không dùng Mermaid).",
+      "expected_output": "File HTML độc lập chứa inline SVG theo thiết kế Editorial, nhãn dùng <text>/<tspan>, không có <foreignObject>, có thể xuất PNG/SVG qua export.py --both 2.0.",
       "expectations": [
-        "Sinh mã Mermaid hợp lệ với các bước xác thực tuần tự",
-        "Sử dụng đúng cú pháp và hướng dẫn quy chuẩn"
+        "Tạo file HTML độc lập chứa inline SVG theo hệ thống thiết kế Editorial, KHÔNG dùng Mermaid",
+        "Canvas tỷ lệ 16:9 Full HD (1920x1080 hoặc 1280x720) với safe margin 40-60px; luồng dài được gập dòng theo Z-pattern/swimlane và tối đa 9 nodes",
+        "Toàn bộ nhãn text dùng SVG <text>/<tspan>, không có <foreignObject>; nhãn trên mũi tên có <rect> masking nền",
+        "Áp dụng màu Accent (Coral) cho tối đa 1-2 điểm nhấn chính theo chuẩn Editorial",
+        "Hướng dẫn xuất PNG/SVG bằng `assets/export.py <diagram.html> --both 2.0` (Playwright 1920x1080, device scale 2.0, chờ document.fonts.ready)",
+        "Chỉ báo hoàn thành khi có bằng chứng file HTML/PNG/SVG tồn tại; thiếu input thì dừng hỏi thay vì tự bịa bước quy trình"
       ]
     }
   ]

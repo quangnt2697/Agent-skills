@@ -10,7 +10,7 @@ Thư mục `scripts/` chứa toàn bộ các công cụ dòng lệnh (CLI), kị
 scripts/
 ├── README.md                 # Tài liệu tổng quan cấu trúc & hướng dẫn sử dụng scripts
 │
-├── tests/                    # Toàn bộ Unit Test Suite (55 file test suites, 449 test cases)
+├── tests/                    # Toàn bộ Unit Test Suite (56 file test suites, 458 test cases)
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
@@ -64,7 +64,9 @@ scripts/
 │   ├── wave2-reliability-test.js    # Kiểm thử hồi quy Wave 2 (hooks, validators, squash-push, export-plugin, runtime)
 │   ├── wave2-remaining-test.js      # Kiểm thử hồi quy các hạng mục Wave 2 còn lại (Discord, n8n secrets, QA assets, package)
 │   ├── wave3-architecture-and-runtime-test.js # Kiểm thử hồi quy Wave 3 (SQLite pool, n8n nodes/timeouts, Host Bridge modular, validators, QA Python)
-│   └── wave4-hygiene-and-dx-test.js # Kiểm thử hồi quy Wave 4 (doctor, validate-env, dead code/hooks, db-recon --prod, Docs SSoT)
+│   ├── wave4-hygiene-and-dx-test.js # Kiểm thử hồi quy Wave 4 (doctor, validate-env, dead code/hooks, db-recon --prod, Docs SSoT)
+│   ├── wave5a2-runtime-crash-test.js # Kiểm thử hồi quy Wave 5A-2 (autostart, setup-mac, QA assets, export.py, Jira n8n nodes, n8n-client)
+│   └── wave5a2b-business-logic-test.js # Kiểm thử hồi quy Wave 5A-2B (mục 12–17: SQL giờ nghỉ, Story Points, break-even, .env, docs/evals)
 │
 ├── validators/               # Bộ công cụ kiểm định chất lượng & tính toàn vẹn (11 Validation Gates + Domain Validators)
 │   ├── validate-skills.js           # Gate 1: Kiểm tra cấu trúc SKILL.md, frontmatter, keywords
@@ -159,7 +161,7 @@ scripts/
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm test` | Chạy toàn bộ pipeline: 11 validators + 55 unit test suites (449 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm test` | Chạy toàn bộ pipeline: 11 validators + 56 unit test suites (458 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
 | `npm run doctor` | Kiểm tra sức khỏe môi trường 1 lệnh (Node, jq, venv, `.env`/`.env.n8n`, Bridge, n8n, hooks) | `node scripts/setup/doctor.js` |
 | `npm run lint` | Alias của `npm run validate` | `npm run validate` |
 | `npm run build` | Build thủ công commands & Codex metadata (không còn tự ghi đè trong `pretest`) | `node scripts/setup/build-commands.js && node scripts/setup/build-codex-metadata.js` |
@@ -175,7 +177,7 @@ scripts/
 | `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 33 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
 | `npm run validate:tokens` | Gate 10: Kiểm định ngân sách token cho 32 file SKILL.md | `node scripts/validators/validate-skill-tokens.js` |
 | `npm run validate:env` | Gate 11: Kiểm định biến môi trường active trong `.env.example` (tôn trọng biến reserved) | `node scripts/validators/validate-env.js` |
-| `npm run test:unit` | Thực thi toàn bộ 55 file unit test suites (449 test cases) | `node --test scripts/tests/*-test.js` |
+| `npm run test:unit` | Thực thi toàn bộ 56 file unit test suites (458 test cases) | `node --test scripts/tests/*-test.js` |
 | `npm run evals` | Đo lường độ nhạy kích hoạt kỹ năng (Rank-1 trigger rate ≥ 90%) | `node scripts/evals/run-evals.js --min-rank1 90` |
 
 ### 2. Quản lý Không gian Làm việc & Snapshot (Workspace & Checkpoints)

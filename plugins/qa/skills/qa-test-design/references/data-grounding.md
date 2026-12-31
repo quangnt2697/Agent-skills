@@ -16,8 +16,8 @@ Khi tìm dữ liệu loại (a), BẮT BUỘC tra cứu theo thứ tự sau. D�
 
 1. **n8n Fast-Path (`getSecuritiesFixture`)**: Cho symbol, giá, bước giá, biên độ.
    - Lệnh: `node scripts/lib/n8n-client.js getSecuritiesFixture "{}"`
-2. **Metabase UAT SQL (READ-ONLY)**: Cho `accountNo`, `VA`, `order`, trạng thái, `napasCode`, số lượng đếm được. Dùng DB ID trong UAT (644, 535, 655).
-   - Lệnh: `node scripts/lib/db-client.js metabaseRunSql '{"database": 644, "query": "SELECT account_no FROM virtual_account LIMIT 1"}'`
+2. **Metabase UAT SQL (READ-ONLY)**: Cho `accountNo`, `VA`, `order`, trạng thái, `napasCode`, số lượng đếm được. Dùng alias DB (`openapi`, `timescale`, `openapi-sandbox`) hoặc DB ID UAT nằm trong allowlist (644, 535, 655).
+   - Lệnh: `node scripts/lib/n8n-client.js queryMetabase "SELECT account_no FROM virtual_account LIMIT 1" '{"database": "openapi"}'`
 3. **Gọi API UAT (GET public/internal)**
 4. **Fallback (Gắn nhãn `[DATA-ASSUMED]`)**: Nếu các nguồn trên lỗi/timeout, dùng giá trị tạm nhưng BẮT BUỘC ghi nhận giả định: với file tiếng Việt dùng comment `# [DATA-ASSUMED]` phía trên Scenario; với file Backstage ghi `dataAssumption` trong `backstage-manifest.json`. Việc lỗi kết nối CẤM không được làm dừng pipeline.
 
