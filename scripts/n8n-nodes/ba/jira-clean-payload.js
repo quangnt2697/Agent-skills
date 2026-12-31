@@ -406,12 +406,11 @@ for (const cRoot of candidateRoots) {
 
 // 5.1. Xác định BaseUrl & AuthHeader dùng chung cho cả bước Hydrate và Báo cáo
 let baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
-let resolvedAuthHeader = '';
+let resolvedAuthHeader = String(($env && $env.ATLASSIAN_AUTH_HEADER) || '').trim();
 try {
   const prepNode = $('Prepare Jira Request').first();
-  if (prepNode && prepNode.json) {
-    if (prepNode.json.baseUrl) baseUrl = prepNode.json.baseUrl.replace(/\/+$/, '');
-    if (prepNode.json.authHeader) resolvedAuthHeader = prepNode.json.authHeader;
+  if (prepNode && prepNode.json && prepNode.json.baseUrl) {
+    baseUrl = prepNode.json.baseUrl.replace(/\/+$/, '');
   }
 } catch (_) {}
 if (!resolvedAuthHeader) {

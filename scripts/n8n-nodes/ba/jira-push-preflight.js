@@ -277,7 +277,8 @@ function buildChildNodeEnv() {
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
 const email = ($env && $env.ATLASSIAN_EMAIL) || '';
 const token = ($env && $env.ATLASSIAN_API_TOKEN) || '';
-const authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
+const authHeader = String(($env && $env.ATLASSIAN_AUTH_HEADER) || '').trim()
+  || ('Basic ' + Buffer.from(`${email}:${token}`).toString('base64'));
 
 // 4. Nạp kích thước ảnh local (kể cả Dry Run để xem trước chuẩn kích thước mẫu G3PTP-17483);
 // Khi Live Push: luôn chạy qua child process Node có truyền NODE_EXTRA_CA_CERTS vì n8n task-runner
@@ -526,7 +527,6 @@ return [{
     scenarioCount,
     diagramFiles,
     userName,
-    authHeader,
     _triggerSource: triggerSource
   }
 }];

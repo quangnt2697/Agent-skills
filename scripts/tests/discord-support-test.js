@@ -11,6 +11,7 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
 import { loadSupportConfig, validateConfig } from '../discord-support/config.js';
+import { isBlockedSsrfUrl } from '../lib/projects-config.js';
 import { DiscordGatewayClient } from '../discord-support/discord-gateway.js';
 import {
   buildPolicyRefusalMessage,
@@ -760,6 +761,7 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
       channelType: 'help',
       attachments: [{ url: 'https://cdn.discordapp.com/attachments/1/2/error.png', content_type: 'image/png', filename: 'error.png', size: 12000 }],
       geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
+      ssrfCheck: async (u, opts) => isBlockedSsrfUrl(u, opts),
       fetchImageImpl: async () => Buffer.from('fake-png-bytes'),
       fetchImpl: async () => ({
         ok: true,
@@ -789,6 +791,7 @@ describe('intent-classifier — Câu hỏi ngắn không dấu ?, câu kể/cả
       channelType: 'help',
       attachments: [{ url: 'https://cdn.discordapp.com/attachments/1/2/meme.jpg', content_type: 'image/jpeg', filename: 'meme.jpg', size: 8000 }],
       geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
+      ssrfCheck: async (u, opts) => isBlockedSsrfUrl(u, opts),
       fetchImageImpl: async () => Buffer.from('fake-jpg-bytes'),
       fetchImpl: async () => ({
         ok: true,

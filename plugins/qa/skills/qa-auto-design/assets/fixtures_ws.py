@@ -136,11 +136,23 @@ class WSClient:
         return data
 
     async def close(self):
-        """Đóng kết nối an toàn."""
-        if self._ws:
-            await self._ws.close()
-            if self._collector and hasattr(self._collector, "record_ws"):
-                self._collector.record_ws("CLOSE", url=self._ws_url)
+        """Đóng kết nối an toàn, luôn giải phóng transport ngay cả khi close() lỗi."""
+        ws = self._ws
+        self._ws = None
+        if ws:
+            try:
+                await ws.close()
+            except Exception as close_err:
+                transport = getattr(ws, "transport", None)
+                if transport is not None:
+                    try:
+                        transport.close()
+                    except Exception:
+                        pass
+                print(f"⚠️ Lỗi đóng kết nối WS: {close_err}")
+            finally:
+                if self._collector and hasattr(self._collector, "record_ws"):
+                    self._collector.record_ws("CLOSE", url=self._ws_url)
 
 # ==========================================================
 # WS ADMIN CLIENT (TRA CỨU MONITORING & HẠN MỨC)
@@ -202,8 +214,8 @@ def ws_session_factory(ws_url, api_key, auth_token, test_log_collector):
         for c in clients:
             try:
                 await c.close()
-            except Exception:
-                pass
+            except Exception as cleanup_err:
+                print(f"⚠️ Lỗi dọn dẹp kết nối WS: {cleanup_err}")
 
     try:
         loop = asyncio.get_running_loop()
@@ -211,7 +223,7 @@ def ws_session_factory(ws_url, api_key, auth_token, test_log_collector):
     except RuntimeError:
         try:
             asyncio.run(_cleanup_all())
-        except Exception:
-            pass
-    except Exception:
-        pass
+        except Exception as cleanup_err:
+            print(f"⚠️ Lỗi chạy dọn dẹp kết nối WS: {cleanup_err}")
+    except Exception as cleanup_err:
+        print(f"⚠️ Không thể lên lịch dọn dẹp kết nối WS: {cleanup_err}")

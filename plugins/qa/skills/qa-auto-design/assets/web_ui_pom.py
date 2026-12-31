@@ -194,20 +194,29 @@ def auth_page(page: Page, trading_web_url: str, trading_credentials: dict):
         password=trading_credentials["password"],
     )
 
-    # Chốt chặn Fail-Fast: Bắt lỗi ngay nếu thông báo lỗi hiển thị (sai user/pass)
+    # Chốt chặn Fail-Fast & Dashboard Race: chờ Dashboard hoặc thông báo lỗi xuất hiện song song
+    timeout_ms = int(os.getenv("PLAYWRIGHT_TIMEOUT_MS", "30000"))
+    dashboard_heading = page.get_by_role("heading", name="Bảng giá trực tuyến").first
+    error_alert = login_page.error_alert.first
     try:
-        if login_page.error_alert.first.is_visible(timeout=3000):
-            err_msg = login_page.error_alert.first.inner_text().strip()
-            pytest.fail(f"[AUTH_FAILED] Đăng nhập thất bại với tài khoản '{trading_credentials['username']}': {err_msg}")
-    except Exception as e:
-        if "Failed: [AUTH_FAILED]" in str(e):
-            raise
+        dashboard_heading.or_(error_alert).first.wait_for(state="visible", timeout=timeout_ms)
+    except Exception:
+        pytest.fail(
+            f"[AUTH_TIMEOUT] Không tìm thấy Dashboard sau đăng nhập. "
+            f"Tài khoản '{trading_credentials['username']}' có thể sai mật khẩu hoặc web không chuyển hướng. "
+            f"URL hiện tại: {page.url}"
+        )
+
+    if not dashboard_heading.is_visible() and error_alert.is_visible():
+        try:
+            err_msg = error_alert.inner_text(timeout=2000).strip()
+        except Exception:
+            err_msg = "(không đọc được nội dung thông báo lỗi)"
+        pytest.fail(f"[AUTH_FAILED] Đăng nhập thất bại với tài khoản '{trading_credentials['username']}': {err_msg}")
 
     # Verify đăng nhập thành công (locator cần xác nhận qua DOM thật)
     try:
-        expect(page.get_by_role("heading", name="Bảng giá trực tuyến")).to_be_visible(
-            timeout=int(os.getenv("PLAYWRIGHT_TIMEOUT_MS", "30000"))
-        )
+        expect(dashboard_heading).to_be_visible(timeout=timeout_ms)
     except AssertionError:
         pytest.fail(
             f"[AUTH_TIMEOUT] Không tìm thấy Dashboard sau đăng nhập. "

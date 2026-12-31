@@ -9,7 +9,9 @@
 import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
+import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
+import { isBlockedSsrfUrlAsync } from '../lib/projects-config.js';
 import { loadSupportConfig } from './config.js';
 import { ingestAllKbSources } from './kb-ingest-docs.js';
 import { classifyKbScope, decodeHtmlEntities, sanitizeKbText } from './kb-scope.js';
@@ -33,9 +35,13 @@ const SEARCH_CQL =
 const DOC_ATT_RE = /\.(docx|xlsx|pdf|md|txt|json|ya?ml|csv)$/i;
 const IMAGE_OR_TMP_RE = /\.(png|jpe?g|gif|svg|webp|drawio|tmp)$/i;
 
-function createConfluenceRequester(cfg) {
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+export function createConfluenceRequester(cfg, { httpsImpl = https, ssrfCheck = isBlockedSsrfUrlAsync } = {}) {
   const caPath = path.join(cfg.rootDir, '.n8n-data', 'corporate-ca.pem');
-  const ca = fs.existsSync(caPath) ? fs.readFileSync(caPath) : undefined;
+  const caFile = fs.existsSync(caPath) ? fs.readFileSync(caPath, 'utf8') : '';
+  const ca = caFile ? [...tls.rootCertificates, caFile] : undefined;
   const baseUrl = (process.env.ATLASSIAN_BASE_URL || '').replace(/\/+$/, '');
   const email = process.env.ATLASSIAN_EMAIL || '';
   const token = process.env.ATLASSIAN_API_TOKEN || '';
@@ -45,26 +51,68 @@ function createConfluenceRequester(cfg) {
   }
 
   const authHeader = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
+  let parsedBase;
+  try {
+    parsedBase = new URL(baseUrl);
+  } catch (_) {
+    throw new Error(`ATLASSIAN_BASE_URL không hợp lệ trong .env: ${baseUrl}`);
+  }
+  if (parsedBase.protocol !== 'https:') {
+    throw new Error(`ATLASSIAN_BASE_URL phải dùng HTTPS trong .env: ${baseUrl}`);
+  }
+  const baseOrigin = parsedBase.origin;
 
-  function requestBuffer(urlStr) {
-    return new Promise((resolve, reject) => {
-      const parsed = new URL(urlStr);
-      const req = https.request({
+  async function requestBuffer(urlStr, redirectCount = 0, visited = null) {
+    let parsed;
+    try {
+      parsed = new URL(urlStr);
+    } catch (_) {
+      throw new Error(`Confluence URL không hợp lệ: ${urlStr}`);
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new Error(`Confluence chỉ hỗ trợ HTTPS: ${urlStr}`);
+    }
+    const normalizedCurrentUrl = parsed.toString();
+    if (await ssrfCheck(normalizedCurrentUrl, { blockPrivateNetworks: true })) {
+      throw new Error(`Confluence URL thuộc địa chỉ nội bộ/bị chặn SSRF: ${urlStr}`);
+    }
+    const seenUrls = visited instanceof Set ? new Set(visited) : new Set();
+    seenUrls.add(normalizedCurrentUrl);
+
+    return await new Promise((resolve, reject) => {
+      // Chỉ gửi Basic Auth cho origin Confluence; redirect sang S3/CDN không được nhận credential.
+      const headers = { Accept: 'application/json' };
+      if (parsed.origin === baseOrigin) headers.Authorization = authHeader;
+
+      const req = httpsImpl.request({
         hostname: parsed.hostname,
         port: parsed.port || 443,
         path: `${parsed.pathname}${parsed.search}`,
         method: 'GET',
-        headers: {
-          Authorization: authHeader,
-          Accept: 'application/json'
-        },
+        headers,
         ...(ca ? { ca } : {}),
         timeout: 20000
       }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          const nextUrl = new URL(res.headers.location, urlStr).toString();
+        if (REDIRECT_STATUSES.has(res.statusCode) && res.headers.location) {
           res.resume();
-          requestBuffer(nextUrl).then(resolve, reject);
+          if (redirectCount >= MAX_REDIRECTS) {
+            reject(new Error(`Confluence quá nhiều redirect (>${MAX_REDIRECTS}): ${urlStr}`));
+            return;
+          }
+          let nextUrl;
+          try {
+            nextUrl = new URL(res.headers.location, normalizedCurrentUrl).toString();
+          } catch (_) {
+            reject(new Error(`Confluence redirect location không hợp lệ từ ${urlStr}`));
+            return;
+          }
+          if (seenUrls.has(nextUrl)) {
+            reject(new Error(`Confluence phát hiện redirect loop: ${nextUrl}`));
+            return;
+          }
+          const nextVisited = new Set(seenUrls);
+          nextVisited.add(nextUrl);
+          requestBuffer(nextUrl, redirectCount + 1, nextVisited).then(resolve, reject);
           return;
         }
         const chunks = [];

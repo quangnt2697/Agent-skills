@@ -12,6 +12,8 @@ import {
   verifyToken
 } from '../lib/host-bridge.js';
 
+process.env.SSRF_ALLOWLIST_HOSTS = process.env.SSRF_ALLOWLIST_HOSTS || '127.0.0.1';
+
 function listenEphemeral(server) {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {

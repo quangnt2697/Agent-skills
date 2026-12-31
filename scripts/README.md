@@ -10,7 +10,7 @@ Thư mục `scripts/` chứa toàn bộ các công cụ dòng lệnh (CLI), kị
 scripts/
 ├── README.md                 # Tài liệu tổng quan cấu trúc & hướng dẫn sử dụng scripts
 │
-├── tests/                    # Toàn bộ Unit Test Suite (51 file test suites, 412 test cases)
+├── tests/                    # Toàn bộ Unit Test Suite (52 file test suites, 425 test cases)
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
@@ -61,7 +61,8 @@ scripts/
 │   ├── validate-commands-test.js    # Kiểm thử tính đồng bộ TOML và Markdown commands
 │   ├── validate-reference-links-test.js# Kiểm thử liên kết tương đối nội bộ SKILL.md
 │   ├── validate-versions-test.js    # Kiểm thử tính nhất quán phiên bản manifests
-│   └── wave2-reliability-test.js    # Kiểm thử hồi quy Wave 2 (hooks, validators, squash-push, export-plugin, runtime)
+│   ├── wave2-reliability-test.js    # Kiểm thử hồi quy Wave 2 (hooks, validators, squash-push, export-plugin, runtime)
+│   └── wave2-remaining-test.js      # Kiểm thử hồi quy các hạng mục Wave 2 còn lại (Discord, n8n secrets, QA assets, package)
 │
 ├── validators/               # Bộ công cụ kiểm định chất lượng & tính toàn vẹn (10 CI/CD Gates + Domain Validators)
 │   ├── validate-skills.js           # Gate 1: Kiểm tra cấu trúc SKILL.md, frontmatter, keywords
@@ -147,15 +148,15 @@ scripts/
 
 ---
 
-## 🚀 Toàn Bộ 65 Lệnh NPM Được Hỗ Trợ
+## 🚀 Toàn Bộ 64 Lệnh NPM Được Hỗ Trợ
 
 ### 1. Kiểm định Chất lượng & Kiểm thử (Validation & Testing)
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm test` | Chạy toàn bộ pipeline: 10 validators + 51 unit test suites (412 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm test` | Chạy toàn bộ pipeline: 10 validators + 52 unit test suites (425 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
 | `npm run lint` | Alias của `npm run validate` | `npm run validate` |
-| `npm run pretest` | Alias chuẩn bị kiểm thử (tự động build commands & Codex metadata) | `npm run build` |
+| `npm run build` | Build thủ công commands & Codex metadata (không còn tự ghi đè trong `pretest`) | `node scripts/setup/build-commands.js && node scripts/setup/build-codex-metadata.js` |
 | `npm run validate` | Chạy toàn bộ 10 cổng kiểm định hệ thống | Cả 10 script kiểm định dưới đây |
 | `npm run validate:skills` | Gate 1: Kiểm định cấu trúc SKILL.md, frontmatter, trigger keywords | `node scripts/validators/validate-skills.js` |
 | `npm run validate:commands` | Gate 2: Kiểm định đồng bộ giữa TOML và Markdown commands | `node scripts/validators/validate-commands.js` |
@@ -167,7 +168,7 @@ scripts/
 | `npm run validate:icons` | Gate 8: Kiểm tra thư viện icon gallery của flowchart | `node plugins/ba-po/skills/ba-design-flowchart/assets/build_icons_gallery.mjs --check` |
 | `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 33 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
 | `npm run validate:tokens` | Gate 10: Kiểm định ngân sách token cho 32 file SKILL.md | `node scripts/validators/validate-skill-tokens.js` |
-| `npm run test:unit` | Thực thi toàn bộ 51 file unit test suites (412 test cases) | `node --test scripts/tests/*-test.js` |
+| `npm run test:unit` | Thực thi toàn bộ 52 file unit test suites (425 test cases) | `node --test scripts/tests/*-test.js` |
 | `npm run evals` | Đo lường độ nhạy kích hoạt kỹ năng (Rank-1 trigger rate ≥ 90%) | `node scripts/evals/run-evals.js --min-rank1 90` |
 
 ### 2. Quản lý Không gian Làm việc & Snapshot (Workspace & Checkpoints)

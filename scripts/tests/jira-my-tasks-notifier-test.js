@@ -28,7 +28,8 @@ test('jira-my-tasks-query: builds valid JQL and query parameters', () => {
   const json = result[0].json;
   assert.equal(json.baseUrl, 'https://test.atlassian.net');
   assert.equal(json.myAccountId, '712020:acc-12345'); // Đã cắt ?cloudId
-  assert.ok(json.authHeader.startsWith('Basic '));
+  // Header xác thực lấy từ $env tại HTTP node để tránh lưu plaintext vào DB n8n
+  assert.equal('authHeader' in json, false);
   assert.ok(json.searchBody.jql.includes('assignee in (currentUser(), "712020:acc-12345", "qa@example.com")'));
   assert.ok(json.searchBody.jql.includes('updated >= -20m'));
   assert.ok(json.searchBody.fields.includes('summary'));

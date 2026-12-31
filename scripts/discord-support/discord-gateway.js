@@ -101,11 +101,6 @@ export class DiscordGatewayClient {
     this.ws = ws;
     this.heartbeatAcked = true;
 
-    ws.addEventListener('open', () => {
-      if (this.ws !== ws) return;
-      this.reconnectAttempts = 0;
-    });
-
     ws.addEventListener('message', async (event) => {
       if (this.ws !== ws) return;
       let payload;
@@ -180,12 +175,16 @@ export class DiscordGatewayClient {
       // OP 0: DISPATCH
       if (op === 0) {
         if (t === 'READY') {
+          this.reconnectAttempts = 0;
           this.sessionId = d?.session_id || null;
           this.resumeGatewayUrl = d?.resume_gateway_url
             ? `${d.resume_gateway_url}/?v=10&encoding=json`
             : null;
           if (typeof this.onReady === 'function') this.onReady(d);
           return;
+        }
+        if (t === 'RESUMED') {
+          this.reconnectAttempts = 0;
         }
         if (typeof this.onDispatch === 'function') {
           try {

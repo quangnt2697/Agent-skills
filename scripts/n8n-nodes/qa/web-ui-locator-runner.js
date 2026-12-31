@@ -101,18 +101,29 @@ try {
   });
 
   const data = bridgeRes.data || {};
+  const SENSITIVE_KEY_RE = /(?:password|passwd|secret|authorization|cookie|api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|auth[_-]?token|auth[_-]?header|bridge[_-]?token|private[_-]?key|tradingusername|^token$)/i;
+  const sanitizeBridgeData = (val, seen = new WeakSet()) => {
+    if (!val || typeof val !== 'object') return val;
+    if (seen.has(val)) return '[CIRCULAR]';
+    seen.add(val);
+    if (Array.isArray(val)) return val.map((item) => sanitizeBridgeData(item, seen));
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (!SENSITIVE_KEY_RE.test(k)) out[k] = sanitizeBridgeData(v, seen);
+    }
+    return out;
+  };
   if (bridgeRes.status >= 400) {
-    const { tradingPassword: _p, tradingUsername: _u, password: _pw, ...safeInp } = inp;
     return [{
       json: {
-        ...safeInp,
+        ...sanitizeBridgeData(inp),
         success: false,
         exitCode: 1,
         stderr: data.error || `Host Bridge HTTP ${bridgeRes.status}`
       }
     }];
   }
-  return [{ json: data }];
+  return [{ json: sanitizeBridgeData(data) }];
 } catch (err) {
   return [{
     json: {
