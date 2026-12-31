@@ -26,7 +26,7 @@ fi
 
 # 1. Format file .feature (Gherkin chuẩn: Feature 0, Scenario 2, Steps 4)
 if [[ "$TARGET_PATH" == *.feature ]]; then
-  python3 -c '
+  python3 - "$TARGET_PATH" 2>/dev/null <<'PYEOF' || true
 import sys, re
 
 filepath = sys.argv[1]
@@ -34,28 +34,38 @@ try:
     with open(filepath, "r", encoding="utf-8") as f:
         lines = f.readlines()
     formatted = []
+    in_docstring = False
     for line in lines:
         stripped = line.strip()
+        # Giữ nguyên nội dung multiline docstring (""" hoặc ''), bao gồm thụt lề JSON/XML
+        if stripped.count('"""') % 2 == 1 or stripped.count("'''") % 2 == 1:
+            formatted.append(line.rstrip() + "\n")
+            in_docstring = not in_docstring
+            continue
+        if in_docstring:
+            formatted.append(line.rstrip() + "\n")
+            continue
         if not stripped or stripped.startswith("#"):
             formatted.append(line.rstrip() + "\n")
             continue
         if re.match(r"^(Feature|Ability|Business Need):", stripped):
             formatted.append(stripped + "\n")
-        elif re.match(r"^(Rule|Background|Scenario|Scenario Outline|Example):", stripped):
+        elif re.match(r"^(Rule|Background|Scenario|Scenario Outline|Examples):", stripped):
             formatted.append("  " + stripped + "\n")
         elif re.match(r"^(Given|When|Then|And|But|\*)\b", stripped):
             formatted.append("    " + stripped + "\n")
         elif stripped.startswith("|"):
             formatted.append("      " + stripped + "\n")
         elif stripped.startswith("@"):
-            formatted.append(stripped + "\n")
+            # Giữ nguyên thụt lề gốc của @tag để không phá cấu trúc tag trước Scenario/Examples
+            formatted.append(line.rstrip() + "\n")
         else:
             formatted.append("    " + stripped + "\n")
     with open(filepath, "w", encoding="utf-8") as f:
         f.writelines(formatted)
 except Exception:
     pass
-' "$TARGET_PATH" 2>/dev/null || true
+PYEOF
 fi
 
 # 2. Format file JSON hợp lệ (ngoại trừ file n8n workflows quá lớn)

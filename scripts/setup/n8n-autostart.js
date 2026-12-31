@@ -46,39 +46,45 @@ export function buildPlistContent({
   const mergedPath = pathEnv.includes(process.env.PATH || '')
     ? pathEnv
     : `${pathEnv}:${process.env.PATH || ''}`;
+  const esc = (v) => String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
   <dict>
     <key>Label</key>
-    <string>${label}</string>
+    <string>${esc(label)}</string>
     <key>ProgramArguments</key>
     <array>
-      <string>${nodeBin}</string>
-      <string>${scriptPath}</string>
+      <string>${esc(nodeBin)}</string>
+      <string>${esc(scriptPath)}</string>
       <string>--ensure</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>${rootDir}</string>
+    <string>${esc(rootDir)}</string>
     <key>RunAtLoad</key>
     <true/>
     <key>StartInterval</key>
     <integer>${intervalSeconds}</integer>
     <key>WatchPaths</key>
     <array>
-      <string>${path.resolve(rootDir, '.n8n-data', 'skill-queue.json')}</string>
+      <string>${esc(path.resolve(rootDir, '.n8n-data', 'skill-queue.json'))}</string>
     </array>
     <key>StandardOutPath</key>
-    <string>${logFile}</string>
+    <string>${esc(logFile)}</string>
     <key>StandardErrorPath</key>
-    <string>${logFile}</string>
+    <string>${esc(logFile)}</string>
     <key>EnvironmentVariables</key>
     <dict>
       <key>PATH</key>
-      <string>${mergedPath}</string>
+      <string>${esc(mergedPath)}</string>
       <key>AGENT_WORKSPACE_DIR</key>
-      <string>${rootDir}</string>
+      <string>${esc(rootDir)}</string>
     </dict>
   </dict>
 </plist>
@@ -316,11 +322,15 @@ export async function checkAndCatchUpStandup({ rootDir = projectRoot, dryRun = f
     const slackUrl = envConfig.SLACK_WEBHOOK_URL;
     if (isSlackWebhookConfigured(slackUrl)) {
       const slackBody = data.slackPayload || { text: data.reportText };
-      await fetch(slackUrl, {
+      const slackRes = await fetch(slackUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(slackBody)
       });
+      if (!slackRes.ok) {
+        const slackErr = await slackRes.text().catch(() => '');
+        throw new Error(`Slack webhook trả về HTTP ${slackRes.status}: ${slackErr}`);
+      }
       console.log('✅ Đã gửi báo cáo Daily Standup lên Slack thành công.');
     } else {
       console.log('ℹ️ SLACK_WEBHOOK_URL chưa cấu hình, đã lưu báo cáo ra workspace trace.');
@@ -525,12 +535,13 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       }
     }
+    if (!locked) {
+      throw new Error(`Không thể lấy queue lock sau 2 giây: ${lockDir}`);
+    }
     try {
       return fn();
     } finally {
-      if (locked) {
-        try { fs.rmdirSync(lockDir); } catch (_) {}
-      }
+      try { fs.rmdirSync(lockDir); } catch (_) {}
     }
   };
 
@@ -573,8 +584,9 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
     const webhookBase = `${n8nBase}/webhook/agent-trigger-skill`;
     const webhookSecret = (envConfig.N8N_WEBHOOK_SECRET || '').trim();
     const buildFollowUpLink = (targetSkill, labelText) => {
+      const ts = Math.floor(Date.now() / 1000);
       const sigPart = webhookSecret
-        ? `&sig=${crypto.createHmac('sha256', webhookSecret).update(`${targetSkill}:${job.issueKey}`).digest('hex').slice(0, 24)}`
+        ? `&ts=${ts}&sig=${crypto.createHmac('sha256', webhookSecret).update(`${targetSkill}:${job.issueKey}:${ts}`).digest('hex').slice(0, 24)}`
         : '';
       return `<${webhookBase}?skill=${targetSkill}&issueKey=${job.issueKey}${threadQuery}${sigPart}|${labelText}>`;
     };
@@ -601,7 +613,9 @@ export async function processSkillQueue({ rootDir = projectRoot } = {}) {
 
     const autoFlag = ['ba-refine', 'ba-spec', 'qa-test-design', 'qa-auto-design', 'qa-full-pipeline'].includes(job.skill) ? ' --auto' : '';
     const promptToRun = `/${job.skill} ${job.issueKey}${autoFlag}`;
-    const isCodex = path.basename(selectedCli).toLowerCase() === 'codex';
+    const cliBase = path.basename(selectedCli).toLowerCase();
+    const isCodex = cliBase === 'codex';
+    // Các CLI còn lại (claude, agy...) đều hỗ trợ -p/--print và --dangerously-skip-permissions.
     const cliArgs = isCodex
       ? [
           'exec',

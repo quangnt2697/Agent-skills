@@ -18,7 +18,7 @@ function redactSensitiveText(text) {
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g, '$1[REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
     .replace(/((?:Set-)?Cookie["']?\s*[:=]\s*["']?)[^\r\n"'\s]+(?:;\s*[^\r\n"'\s]+)*/gi, '$1[REDACTED_COOKIE]')
-    .replace(/(["']?(?:password|passwd|api[_-]?key|api[_-]?secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|x-bridge-token|otp|pin|tradingPassword)["']?\s*[:=]\s*["']?)([^"',;\s}\]]{3,})(["']?)/gi, '$1[REDACTED]$3')
+    .replace(/(["']?(?:password|passwd|api[_-]?key|api[_-]?secret|client[_-]?secret|(?:(?:access|refresh|x-bridge)[_-]?)?token|x-bridge-token|otp|pin|tradingPassword)["']?\s*[:=]\s*["']?)([^"',;\s&}\]]{3,})(["']?)/gi, '$1[REDACTED]$3')
     .replace(/\b(?:ghp|gho|ghu|ghs|ghr|xoxb|xoxp|xoxa|xapp|sk_live|sk_test|AIza|ATATT3x)[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_TOKEN]');
 }
 
@@ -187,15 +187,29 @@ function sanitizeHarObject(har) {
   };
   for (const entry of (har.log?.entries || [])) {
     if (entry.request) {
+      if (typeof entry.request.url === 'string') entry.request.url = redactSensitiveText(entry.request.url);
       entry.request.headers = cleanHeaders(entry.request.headers);
       if (Array.isArray(entry.request.queryString)) {
         entry.request.queryString = entry.request.queryString.map((q) => sensitiveQuery.test(String(q.name || '')) ? { ...q, value: '[REDACTED]' } : q);
       }
       if (Array.isArray(entry.request.cookies)) entry.request.cookies = entry.request.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+      if (entry.request.postData && typeof entry.request.postData.text === 'string') {
+        entry.request.postData.text = redactSensitiveText(entry.request.postData.text);
+      }
+      if (entry.request.postData && Array.isArray(entry.request.postData.params)) {
+        entry.request.postData.params = entry.request.postData.params.map((p) => {
+          if (!p || typeof p !== 'object') return p;
+          if (sensitiveQuery.test(String(p.name || ''))) return { ...p, value: '[REDACTED]' };
+          return typeof p.value === 'string' ? { ...p, value: redactSensitiveText(p.value) } : p;
+        });
+      }
     }
     if (entry.response) {
       entry.response.headers = cleanHeaders(entry.response.headers);
       if (Array.isArray(entry.response.cookies)) entry.response.cookies = entry.response.cookies.map((c) => ({ ...c, value: '[REDACTED]' }));
+      if (entry.response.content && typeof entry.response.content.text === 'string') {
+        entry.response.content.text = redactSensitiveText(entry.response.content.text);
+      }
     }
   }
   return har;

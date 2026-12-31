@@ -3,11 +3,11 @@
 # jira-fetch-pdf.sh — Tải Jira issue thành PDF + nhận diện loại task
 # ==============================================================================
 # Mục đích: Tải issue từ Jira, export thành PDF, detect loại task từ tên
-# Sử dụng: bash jira-fetch-pdf.sh <JIRA_ISSUE_KEY> [workspace-root]
+# Sử dụng: bash jira-fetch-pdf.sh <JIRA_ISSUE_KEY> [workspace-issues-root]
 #
 # Ví dụ:
 #   bash jira-fetch-pdf.sh G3PTP-16584
-#   bash jira-fetch-pdf.sh G3PTP-16584 ./workspace
+#   bash jira-fetch-pdf.sh G3PTP-16584 ./workspace/issues
 #
 # Env vars yêu cầu:
 #   ATLASSIAN_BASE_URL   - URL Jira (VD: https://example.atlassian.net)
@@ -43,18 +43,40 @@ log_warn()  { echo -e "${YELLOW}⚠️  $1${NC}"; }
 log_error() { echo -e "${RED}❌ $1${NC}"; }
 log_info()  { echo -e "${BLUE}ℹ️  $1${NC}"; }
 
+# Load .env an toàn (không `source` trực tiếp để tránh shell injection / vỡ ký tự đặc biệt)
+load_env_file() {
+    local file="$1" line key val
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ -z "${line//[[:space:]]/}" ]] && continue
+        [[ "$line" =~ ^[[:space:]]*# ]] && continue
+        [[ "$line" =~ ^[[:space:]]*export[[:space:]]+ ]] && line="${line#*export }"
+        [[ "$line" != *"="* ]] && continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key//[[:space:]]/}"
+        [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+        if [[ ${#val} -ge 2 && "$val" == \"*\" ]]; then
+            val="${val:1:${#val}-2}"
+        elif [[ ${#val} -ge 2 && "$val" == \'*\' ]]; then
+            val="${val:1:${#val}-2}"
+        fi
+        export "$key=$val"
+    done < "$file"
+}
+
 # --- Kiểm tra tham số ---
 if [[ $# -lt 1 ]]; then
-    echo "Sử dụng: bash jira-fetch-pdf.sh <JIRA_ISSUE_KEY> [workspace-root]"
+    echo "Sử dụng: bash jira-fetch-pdf.sh <JIRA_ISSUE_KEY> [workspace-issues-root]"
     echo ""
     echo "Ví dụ:"
     echo "  bash jira-fetch-pdf.sh G3PTP-16584"
-    echo "  bash jira-fetch-pdf.sh G3PTP-16584 ./workspace"
+    echo "  bash jira-fetch-pdf.sh G3PTP-16584 ./workspace/issues"
     exit 1
 fi
 
 RAW_KEY="$1"
-OUTPUT_BASE="${2:-./workspace}"
+OUTPUT_BASE="${2:-./workspace/issues}"
 
 # Bóc issue key khỏi URL nếu user dán nguyên link trình duyệt. Không bóc thì cả
 # URL bị dùng làm tên thư mục dưới /project-root/workspace/ và handoff BA → QA/DEV đứt.
@@ -75,12 +97,10 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 PROJECT_ROOT="${PWD}"
 
 if [[ -f "${PLUGIN_DIR}/.env" ]]; then
-    # shellcheck disable=SC1090
-    source "${PLUGIN_DIR}/.env"
+    load_env_file "${PLUGIN_DIR}/.env"
 fi
 if [[ -f "${PROJECT_ROOT}/.env" ]]; then
-    # shellcheck disable=SC1090
-    source "${PROJECT_ROOT}/.env"
+    load_env_file "${PROJECT_ROOT}/.env"
 fi
 
 # --- Kiểm tra biến môi trường ---
@@ -112,8 +132,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 API_URL="${JIRA_BASE_URL}/rest/api/3/issue/${ISSUE_KEY}"
 log_info "Gọi API: ${API_URL}"
 
-ISSUE_JSON=$(curl -s \
-    -u "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
+ISSUE_JSON=$(curl -s --max-time 60 -u "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
     -H "Accept: application/json" \
     "${API_URL}" 2>/dev/null)
 
@@ -202,10 +221,12 @@ if [[ "$ATTACHMENT_COUNT" -gt 0 ]]; then
 
     INDEX=1
     echo "$ISSUE_JSON" | jq -r '.fields.attachment[] | "\(.content)\t\(.filename)"' | while IFS=$'\t' read -r URL FILENAME; do
-        echo "   📥 [${INDEX}/${ATTACHMENT_COUNT}] Tải: ${FILENAME}"
-        curl -s \
+        SAFE_NAME="$(basename -- "${FILENAME:-attachment}")"
+        [[ -z "$SAFE_NAME" || "$SAFE_NAME" == "." || "$SAFE_NAME" == ".." ]] && SAFE_NAME="attachment-${INDEX}"
+        echo "   📥 [${INDEX}/${ATTACHMENT_COUNT}] Tải: ${SAFE_NAME}"
+        curl -s --max-time 120 -L \
             -u "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
-            -o "${OUTPUT_DIR}/${FILENAME}" \
+            -o "${OUTPUT_DIR}/${SAFE_NAME}" \
             "${URL}" 2>/dev/null
         INDEX=$((INDEX + 1))
     done
@@ -233,7 +254,7 @@ if command -v wkhtmltopdf &> /dev/null; then
     HTML_URL="${JIRA_BASE_URL}/si/jira.issueviews:issue-html/${ISSUE_KEY}/${ISSUE_KEY}.html"
     HTML_FILE="${OUTPUT_DIR}/${ISSUE_KEY}.html"
 
-    curl -s \
+    curl -s --max-time 60 -L \
         -u "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
         -o "$HTML_FILE" \
         "$HTML_URL" 2>/dev/null
@@ -305,25 +326,39 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 ATTACHMENT_NAMES=$(echo "$ISSUE_JSON" | jq '[.fields.attachment[].filename]')
 DOWNLOADED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-cat > "${OUTPUT_DIR}/metadata.json" << EOF
-{
-  "key": "${ISSUE_KEY}",
-  "summary": $(echo "$SUMMARY" | jq -R .),
-  "task_type": "${TASK_TYPE}",
-  "task_type_detected_from": "${TASK_TYPE_SOURCE}",
-  "status": "${STATUS}",
-  "priority": "${PRIORITY}",
-  "assignee": "${ASSIGNEE}",
-  "reporter": "${REPORTER}",
-  "labels": $(echo "$LABELS" | jq -R 'split(", ")'),
-  "sprint": "${SPRINT}",
-  "created": "${CREATED}",
-  "jira_url": "${JIRA_BASE_URL}/browse/${ISSUE_KEY}",
-  "attachments": ${ATTACHMENT_NAMES},
-  "attachment_count": ${ATTACHMENT_COUNT},
-  "downloaded_at": "${DOWNLOADED_AT}"
-}
-EOF
+jq -n \
+  --arg key "${ISSUE_KEY}" \
+  --arg summary "${SUMMARY}" \
+  --arg task_type "${TASK_TYPE}" \
+  --arg task_type_detected_from "${TASK_TYPE_SOURCE}" \
+  --arg status "${STATUS}" \
+  --arg priority "${PRIORITY}" \
+  --arg assignee "${ASSIGNEE}" \
+  --arg reporter "${REPORTER}" \
+  --arg labels "${LABELS}" \
+  --arg sprint "${SPRINT}" \
+  --arg created "${CREATED}" \
+  --arg jira_url "${JIRA_BASE_URL}/browse/${ISSUE_KEY}" \
+  --argjson attachments "${ATTACHMENT_NAMES}" \
+  --argjson attachment_count "${ATTACHMENT_COUNT}" \
+  --arg downloaded_at "${DOWNLOADED_AT}" \
+  '{
+    key: $key,
+    summary: $summary,
+    task_type: $task_type,
+    task_type_detected_from: $task_type_detected_from,
+    status: $status,
+    priority: $priority,
+    assignee: $assignee,
+    reporter: $reporter,
+    labels: ($labels | split(", ")),
+    sprint: $sprint,
+    created: $created,
+    jira_url: $jira_url,
+    attachments: $attachments,
+    attachment_count: $attachment_count,
+    downloaded_at: $downloaded_at
+  }' > "${OUTPUT_DIR}/metadata.json"
 
 log_ok "Đã tạo metadata.json"
 

@@ -45,11 +45,22 @@ if (fs.existsSync(ws)) {
 console.log(JSON.stringify(files));
 ' 2>/dev/null || echo "[]")"
 
+if ! command -v jq >/dev/null 2>&1; then
+  echo "[agent-skills hooks] ⚠️ Thiếu jq — bỏ qua auto-save để tránh ghi file rỗng (cài: brew install jq)." >&2
+  exit 0
+fi
+
 FILE_COUNT="$(echo "$WORKSPACE_SNAPSHOT" | jq 'length' 2>/dev/null || echo "0")"
 
 if [[ -n "$CHANGED_FILES" || "$FILE_COUNT" -gt 0 ]]; then
   # Chống spam auto-save.json và memory.db khi trạng thái workspace không đổi giữa các lượt Stop
-  SNAPSHOT_HASH="$(printf '%s\n%s\n%s' "$CURRENT_BRANCH" "$CHANGED_FILES" "$WORKSPACE_SNAPSHOT" | shasum -a 256 2>/dev/null | awk '{print $1}' || sha256sum 2>/dev/null | awk '{print $1}' || echo "")"
+  if command -v shasum >/dev/null 2>&1; then
+    SNAPSHOT_HASH="$(printf '%s\n%s\n%s' "$CURRENT_BRANCH" "$CHANGED_FILES" "$WORKSPACE_SNAPSHOT" | shasum -a 256 2>/dev/null | awk '{print $1}')"
+  elif command -v sha256sum >/dev/null 2>&1; then
+    SNAPSHOT_HASH="$(printf '%s\n%s\n%s' "$CURRENT_BRANCH" "$CHANGED_FILES" "$WORKSPACE_SNAPSHOT" | sha256sum 2>/dev/null | awk '{print $1}')"
+  else
+    SNAPSHOT_HASH=""
+  fi
   HASH_FILE="$CHECKPOINT_DIR/.last-snapshot-hash"
   PREV_HASH=""
   if [[ -f "$HASH_FILE" ]]; then

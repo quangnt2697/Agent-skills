@@ -389,13 +389,17 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
   if (job.timer) clearTimeout(job.timer);
   if (job.clearKill) job.clearKill();
 
-  // flush line buffer with redaction
+  // flush line buffer (kể cả dòng cuối chưa có newline) with redaction
   if (job.stdoutBuffer) {
-    job.stdoutStream.write(redactSensitiveText(job.stdoutBuffer));
+    const redacted = redactSensitiveText(job.stdoutBuffer);
+    job.logStream.write(`${redacted}\n`);
+    job.stdoutStream.write(redacted);
     job.stdoutBuffer = '';
   }
   if (job.stderrBuffer) {
-    job.stderrStream.write(redactSensitiveText(job.stderrBuffer));
+    const redacted = redactSensitiveText(job.stderrBuffer);
+    job.logStream.write(`${redacted}\n`);
+    job.stderrStream.write(redacted);
     job.stderrBuffer = '';
   }
   job.logStream.end();
@@ -582,10 +586,11 @@ function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, t
     buf = lines.pop() || '';
     if (isErr) job.stderrBuffer = buf; else job.stdoutBuffer = buf;
     if (lines.length > 0) {
-      const out = `${redactSensitiveText(lines.join('\n'))}\n`;
+      const redacted = redactSensitiveText(lines.join('\n'));
+      const out = `${redacted}\n`;
       job.logStream.write(out);
-      if (isErr) job.stderrStream.write(`${lines.join('\n')}\n`);
-      else job.stdoutStream.write(`${lines.join('\n')}\n`);
+      if (isErr) job.stderrStream.write(out);
+      else job.stdoutStream.write(out);
     }
   };
 
@@ -755,9 +760,10 @@ export async function handleRunPytest(payload = {}, rootDir = DEFAULT_ROOT) {
       };
     }
     existingActive.requestCancel?.();
-    await new Promise((r) => {
+    await new Promise((resolve) => {
+      const deadline = Date.now() + 10000;
       const check = () => {
-        if (existingActive.finished) return r();
+        if (existingActive.finished || Date.now() >= deadline) return resolve();
         setTimeout(check, 100);
       };
       check();
@@ -770,7 +776,12 @@ export async function handleRunPytest(payload = {}, rootDir = DEFAULT_ROOT) {
     const existing = lockRes.existing || {};
     if (params.forceRestart) {
       const oldPid = Number(existing.pgid || existing.pid);
-      if (isPidAlive(oldPid)) {
+      // Tránh kill nhầm PID bị tái sử dụng: chỉ kill khi command line vẫn là pytest
+      const cmdRes = Number.isFinite(oldPid) && oldPid > 0
+        ? spawnSync('ps', ['-p', String(oldPid), '-o', 'command='], { encoding: 'utf8', timeout: 2000 })
+        : null;
+      const oldCmd = (cmdRes && cmdRes.status === 0) ? String(cmdRes.stdout || '') : '';
+      if (isPidAlive(oldPid) && /pytest/i.test(oldCmd)) {
         try { process.kill(-oldPid, 'SIGINT'); } catch (_) {}
         await new Promise((r) => setTimeout(r, 500));
         try { process.kill(-oldPid, 'SIGKILL'); } catch (_) {}
@@ -842,6 +853,9 @@ export async function handleRunStatus(payload = {}, rootDir = DEFAULT_ROOT) {
   const runId = String(payload.runId || '').trim();
   const issueKey = String(payload.issueKey || '').toUpperCase().trim();
   const project = String(payload.project || '').trim();
+  if (issueKey && !ISSUE_KEY_RE.test(issueKey)) {
+    return { status: 400, body: { error: 'INVALID_ISSUE_KEY', errorCode: 'INVALID_ISSUE_KEY', issueKey } };
+  }
 
   const record = runId ? jobs.get(runId) : null;
   const activeJob = record ? (record.job || null) : null;
@@ -939,6 +953,9 @@ export async function handleRunCancel(payload = {}, rootDir = DEFAULT_ROOT) {
   const runId = String(payload.runId || '').trim();
   const issueKey = String(payload.issueKey || '').toUpperCase().trim();
   const project = String(payload.project || '').trim();
+  if (issueKey && !ISSUE_KEY_RE.test(issueKey)) {
+    return { status: 400, body: { ok: false, error: 'INVALID_ISSUE_KEY', errorCode: 'INVALID_ISSUE_KEY', issueKey } };
+  }
   let job = runId ? jobs.get(runId) : null;
   let active = null;
   if (job && job.job) active = job.job;

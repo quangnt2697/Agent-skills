@@ -76,6 +76,9 @@ exec env ROOT_DIR="$ROOT_DIR" INPUT_JSON="$INPUT" node -e '
   }
 
   if (content) {
-    runCore("check-secrets.sh", [filePaths[0] || "", content]);
+    const secretPaths = filePaths.length ? filePaths : [""];
+    for (const sp of secretPaths) {
+      runCore("check-secrets.sh", [sp, content]);
+    }
   }
 '

@@ -114,7 +114,7 @@ trap cleanup_cookies EXIT
 
 XSRF_TOKEN=""
 refresh_xsrf() {
-    XSRF_TOKEN=$(grep -E "(^|[[:space:]])XSRF-TOKEN[[:space:]]" "$COOKIE_JAR" 2>/dev/null | tail -n 1 | awk '{print $NF}' | tr -d "\r\n")
+    XSRF_TOKEN=$(awk '$0 ~ /(^|[[:space:]])XSRF-TOKEN[[:space:]]/ {v=$NF} END {print v}' "$COOKIE_JAR" 2>/dev/null | tr -d "\r\n" || true)
 }
 
 # Đăng nhập session backend Squash TM
@@ -125,7 +125,7 @@ login_backend() {
     fi
 
     log_info "Khởi tạo phiên làm việc backend Squash TM..."
-    curl -s -L -o /dev/null -c "$COOKIE_JAR" -H "User-Agent: Mozilla/5.0" "${SQUASH_BASE_URL}/login" || true
+    curl -s -L --max-time 30 -o /dev/null -c "$COOKIE_JAR" -H "User-Agent: Mozilla/5.0" "${SQUASH_BASE_URL}/login" || true
     refresh_xsrf
 
     if [[ -z "$XSRF_TOKEN" ]]; then
@@ -134,7 +134,7 @@ login_backend() {
     fi
 
     local LOGIN_RES
-    LOGIN_RES=$(curl -s -w '\n%{http_code}' -X POST "${SQUASH_BASE_URL}/backend/login" \
+    LOGIN_RES=$(curl -s --max-time 60 --connect-timeout 10 -w '\n%{http_code}' -X POST "${SQUASH_BASE_URL}/backend/login" \
         -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
         -H "Origin: ${SQUASH_BASE_URL}" \
         -H "Referer: ${SQUASH_BASE_URL}/login" \
@@ -176,6 +176,29 @@ call_api() {
     fi
 }
 
+# Gọi API REST và tách HTTP status + body (tránh coi response lỗi là thành công)
+call_api_status() {
+    local method="$1"
+    local endpoint="$2"
+    local payload="${3:-}"
+    local res
+
+    if [[ -z "$payload" ]]; then
+        res=$(curl -s --max-time 60 --connect-timeout 10 --retry 2 --retry-delay 1 -w '\n%{http_code}' -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
+            -H "Authorization: Bearer ${SQUASH_API_TOKEN}" \
+            -H "Accept: application/json" || printf '\n000')
+    else
+        res=$(curl -s --max-time 60 --connect-timeout 10 --retry 2 --retry-delay 1 -w '\n%{http_code}' -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
+            -H "Authorization: Bearer ${SQUASH_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            -d "$payload" || printf '\n000')
+    fi
+
+    CALL_API_BODY=$(printf '%s\n' "$res" | sed '$d')
+    CALL_API_CODE=$(printf '%s\n' "$res" | tail -n 1)
+}
+
 # Gọi API nội bộ /backend bằng session cookie
 call_backend() {
     local method="$1"
@@ -186,7 +209,7 @@ call_backend() {
     refresh_xsrf
 
     if [[ -z "$payload" ]]; then
-        curl -s -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
+        curl -s --max-time 60 --connect-timeout 10 -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
             -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
             -H "Origin: ${SQUASH_BASE_URL}" \
             -H "Referer: ${SQUASH_BASE_URL}/campaign-workspace" \
@@ -194,7 +217,7 @@ call_backend() {
             -H "Accept: application/json, text/plain, */*" \
             -H "X-XSRF-TOKEN: ${XSRF_TOKEN}"
     else
-        curl -s -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
+        curl -s --max-time 60 --connect-timeout 10 -X "$method" "${SQUASH_BASE_URL}${endpoint}" \
             -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
             -H "Origin: ${SQUASH_BASE_URL}" \
             -H "Referer: ${SQUASH_BASE_URL}/campaign-workspace" \
@@ -281,7 +304,7 @@ delete_test_case_executions() {
     local EXEC_GRID_PAYLOAD='{"gridRequest":1,"size":100,"page":0,"allowedPageSizes":[10,25,50,100],"active":true,"fixedPaginationSize":false,"showAll":false,"sort":[{"property":"lastExecutedOn","direction":"DESC"}],"filterValues":[],"scope":[],"extendedHighLvlReqScope":true,"simplifiedColumnDisplayGridIds":[],"gridId":"test-case-view-execution","searchOnMultiColumns":false}'
 
     local EXEC_RES
-    EXEC_RES=$(curl -s -X POST "${SQUASH_BASE_URL}/backend/test-case/${tc_id}/executions" \
+    EXEC_RES=$(curl -s --max-time 60 --connect-timeout 10 -X POST "${SQUASH_BASE_URL}/backend/test-case/${tc_id}/executions" \
         -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
         -H "Origin: ${SQUASH_BASE_URL}" \
         -H "Referer: ${SQUASH_BASE_URL}/test-case-workspace/test-case/${tc_id}/executions?anchor=executions" \
@@ -297,7 +320,7 @@ delete_test_case_executions() {
         for OLD_EXEC_ID in $OLD_EXEC_IDS; do
             call_api "DELETE" "/api/rest/latest/executions/${OLD_EXEC_ID}" > /dev/null 2>&1 || true
             refresh_xsrf
-            curl -s -X DELETE "${SQUASH_BASE_URL}/backend/executions/${OLD_EXEC_ID}" \
+            curl -s --max-time 60 --connect-timeout 10 -X DELETE "${SQUASH_BASE_URL}/backend/executions/${OLD_EXEC_ID}" \
                 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
                 -H "Origin: ${SQUASH_BASE_URL}" \
                 -H "Referer: ${SQUASH_BASE_URL}/test-case-workspace" \
@@ -346,6 +369,7 @@ PURGED_TC_IDS="[]"
 purge_old_test_cases_anywhere() {
     local issue_key="$1"
     local proj_id="$2"
+    local exclude_tc_id="${3:-}"
 
     log_info "2. Kiểm tra Test Case cũ của '${issue_key}' trên toàn bộ dự án (để dọn sạch)..."
 
@@ -373,6 +397,11 @@ purge_old_test_cases_anywhere() {
             break
         fi
     done
+
+    # Không xoá chính Test Case vừa tạo trong lần chạy này
+    if [[ -n "$exclude_tc_id" ]]; then
+        found_tcs=$(echo "$found_tcs" | jq -c --argjson new_id "$exclude_tc_id" '[.[] | select(.id != $new_id)]')
+    fi
 
     local count
     count=$(echo "$found_tcs" | jq 'length')
@@ -464,17 +493,10 @@ TARGET_TC_FOLDER_ID=$(echo "$TC_CANDIDATES" | jq -r --argjson num "$SPRINT_NUMBE
 
 if [[ -z "$TARGET_TC_FOLDER_ID" || "$TARGET_TC_FOLDER_ID" == "null" ]]; then
     log_info "Thư mục Sprint #${SPRINT_NUMBER} chưa tồn tại trong Test Case Workspace. Khởi tạo thư mục '${TARGET_SPRINT_NAME}'..."
-    CREATE_FOLDER_PAYLOAD=$(cat <<EOF
-{
-  "_type": "test-case-folder",
-  "name": "${TARGET_SPRINT_NAME}",
-  "parent": {
-    "_type": "test-case-folder",
-    "id": "${SQUASH_TC_G31_FOLDER_ID}"
-  }
-}
-EOF
-)
+    CREATE_FOLDER_PAYLOAD=$(jq -n \
+        --arg name "$TARGET_SPRINT_NAME" \
+        --arg parent_id "$SQUASH_TC_G31_FOLDER_ID" \
+        '{_type: "test-case-folder", name: $name, parent: {_type: "test-case-folder", id: $parent_id}}')
     CREATE_FOLDER_RES=$(call_api "POST" "/api/rest/latest/test-case-folders" "$CREATE_FOLDER_PAYLOAD")
     TARGET_TC_FOLDER_ID=$(echo "$CREATE_FOLDER_RES" | jq -r '.id')
 
@@ -488,45 +510,40 @@ else
     log_ok "Đã có sẵn thư mục trong Test Case Workspace (ID: $TARGET_TC_FOLDER_ID)"
 fi
 
-# 2. Xóa sạch Test Case cũ ở bất kỳ nơi nào trên toàn dự án trước khi tạo mới
-purge_old_test_cases_anywhere "$ISSUE_KEY" "$SQUASH_PROJECT_ID"
+# 2. Tạo mới Test Case tại thư mục Sprint mới nhất
+# (Dọn Test Case cũ được hoãn tới SAU khi tạo mới + PATCH Gherkin thành công để
+#  không mất test case cũ nếu bước tạo/cập nhật thất bại.)
+log_info "2. Khởi tạo Test Case mới: '${TEST_CASE_NAME}' tại thư mục '${TARGET_SPRINT_NAME}'..."
+CREATE_TC_PAYLOAD=$(jq -n \
+    --arg name "$TEST_CASE_NAME" \
+    --arg parent_id "$TARGET_TC_FOLDER_ID" \
+    '{_type: "scripted-test-case", name: $name, description: "Auto-generated test case from Jira", parent: {_type: "test-case-folder", id: $parent_id}}')
+call_api_status "POST" "/api/rest/latest/test-cases" "$CREATE_TC_PAYLOAD"
+TC_ID=$(echo "$CALL_API_BODY" | jq -r '.id // empty' 2>/dev/null || true)
 
-# 3. Tạo mới Test Case tại thư mục Sprint mới nhất
-log_info "3. Khởi tạo Test Case mới: '${TEST_CASE_NAME}' tại thư mục '${TARGET_SPRINT_NAME}'..."
-CREATE_TC_PAYLOAD=$(cat <<EOF
-{
-  "_type": "scripted-test-case",
-  "name": "${TEST_CASE_NAME}",
-  "description": "Auto-generated test case from Jira",
-  "parent": {
-    "_type": "test-case-folder",
-    "id": "${TARGET_TC_FOLDER_ID}"
-  }
-}
-EOF
-)
-CREATE_TC_RES=$(call_api "POST" "/api/rest/latest/test-cases" "$CREATE_TC_PAYLOAD")
-TC_ID=$(echo "$CREATE_TC_RES" | jq -r '.id')
-
-if [[ -z "$TC_ID" || "$TC_ID" == "null" ]]; then
-    log_error "Tạo test case mới thất bại!"
-    echo "$CREATE_TC_RES"
+if [[ "$CALL_API_CODE" != "200" && "$CALL_API_CODE" != "201" ]] || [[ -z "$TC_ID" || "$TC_ID" == "null" ]]; then
+    log_error "Tạo test case mới thất bại (HTTP ${CALL_API_CODE})!"
+    echo "$CALL_API_BODY"
     exit 1
 fi
 log_ok "Khởi tạo test case mới thành công (ID: $TC_ID)"
 
-# 4. Nạp script Gherkin vào Test Case mới
-log_info "4. Cập nhật kịch bản Gherkin vào Test Case #${TC_ID}..."
-GHERKIN_CONTENT=$(cat "$GHERKIN_FILE" | jq -Rs .)
-PATCH_PAYLOAD=$(cat <<EOF
-{
-  "_type": "scripted-test-case",
-  "script": ${GHERKIN_CONTENT}
-}
-EOF
-)
-PATCH_RES=$(call_api "PATCH" "/api/rest/latest/test-cases/${TC_ID}" "$PATCH_PAYLOAD")
+# 3. Nạp script Gherkin vào Test Case mới
+log_info "3. Cập nhật kịch bản Gherkin vào Test Case #${TC_ID}..."
+PATCH_PAYLOAD=$(jq -n --rawfile script "$GHERKIN_FILE" '{_type: "scripted-test-case", script: $script}')
+call_api_status "PATCH" "/api/rest/latest/test-cases/${TC_ID}" "$PATCH_PAYLOAD"
+if [[ "$CALL_API_CODE" != "200" && "$CALL_API_CODE" != "201" && "$CALL_API_CODE" != "204" ]]; then
+    log_error "Cập nhật script Gherkin thất bại (HTTP ${CALL_API_CODE})! Giữ nguyên Test Case cũ."
+    echo "$CALL_API_BODY"
+    # Rollback Test Case vừa tạo rỗng để không để lại rác trên Squash TM
+    call_api "DELETE" "/api/rest/latest/test-cases/${TC_ID}" >/dev/null 2>&1 || true
+    exit 1
+fi
 log_ok "Cập nhật script Gherkin thành công!"
+
+# 3b. Chỉ dọn Test Case cũ của issue sau khi Test Case mới đã tạo + PATCH thành công
+log_info "Dọn Test Case cũ của '${ISSUE_KEY}' sau khi bản mới đã sẵn sàng..."
+purge_old_test_cases_anywhere "$ISSUE_KEY" "$SQUASH_PROJECT_ID" "$TC_ID"
 
 # ==============================================================================
 # PHASE B — Gán Test Case vào Campaign Workspace (Clean & Add New)
@@ -617,7 +634,7 @@ assign_test_case_to_campaign() {
         for OLD_ITEM_ID in $OLD_ITEM_IDS; do
             log_info "Xoá test plan item cũ (ID: $OLD_ITEM_ID)..."
             refresh_xsrf
-            curl -s -X DELETE \
+            curl -s --max-time 60 --connect-timeout 10 -X DELETE \
                 "${SQUASH_BASE_URL}/backend/sprint-req-version/${SPRINT_REQ_VERSION_ID}/test-plan-items/${OLD_ITEM_ID}" \
                 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
                 -H "Origin: ${SQUASH_BASE_URL}" \
@@ -635,7 +652,7 @@ assign_test_case_to_campaign() {
     log_info "7. Gán Test Case #${TC_ID} vào requirement trong Campaign..."
     refresh_xsrf
     local ASSIGN_RES
-    ASSIGN_RES=$(curl -s -w '\n%{http_code}' -X POST \
+    ASSIGN_RES=$(curl -s --max-time 60 --connect-timeout 10 -w '\n%{http_code}' -X POST \
         "${SQUASH_BASE_URL}/backend/sprint-req-version/${SPRINT_REQ_VERSION_ID}/test-plan-items" \
         -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
         -H "Origin: ${SQUASH_BASE_URL}" \
@@ -666,15 +683,14 @@ fi
 SYNC_DIR="workspace/issues/${ISSUE_KEY}/test"
 if [[ -d "$SYNC_DIR" ]]; then
     SYNC_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    cat <<EOF > "${SYNC_DIR}/squash_sync.json"
-{
-  "testCaseId": ${TC_ID},
-  "testCaseName": "${TEST_CASE_NAME}",
-  "sprintName": "${TARGET_SPRINT_NAME}",
-  "sprintReqVersionId": "${SPRINT_REQ_VERSION_ID:-}",
-  "syncedAt": "${SYNC_TIME}"
-}
-EOF
+    jq -n \
+        --argjson testCaseId "$TC_ID" \
+        --arg testCaseName "$TEST_CASE_NAME" \
+        --arg sprintName "$TARGET_SPRINT_NAME" \
+        --arg sprintReqVersionId "${SPRINT_REQ_VERSION_ID:-}" \
+        --arg syncedAt "$SYNC_TIME" \
+        '{testCaseId: $testCaseId, testCaseName: $testCaseName, sprintName: $sprintName, sprintReqVersionId: $sprintReqVersionId, syncedAt: $syncedAt}' \
+        > "${SYNC_DIR}/squash_sync.json"
     log_ok "Đã lưu truy vết vào ${SYNC_DIR}/squash_sync.json"
 fi
 

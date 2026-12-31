@@ -34,6 +34,40 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 
+async def _ws_connect_compat(websockets, url, headers=None, open_timeout=5.0):
+    """Tương thích websockets >= 14 (additional_headers) và bản cũ (extra_headers)."""
+    kwargs = {"open_timeout": open_timeout}
+    if headers:
+        try:
+            return await websockets.connect(url, additional_headers=headers, **kwargs)
+        except TypeError:
+            return await websockets.connect(url, extra_headers=headers, **kwargs)
+    return await websockets.connect(url, **kwargs)
+
+
+def _ws_is_closed(ws) -> bool:
+    """Tương thích thuộc tính .closed đã bị loại bỏ ở websockets mới."""
+    if ws is None:
+        return True
+    closed = getattr(ws, "closed", None)
+    if closed is not None:
+        return bool(closed)
+    state = getattr(ws, "state", None)
+    if state is not None:
+        return "CLOSED" in str(state).upper()
+    return getattr(ws, "close_code", None) is not None
+
+
+def _ws_handshake_exceptions(websockets):
+    ex = getattr(websockets, "exceptions", None)
+    classes = []
+    for name in ("InvalidStatusCode", "InvalidStatus", "InvalidHandshake", "ConnectionClosedError"):
+        cls = getattr(ex, name, None) if ex else None
+        if cls is not None:
+            classes.append(cls)
+    classes.extend([ConnectionRefusedError, OSError])
+    return tuple(dict.fromkeys(classes))
+
 # ==========================================================
 # PYDANTIC MODELS — Agent tạo từ Event Payload Schema trong spec
 # ==========================================================
@@ -128,9 +162,10 @@ class ExampleWSClient:
         """
         import websockets
         start = time.perf_counter()
-        self._ws = await websockets.connect(
+        self._ws = await _ws_connect_compat(
+            websockets,
             self._ws_url,
-            extra_headers={"Authorization": f"Bearer {self._api_key}"},
+            headers={"Authorization": f"Bearer {self._api_key}"},
             open_timeout=5,
         )
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -175,7 +210,7 @@ class ExampleWSClient:
 
     async def close(self, code: int = 1000):
         """[WS-8] Đóng kết nối sạch với close code chuẩn."""
-        if self._ws and not self._ws.closed:
+        if self._ws and not _ws_is_closed(self._ws):
             await self._ws.close(code=code)
             if self._collector:
                 self._collector.record_ws("CLOSE", payload={"code": code})
@@ -522,10 +557,7 @@ class TestTickWebSocket:
 
         # [WS-7]: Fail-fast — không chờ lâu cho kết nối bị từ chối
         with pytest.raises((
-            websockets.exceptions.InvalidStatusCode,
-            websockets.exceptions.ConnectionClosedError,
-            ConnectionRefusedError,
-            OSError,
+            _ws_handshake_exceptions(websockets)
         )):
             await asyncio.wait_for(invalid_client.connect(), timeout=5.0)
 
@@ -542,11 +574,11 @@ class TestTickWebSocket:
         [WS-8] Close Frame & Cleanup — kiểm tra trạng thái trước teardown
         """
         # Verify socket đang open
-        assert not ws_client._ws.closed, "Socket phải đang mở trước teardown"
+        assert not _ws_is_closed(ws_client._ws), "Socket phải đang mở trước teardown"
 
         # Đóng chủ động và kiểm tra
         await ws_client.close(code=1000)
-        assert ws_client._ws.closed, "Socket phải đã đóng sau close()"
+        assert _ws_is_closed(ws_client._ws), "Socket phải đã đóng sau close()"
 
 
 # ==========================================================

@@ -17,11 +17,13 @@ if (json.isError) return [{ json }];
 
 // 1. Phân tích kết quả npm audit
 let auditJson = null;
+let auditParseError = '';
 if (body.auditOutput) {
   try {
     auditJson = typeof body.auditOutput === 'string' ? JSON.parse(body.auditOutput) : body.auditOutput;
   } catch (e) {
     auditJson = null;
+    auditParseError = `Không parse được JSON npm audit: ${e.message}`;
   }
 } else if (json.vulnerabilities || json.metadata) {
   auditJson = json;
@@ -84,8 +86,13 @@ if (rawCodeOrDiff && typeof rawCodeOrDiff === 'string') {
 // 3. Đánh giá trạng thái bảo mật (Security Gate Status)
 let securityStatus = 'PASSED';
 let blockReason = '';
-
-if (criticalCount > 0) {
+const auditError = auditParseError || (auditJson && auditJson.error
+  ? (typeof auditJson.error === 'object' ? (auditJson.error.message || JSON.stringify(auditJson.error)) : String(auditJson.error))
+  : '');
+if (auditError) {
+  securityStatus = 'ERROR';
+  blockReason = `Không thể hoàn tất npm audit: ${auditError}`;
+} else if (criticalCount > 0) {
   securityStatus = 'BLOCKED';
   blockReason = `Phát hiện ${criticalCount} lỗ hổng bảo mật mức CRITICAL cần khắc phục ngay lập tức.`;
 } else if (detectedSecrets.length > 0) {
@@ -118,7 +125,7 @@ if (detectedSecrets.length > 0) {
 
 return [{
   json: {
-    isError: false,
+    isError: Boolean(auditError),
     securityStatus,
     blockReason,
     metrics: {

@@ -20,7 +20,8 @@ test('qa-validate.js', async (t) => {
     const groundingPath = path.join(fixturesDir, 'data-grounding.json');
     
     fs.writeFileSync(checklistPath, checklist);
-    fs.writeFileSync(featurePath, feature);
+    const featureWithHeader = /^\s*Feature:/m.test(feature) ? feature : `@feature\nFeature: Test feature\n${feature}`;
+    fs.writeFileSync(featurePath, featureWithHeader);
     
     if (grounding) {
       fs.writeFileSync(groundingPath, typeof grounding === 'string' ? grounding : JSON.stringify(grounding));

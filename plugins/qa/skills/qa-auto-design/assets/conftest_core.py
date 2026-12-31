@@ -12,6 +12,7 @@
 # ==========================================================
 
 import os
+import re
 import sys
 import json
 import time
@@ -186,6 +187,29 @@ def pytest_addoption(parser):
 # ==========================================================
 # LOGGING INTERCEPTOR & EVIDENCE COLLECTOR
 # ==========================================================
+_SENSITIVE_KEY_RE = re.compile(
+    r"(?:(?:^|[_-])pin(?:$|[_-])|otp|pwd|jwt|password|passwd|token|secret|authorization|cookie|api[_-]?key|api[_-]?secret|session[_-]?(?:id|token|key|secret))",
+    re.IGNORECASE,
+)
+
+def _mask_sensitive_data(value):
+    if isinstance(value, dict):
+        masked = {}
+        for k, v in value.items():
+            if _SENSITIVE_KEY_RE.search(str(k)):
+                masked[k] = "***masked***"
+            else:
+                masked[k] = _mask_sensitive_data(v)
+        return masked
+    if isinstance(value, list):
+        return [_mask_sensitive_data(v) for v in value]
+    if isinstance(value, str):
+        # Mask JWT/OTP-like tokens in free text body
+        value = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b", "***masked_jwt***", value)
+        value = re.sub(r"(?i)(\b(?:otp|password|passwd|pwd|pin|token|secret|api[_-]?key|api[_-]?secret)\s*[:=]\s*)([^\s,;&]{3,})", r"\1***masked***", value)
+        return value
+    return value
+
 class TestLogCollector:
     """
     Thu thập toàn bộ Request Payload và Response Body của từng testcase (REST & WebSocket).
@@ -210,23 +234,30 @@ class TestLogCollector:
 
     def record_http(self, method: str, url: str, headers: dict, request_body: any,
                     status_code: int, response_time_ms: float, response_headers: dict, response_body: any):
+        sensitive_headers = ("authorization", "x-api-key", "api-key", "api-secret", "cookie", "set-cookie", "proxy-authorization")
         masked_headers = {}
         for k, v in (headers or {}).items():
-            if k.lower() in ("authorization", "x-api-key", "api-key", "api-secret"):
+            if k.lower() in sensitive_headers:
                 masked_headers[k] = "***masked***"
             else:
                 masked_headers[k] = v
+        masked_resp_headers = {}
+        for k, v in (response_headers or {}).items():
+            if k.lower() in sensitive_headers:
+                masked_resp_headers[k] = "***masked***"
+            else:
+                masked_resp_headers[k] = v
 
         self.http_records.append({
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             "method": method.upper(),
-            "url": url,
+            "url": _mask_sensitive_data(url),
             "headers": masked_headers,
-            "request_body": request_body,
+            "request_body": _mask_sensitive_data(request_body),
             "status_code": status_code,
             "response_time_ms": response_time_ms,
-            "response_headers": dict(response_headers or {}),
-            "response_body": response_body,
+            "response_headers": masked_resp_headers,
+            "response_body": _mask_sensitive_data(response_body),
         })
 
     def record_ws(self, event_type: str, url: str = None, channel: str = None,
@@ -234,9 +265,9 @@ class TestLogCollector:
         self.ws_records.append({
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             "event_type": event_type,
-            "url": url,
+            "url": _mask_sensitive_data(url),
             "channel": channel,
-            "payload": payload,
+            "payload": _mask_sensitive_data(payload),
             "latency_ms": latency_ms,
         })
 

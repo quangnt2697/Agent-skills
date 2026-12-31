@@ -105,7 +105,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "SCRIPT=\"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/session-start.sh\"; [ -f \"$SCRIPT\" ] && bash \"$SCRIPT\" || true"
+            "command": "SCRIPT=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/session-start.sh\"; [ -f \"$SCRIPT\" ] && bash \"$SCRIPT\" || true"
           }
         ]
       }
@@ -115,7 +115,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/session-end.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/session-end.sh\"",
             "timeout": 10
           }
         ]
@@ -127,26 +127,17 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git commit:*)",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/core/check-branch.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/core/check-branch.sh\"",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "Bash(pytest:*)",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/qa-log-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/qa-log-guard.sh\"",
             "timeout": 5
           },
           {
             "type": "command",
-            "if": "Bash(python3 -m pytest:*)",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/qa-log-guard.sh\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "if": "Bash(behave:*)",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/qa-log-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/core/check-browser-sandbox.sh\"",
             "timeout": 5
           }
         ]
@@ -156,7 +147,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/pre-tool-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/pre-tool-guard.sh\"",
             "timeout": 5
           }
         ]
@@ -166,7 +157,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/pre-tool-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/pre-tool-guard.sh\"",
             "timeout": 5
           }
         ]
@@ -176,8 +167,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/sdd-cache-pre.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/sdd-cache-pre.sh\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/pre-tool-guard.sh\"",
+            "timeout": 5
           }
         ]
       }
@@ -188,7 +189,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/post-tool-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/post-tool-guard.sh\"",
             "timeout": 10
           }
         ]
@@ -198,7 +199,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/post-tool-guard.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/post-tool-guard.sh\"",
             "timeout": 10
           }
         ]
@@ -208,8 +209,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/claude/sdd-cache-post.sh\"",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/sdd-cache-post.sh\"",
             "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.agents/hooks/claude/post-tool-guard.sh\"",
+            "timeout": 10
           }
         ]
       }

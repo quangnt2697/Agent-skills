@@ -75,7 +75,8 @@ const formattedUser = userName ? (userName.startsWith('@') ? userName : '@' + us
 const projectTag = specContext.project ? specContext.project + ' ' : '';
 
 // Tự động dọn dẹp các file nháp/rác trong container chỉ khi chạy nội bộ (không phải payload từ project ngoài)
-if (!specContext.isExternalCaller) {
+// và issueKey phải đúng định dạng để tránh path traversal khỏi workspace/issues/{issueKey}.
+if (!specContext.isExternalCaller && /^[A-Z][A-Z0-9_-]{1,63}$/.test(String(issueKey || ''))) {
 try {
   const fs = require('fs');
   const path = require('path');

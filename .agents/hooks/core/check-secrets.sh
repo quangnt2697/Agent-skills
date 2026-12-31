@@ -10,6 +10,10 @@ CONTENT="${2:-}"
 
 # Nếu không truyền qua tham số, thử đọc từ stdin
 if [[ -z "$TARGET_PATH" || -z "$CONTENT" ]]; then
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "❌ [LỖI BẢO MẬT] Thiếu jq để parse hook payload — fail-closed để tránh bỏ lọt secret (cài: brew install jq)." >&2
+    exit 2
+  fi
   if [ ! -t 0 ]; then
     STDIN_DATA="$(cat)"
     if [[ -z "$TARGET_PATH" ]]; then

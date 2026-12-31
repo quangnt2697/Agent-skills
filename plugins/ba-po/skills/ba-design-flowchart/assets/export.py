@@ -272,23 +272,31 @@ def main():
     base_stem = src_file.stem
     parent_dir = src_file.parent
 
+    ok = True
     if target == "--both" or target == "both" or target == "all":
         out_svg = parent_dir / f"{base_stem}.svg"
         out_png = parent_dir / f"{base_stem}.png"
-        export_svg(src_file, out_svg)
-        export_png(src_file, out_png, scale=scale, transparent=transparent)
+        svg_ok = export_svg(src_file, out_svg)
+        png_ok = export_png(src_file, out_png, scale=scale, transparent=transparent)
+        ok = bool(svg_ok) and bool(png_ok)
     elif target.lower().endswith('.svg'):
         out_svg = pathlib.Path(target) if pathlib.Path(target).is_absolute() else (parent_dir / target)
-        export_svg(src_file, out_svg)
+        ok = bool(export_svg(src_file, out_svg))
     elif target.lower().endswith('.png'):
         out_png = pathlib.Path(target) if pathlib.Path(target).is_absolute() else (parent_dir / target)
-        export_png(src_file, out_png, scale=scale, transparent=transparent)
+        ok = bool(export_png(src_file, out_png, scale=scale, transparent=transparent))
     else:
         # Nếu truyền tên thư mục hoặc tên file không có extension
         out_svg = parent_dir / f"{target}.svg"
         out_png = parent_dir / f"{target}.png"
-        export_svg(src_file, out_svg)
-        export_png(src_file, out_png, scale=scale, transparent=transparent)
+        svg_ok = export_svg(src_file, out_svg)
+        png_ok = export_png(src_file, out_png, scale=scale, transparent=transparent)
+        ok = bool(svg_ok) and bool(png_ok)
+
+    if not ok:
+        print("❌ Export thất bại (một hoặc nhiều định dạng không ghi được).")
+        sys.exit(1)
+    sys.exit(0)
 
 if __name__ == "__main__":
     main()
