@@ -11,8 +11,6 @@
  *   - Ước lượng tokens: <= 4,000 tokens
  */
 
-'use strict';
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,10 +85,14 @@ function main() {
     console.log(`| ${skillPadded} | ${linesPadded} | ${tokensPadded} | ${status} |`);
   }
 
+  const strict = process.argv.includes('--strict');
   console.log('-------------------------------------------------------------------------');
   console.log(`Kết quả: ${skillList.length} skills đã quét — ${warningCount} cảnh báo.`);
 
-  // Cảnh báo không làm fail CI, nhưng ghi nhận chỉ số tối ưu
+  if (strict && warningCount > 0) {
+    console.error('❌ Chế độ --strict: có SKILL.md vượt ngưỡng độ dài/token.');
+    process.exit(1);
+  }
   process.exit(0);
 }
 

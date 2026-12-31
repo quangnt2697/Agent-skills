@@ -12,14 +12,25 @@
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 
+const SENSITIVE_KEY_PART =
+  '(?:password|passwd|pwd|secret|api[_-]?key|api[_-]?secret|client[_-]?secret|(?:(?:access|refresh|x-bridge|auth|bot|api)[_-]?)?token|x-bridge-token|x-n8n-webhook-secret|n8n_webhook_secret|dashboard_password|trading_[a-z_]*password|atlassian_api_token|atlassian_auth_header|metabase_uat_api_token|otp|pin|tradingPassword|cccd|cmnd|idCard)';
+
+const REDACT_QUOTED_KV_RE = new RegExp(`(["']?${SENSITIVE_KEY_PART}["']?[ \\t]*[:=][ \\t]*)(["'])(?!\\[REDACTED(?:_[A-Z_]+)?\\]\\2)((?:\\\\.|(?!\\2)[^\\\\\\r\\n])+)\\2`, 'gi');
+const REDACT_ENV_LINE_RE = new RegExp(`^([ \\t]*(?:#[ \\t]*)?(?:export[ \\t]+)?(?:${SENSITIVE_KEY_PART}|[a-z][a-z0-9_]*(?:_password|_passwd|_secret|_token|_api_key|_auth_header))[ \\t]*=[ \\t]*)(?!(?:(?:Basic|Bearer)[ \\t]+)?\\[REDACTED(?:_[A-Z_]+)?\\](?:[ \\t]*(?:[#;&)\\]},]|$)))([^\\s"'\\r\\n#;&](?:[^"'\\r\\n#;&]*[^\\s"'\\r\\n#;&])?)`, 'gim');
+const REDACT_INLINE_KV_RE = new RegExp(`(["']?${SENSITIVE_KEY_PART}["']?[ \\t]*[:=][ \\t]*)(?![ \\t]*(?:(?:Basic|Bearer)[ \\t]+)?\\[REDACTED(?:_[A-Z_]+)?\\](?![A-Za-z0-9._~+/=-]))((?:Basic|Bearer)[ \\t]+(?:[^\\s"',;&}\\])]|\\](?=[A-Za-z0-9._~+/=-])|[ \\t]+(?=[^\\s"',;&}\\])]))+|(?:[^\\s"',;&}\\])]|\\](?=[A-Za-z0-9._~+/=-])|[ \\t]+(?=[^\\s"',;&}\\])]))+)`, 'gi');
+
 function redactSensitiveText(text) {
   return String(text || '')
-    .replace(/(Authorization["']?\s*[:=]\s*["']?(?:Bearer|Basic)\s+)[^\s"',;}\]]+/gi, '$1[REDACTED]')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g, '$1[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/(["']?(?:(?:Proxy-)?Authorization|ATLASSIAN_AUTH_HEADER|auth[_-]?header)["']?[ \t]*[:=][ \t]*["']?(?:Bearer|Basic)[ \t]+)(?!\[REDACTED(?:_[A-Z_]+)?\](?![A-Za-z0-9._~+/=-]))(?:[^\s"',;&}\])]|\](?=[A-Za-z0-9._~+/=-]))+/gi, '$1[REDACTED]')
+    .replace(/\b(Bearer[ \t]+)(?!\[REDACTED(?:_[A-Z_]+)?\](?![A-Za-z0-9._~+/=-]))(?:[A-Za-z0-9._~+/=-]|\](?=[A-Za-z0-9._~+/=-])){16,}/g, '$1[REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
-    .replace(/((?:Set-)?Cookie["']?\s*[:=]\s*["']?)[^\r\n"'\s]+(?:;\s*[^\r\n"'\s]+)*/gi, '$1[REDACTED_COOKIE]')
-    .replace(/(["']?(?:password|passwd|api[_-]?key|api[_-]?secret|client[_-]?secret|(?:(?:access|refresh|x-bridge)[_-]?)?token|x-bridge-token|otp|pin|tradingPassword)["']?\s*[:=]\s*["']?)([^"',;\s&}\]]{3,})(["']?)/gi, '$1[REDACTED]$3')
-    .replace(/\b(?:ghp|gho|ghu|ghs|ghr|xoxb|xoxp|xoxa|xapp|sk_live|sk_test|AIza|ATATT3x)[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_TOKEN]');
+    .replace(/((?:Set-)?Cookie["']?[ \t]*[:=][ \t]*["']?)(?!\[REDACTED_COOKIE\](?![A-Za-z0-9_+/=-]))[^\r\n"'\s]+(?:;[ \t]*[^\r\n"'\s]+)*/gi, '$1[REDACTED_COOKIE]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr|glpat|xoxb|xoxp|xoxa|xapp|sk_live|sk_test|sk-ant|sk-proj|AIza|ATATT3x)[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]')
+    .replace(REDACT_QUOTED_KV_RE, '$1$2[REDACTED]$2')
+    .replace(REDACT_ENV_LINE_RE, '$1[REDACTED]')
+    .replace(REDACT_INLINE_KV_RE, '$1[REDACTED]');
 }
 
 function cleanText(text) {

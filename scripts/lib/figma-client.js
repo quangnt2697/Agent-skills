@@ -86,7 +86,7 @@ export async function fetchFigmaNodes(fileKey, nodeId, options = {}) {
   const cleanNodeId = nodeId.replace(/-/g, ':');
   const url = `${FIGMA_API_BASE}/files/${fileKey}/nodes?ids=${encodeURIComponent(cleanNodeId)}`;
 
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(options.timeoutMs || 20000) });
   if (!res.ok) {
     const errorText = await res.text();
     throw new Error(`Figma API Error ${res.status}: ${errorText}`);
@@ -120,7 +120,7 @@ export async function exportFigmaImage(fileKeyOrUrl, nodeId, outputPath, options
   const format = options.format || 'png';
   const url = `${FIGMA_API_BASE}/images/${fileKey}?ids=${encodeURIComponent(targetNodeId)}&format=${format}&scale=${scale}`;
 
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(options.timeoutMs || 20000) });
   if (!res.ok) {
     const errorText = await res.text();
     throw new Error(`Figma API Export Error ${res.status}: ${errorText}`);
@@ -134,7 +134,7 @@ export async function exportFigmaImage(fileKeyOrUrl, nodeId, outputPath, options
   }
 
   // Tải file ảnh về
-  const imgRes = await fetch(imageUrl);
+  const imgRes = await fetch(imageUrl, { signal: AbortSignal.timeout(options.timeoutMs || 30000) });
   if (!imgRes.ok) {
     throw new Error(`Tải ảnh từ CDN Figma thất bại: HTTP ${imgRes.status}`);
   }

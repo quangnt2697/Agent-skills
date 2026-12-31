@@ -27,12 +27,12 @@ const EXEC_CMD_RE = /(?:node|bash|python3|python)\s+(?:["']?)([^"'\s\n|;>`]+)/g;
 // 2. Đường dẫn cụ thể trong code span hoặc inline: `path/to/file.ext`
 const CODE_PATH_RE = new RegExp(
   '(?<![A-Za-z0-9._/-])' +
-  '((?:\\$\\{[^}]+\\}|(?:\\.\\./)+|plugins/|scripts/|assets/|references/)[A-Za-z0-9._/-]+?\\.(?:sh|js|mjs|py|json|yaml|yml|md))\\b',
+  '((?:\\$\\{[^}]+\\}|(?:\\.\\./)+|plugins/|scripts/|assets/|references/)[A-Za-z0-9._/-]+?\\.(?:sh|js|mjs|cjs|py|json|yaml|yml|md))\\b',
   'g'
 );
 
 // 3. Markdown links trỏ tới assets/, scripts/, hoặc references/
-const ASSET_LINK_RE = /\]\(([^)#\s]+?\.(?:sh|js|mjs|py|json|yaml|yml|md))\b[^)]*\)/g;
+const ASSET_LINK_RE = /\]\(([^)#\s]+?\.(?:sh|js|mjs|cjs|py|json|yaml|yml|md))\b[^)]*\)/g;
 
 // Các file markdown kết quả runtime hoặc placeholder không nằm cố định trong repo
 const RUNTIME_MD = new Set([
@@ -71,7 +71,7 @@ function shouldSkip(p) {
   for (const r of RUNTIME_MD) {
     if (p === r || p.endsWith('/' + r)) return true;
   }
-  if (!/\.(sh|js|mjs|py|json|yaml|yml|md)$/.test(p)) return true;
+  if (!/\.(sh|js|mjs|cjs|py|json|yaml|yml|md)$/.test(p)) return true;
   return false;
 }
 

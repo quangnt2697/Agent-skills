@@ -322,7 +322,19 @@ if (cacheUpdated) {
 }
 
 if (detectedEvents.length === 0) {
-  return []; // Không có thay đổi nào mới -> dừng luồng, không gửi Slack
+  const triggerSource = (prepNode && prepNode._triggerSource) || '';
+  if (triggerSource === 'webhook') {
+    return [{
+      json: {
+        _noDelta: true,
+        polled: true,
+        count: 0,
+        httpStatus: 200,
+        _triggerSource: 'webhook'
+      }
+    }];
+  }
+  return []; // Không có thay đổi nào mới (schedule) -> dừng luồng, không gửi Slack
 }
 
 return detectedEvents.map(evt => ({ json: evt }));

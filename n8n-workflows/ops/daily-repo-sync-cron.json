@@ -137,7 +137,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ text: $json.reportText }) }}",
-        "options": {}
+        "options": {
+          "timeout": 25000
+        }
       },
       "id": "send-slack-sync",
       "name": "Send Sync Report to Slack",

@@ -84,11 +84,13 @@ function descriptionFromToml(filePath) {
 
 function loadCommands({ ext, isClaude }) {
   const PLUGINS_DIR = path.join(ROOT, 'plugins');
-  if (!fs.existsSync(PLUGINS_DIR)) return {};
+  if (!fs.existsSync(PLUGINS_DIR)) return { map: {}, duplicates: [] };
   
-  const plugins = fs.readdirSync(PLUGINS_DIR).filter(d => fs.statSync(path.join(PLUGINS_DIR, d)).isDirectory());
+  const plugins = fs.readdirSync(PLUGINS_DIR).filter(d => fs.statSync(path.join(PLUGINS_DIR, d)).isDirectory()).sort();
   
-  let result = {};
+  const map = {};
+  const owners = {};
+  const duplicates = [];
   for (const plugin of plugins) {
     const dir = isClaude 
       ? path.join(PLUGINS_DIR, plugin, '.claude', 'commands')
@@ -96,29 +98,37 @@ function loadCommands({ ext, isClaude }) {
       
     if (!fs.existsSync(dir)) continue;
     
-    const files = fs.readdirSync(dir).filter(f => f.endsWith(ext));
+    const files = fs.readdirSync(dir).filter(f => f.endsWith(ext)).sort();
     for (const f of files) {
       const stem = path.basename(f, ext);
+      if (stem in owners) {
+        duplicates.push(`Duplicate command "${stem}${ext}" in plugins "${owners[stem]}" and "${plugin}"`);
+        continue;
+      }
+      owners[stem] = plugin;
       const full = path.join(dir, f);
       try {
         const desc = ext === '.md' ? descriptionFromMd(full) : descriptionFromToml(full);
-        result[stem] = desc;
+        map[stem] = desc;
       } catch (e) {
         console.log(`  ✗  ${stem} — cannot read file: ${e.message}`);
-        result[stem] = null;
+        map[stem] = null;
       }
     }
   }
-  return result;
+  return { map, duplicates };
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 function main() {
+  const claudeLoaded = loadCommands(DIRS.claude);
+  const agyLoaded = loadCommands(DIRS.antigravity);
   const byTool = {
-    claude:      loadCommands(DIRS.claude),
-    antigravity: loadCommands(DIRS.antigravity),
+    claude:      claudeLoaded.map,
+    antigravity: agyLoaded.map,
   };
+  const duplicates = [...claudeLoaded.duplicates, ...agyLoaded.duplicates];
 
   // Canonical command list: use Claude stems as the reference.
   // Map each Claude stem to its TOML equivalent for lookup.
@@ -129,7 +139,10 @@ function main() {
     ...[...allTomlStems].map(s => NAME_MAP_REVERSE[s] ?? s),
   ]);
 
-  let errors = 0;
+  let errors = duplicates.length;
+  for (const dup of duplicates) {
+    console.log(`  ✗  ${dup}`);
+  }
 
   // ── Parity check ────────────────────────────────────────────────────────────
   console.log('Checking command parity...');

@@ -193,10 +193,10 @@ function signalProcessGroup(child, sig) {
   }
 }
 
-function startEscalatingKill(child) {
+function startEscalatingKill(child, { sigtermDelayMs = 2500, sigkillDelayMs = 5500 } = {}) {
   signalProcessGroup(child, 'SIGINT');
-  const t1 = setTimeout(() => signalProcessGroup(child, 'SIGTERM'), 2500);
-  const t2 = setTimeout(() => signalProcessGroup(child, 'SIGKILL'), 5500);
+  const t1 = setTimeout(() => signalProcessGroup(child, 'SIGTERM'), sigtermDelayMs);
+  const t2 = setTimeout(() => signalProcessGroup(child, 'SIGKILL'), sigkillDelayMs);
   t1.unref?.();
   t2.unref?.();
   return () => { clearTimeout(t1); clearTimeout(t2); };
@@ -540,6 +540,7 @@ function finalizeJob(job, { code, signal, isTimeout, cancelRequested, sp }) {
   job.resolve(job.result);
   sp?.resolve?.(job.result);
   if (job.deferredResolve) job.deferredResolve(job.result);
+  job._resolveDone?.();
 }
 
 function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, target, runner, params, runId, activeKey }) {
@@ -558,6 +559,7 @@ function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, t
     resultDir,
     logFile,
     junitFile,
+    lockFilePath: lockFile(rootDir, issueKey),
     params,
     status: 'RUNNING',
     verdict: 'RUNNING',
@@ -572,8 +574,11 @@ function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, t
     stderrStream: null,
     logStream: fs.createWriteStream(logFile),
     resolve: null,
-    deferredResolve: null
+    deferredResolve: null,
+    donePromise: null,
+    _resolveDone: null
   };
+  job.donePromise = new Promise((r) => { job._resolveDone = r; });
   job.logStream.on('error', () => {});
   job.stdoutStream = { write: (s) => { tailAppend(job.stdoutState, s); } };
   job.stderrStream = { write: (s) => { tailAppend(job.stderrState, s); } };
@@ -608,6 +613,7 @@ function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, t
       const result = { body: { stdout: '', stderr: err.message, exitCode: 1, error: { message: err.message }, project, issueKey, hostCwd: cwd, runId, executedVia: 'host-bridge' } };
       job.result = result;
       resolve(result);
+      job._resolveDone?.();
       return;
     }
     job.child = child;
@@ -627,11 +633,19 @@ function startPytestJob({ cwd, rootDir, issueKey, project, testDir, resultDir, t
     let isTimeout = false;
     let cancelRequested = false;
     job.cancelRequested = false;
-    job.requestCancel = () => {
-      if (job.finished || cancelRequested) return;
+    job.requestCancel = (killOpts) => {
+      if (job.finished) return;
+      if (cancelRequested) {
+        // Nếu đang shutdown và caller truyền lịch kill nhanh hơn, đặt lại timer leo thang
+        if (killOpts) {
+          if (job.clearKill) job.clearKill();
+          job.clearKill = startEscalatingKill(child, killOpts);
+        }
+        return;
+      }
       cancelRequested = true;
       job.cancelRequested = true;
-      job.clearKill = startEscalatingKill(child);
+      job.clearKill = startEscalatingKill(child, killOpts);
     };
 
     job.timer = setTimeout(() => {
@@ -972,4 +986,58 @@ export async function handleRunCancel(payload = {}, rootDir = DEFAULT_ROOT) {
 
 export function getActiveRunKeys() {
   return [...activeRuns.keys()];
+}
+
+export async function cleanupActiveRuns({ sigtermDelayMs = 1500, sigkillDelayMs = 3000, waitAfterKillMs = 800 } = {}) {
+  const snapshot = [...activeRuns.values()];
+  if (snapshot.length === 0) return 0;
+
+  const totalWaitMs = Math.max(200, sigkillDelayMs + waitAfterKillMs);
+  const waits = snapshot.map((job) => new Promise((resolve) => {
+    if (job.finished) {
+      releaseLock(job.rootDir, job.issueKey, job.runId);
+      activeRuns.delete(job.activeKey);
+      resolve();
+      return;
+    }
+
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(guardTimer);
+      resolve();
+    };
+
+    if (job.donePromise) {
+      job.donePromise.then(done, done);
+    }
+
+    try {
+      job.requestCancel?.({ sigtermDelayMs, sigkillDelayMs });
+    } catch (_) {}
+
+    const child = job.child;
+    const guardTimer = setTimeout(() => {
+      if (!job.finished && child) {
+        signalProcessGroup(child, 'SIGKILL');
+      }
+      if (!job.finished) {
+        if (!child || !isPidAlive(child.pid)) {
+          finalizeJob(job, { code: 130, signal: 'SIGKILL', isTimeout: false, cancelRequested: true });
+        }
+      }
+      done();
+    }, totalWaitMs);
+    guardTimer.unref?.();
+  }));
+
+  await Promise.allSettled(waits);
+  for (const job of snapshot) {
+    if (job.finished || !job.child || !isPidAlive(job.child.pid)) {
+      releaseLock(job.rootDir, job.issueKey, job.runId);
+      activeRuns.delete(job.activeKey);
+    }
+  }
+  return snapshot.length;
 }

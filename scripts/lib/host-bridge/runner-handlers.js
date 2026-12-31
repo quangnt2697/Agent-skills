@@ -9,7 +9,6 @@
 
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -19,13 +18,14 @@ import {
   translateContainerPath
 } from '../projects-config.js';
 import {
+  cleanupActiveRuns,
   handleRunCancel,
   handleRunPytest,
   handleRunStatus,
   resolveHostPytest
 } from './pytest-runner.js';
 
-export { handleRunPytest, handleRunStatus, handleRunCancel, resolveHostPytest };
+export { cleanupActiveRuns, handleRunPytest, handleRunStatus, handleRunCancel, resolveHostPytest };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

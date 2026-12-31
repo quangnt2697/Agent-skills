@@ -87,7 +87,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.searchBody) }}",
-        "options": {}
+        "options": {
+          "timeout": 25000
+        }
       },
       "id": "query-board-ready",
       "name": "Query Board 61 Ready Issues",

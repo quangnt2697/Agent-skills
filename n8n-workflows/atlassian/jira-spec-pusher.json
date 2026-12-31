@@ -125,7 +125,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ fields: { description: $json.adfContent } }) }}",
-        "options": {}
+        "options": {
+          "timeout": 25000
+        }
       },
       "id": "5",
       "name": "Update Jira Description API",

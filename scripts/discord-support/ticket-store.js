@@ -1,6 +1,7 @@
 /**
  * ticket-store.js — Lưu trữ bền vững câu hỏi KH & chống xử lý trùng bằng SQLite (node:sqlite).
- * Không cần thư viện ngoài (zero external dependencies, Node >= 20).
+ * Không cần thư viện ngoài (zero external dependencies, Node >= 22.5).
+ * Hỗ trợ connection pool theo dbPath + PRAGMA busy_timeout/foreign_keys để tránh lặp DDL và lỗi SQLITE_BUSY.
  */
 
 import crypto from 'node:crypto';
@@ -8,11 +9,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export function openSupportDb(dbPath) {
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
+const DB_POOL = new Map(); // resolvedPath -> { db, ino, supportInited, kbInited }
+
+function applySupportSchema(db) {
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS support_tickets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ticket_code TEXT NOT NULL UNIQUE,
@@ -48,6 +51,63 @@ export function openSupportDb(dbPath) {
     db.exec("ALTER TABLE support_tickets ADD COLUMN question_norm TEXT NOT NULL DEFAULT ''");
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_tickets_dedup ON support_tickets(author_id, question_norm, created_at)');
+}
+
+function getFileInode(filePath) {
+  try {
+    return fs.statSync(filePath).ino;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function getPooledSupportEntry(dbPath) {
+  const resolved = path.resolve(dbPath);
+  const existing = DB_POOL.get(resolved);
+  if (existing) {
+    const currentIno = getFileInode(resolved);
+    if (currentIno !== null && currentIno === existing.ino) {
+      return existing;
+    }
+    try { existing.db.close(); } catch (_) {}
+    DB_POOL.delete(resolved);
+  }
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  const db = new DatabaseSync(resolved);
+  applySupportSchema(db);
+  const entry = { db, ino: getFileInode(resolved), supportInited: true, kbInited: false };
+  DB_POOL.set(resolved, entry);
+  return entry;
+}
+
+export function withSupportDb(dbPath, fn) {
+  const entry = getPooledSupportEntry(dbPath);
+  return fn(entry.db, entry);
+}
+
+export function closeSupportDb(dbPath) {
+  if (!dbPath) return;
+  const resolved = path.resolve(dbPath);
+  const entry = DB_POOL.get(resolved);
+  if (entry) {
+    DB_POOL.delete(resolved);
+    try { entry.db.close(); } catch (_) {}
+  }
+}
+
+export function closeAllSupportDbs() {
+  for (const [key, entry] of DB_POOL.entries()) {
+    DB_POOL.delete(key);
+    try { entry.db.close(); } catch (_) {}
+  }
+}
+
+process.once('exit', closeAllSupportDbs);
+
+export function openSupportDb(dbPath) {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  applySupportSchema(db);
   return db;
 }
 
@@ -69,8 +129,7 @@ export function findRecentDuplicateTicket(dbPath, { authorId, channelType, chann
   const norm = String(questionNorm || '').trim();
   if (!norm || !authorId || !fs.existsSync(dbPath)) return null;
   const sinceIso = new Date(nowMs - Math.max(1, Number(windowMs))).toISOString();
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const row = db.prepare(`
       SELECT ticket_code, status, created_at FROM support_tickets
       WHERE author_id = ? AND channel_type = ? AND channel_id = ? AND thread_id = ?
@@ -78,36 +137,27 @@ export function findRecentDuplicateTicket(dbPath, { authorId, channelType, chann
       ORDER BY id DESC LIMIT 1
     `).get(String(authorId), String(channelType || 'help'), String(channelId || ''), String(threadId || ''), norm, sinceIso);
     return row || null;
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function hasProcessedMessage(dbPath, messageId) {
   if (!messageId || !fs.existsSync(dbPath)) return false;
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const row = db.prepare('SELECT 1 AS ok FROM support_tickets WHERE message_id = ? LIMIT 1').get(String(messageId));
     return Boolean(row);
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function hasProcessedThread(dbPath, threadId) {
   if (!threadId || !fs.existsSync(dbPath)) return false;
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const row = db.prepare('SELECT 1 AS ok FROM support_tickets WHERE thread_id = ? LIMIT 1').get(String(threadId));
     return Boolean(row);
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function saveTicket(dbPath, ticket) {
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const createdAt = ticket.createdAt || new Date().toISOString();
     const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
     const code = ticket.ticketCode || `SUP-${Date.now().toString(36).toUpperCase()}-${randSuffix}`;
@@ -138,14 +188,11 @@ export function saveTicket(dbPath, ticket) {
       String(ticket.questionNorm || '')
     );
     return { ticketCode: code, createdAt };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function updateTicketFlags(dbPath, ticketCode, { ackSent, slackSent, status } = {}) {
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const fields = [];
     const params = [];
     if (ackSent !== undefined) { fields.push('ack_sent = ?'); params.push(ackSent ? 1 : 0); }
@@ -154,16 +201,13 @@ export function updateTicketFlags(dbPath, ticketCode, { ackSent, slackSent, stat
     if (!fields.length) return;
     params.push(String(ticketCode));
     db.prepare(`UPDATE support_tickets SET ${fields.join(', ')} WHERE ticket_code = ?`).run(...params);
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function nextRoundRobinAssignee(dbPath, candidates = []) {
   if (!Array.isArray(candidates) || candidates.length === 0) return '';
   if (candidates.length === 1) return candidates[0];
-  const db = openSupportDb(dbPath);
-  try {
+  return withSupportDb(dbPath, (db) => {
     const row = db.prepare('SELECT value FROM bot_meta WHERE key = ?').get('rr_index');
     const idx = row ? (parseInt(row.value, 10) || 0) : 0;
     const chosen = candidates[idx % candidates.length];
@@ -173,7 +217,5 @@ export function nextRoundRobinAssignee(dbPath, candidates = []) {
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `).run('rr_index', String(nextIdx));
     return chosen;
-  } finally {
-    db.close();
-  }
+  });
 }

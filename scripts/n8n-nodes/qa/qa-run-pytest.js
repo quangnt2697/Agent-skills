@@ -299,16 +299,19 @@ if (workersNum > 1 && runner.hasXdist) args.push('-n', String(workersNum), '--di
 
 return new Promise((resolve) => {
   const child = spawn(runner.bin, args, { cwd: cwd, shell: false });
+  const MAX_MEM_BUF = 256 * 1024;
   let stdoutData = '';
   let stderrData = '';
 
   child.stdout.on('data', (data) => {
     stdoutData += data.toString();
+    if (stdoutData.length > MAX_MEM_BUF) stdoutData = stdoutData.slice(-MAX_MEM_BUF);
     logStream.write(data);
   });
 
   child.stderr.on('data', (data) => {
     stderrData += data.toString();
+    if (stderrData.length > MAX_MEM_BUF) stderrData = stderrData.slice(-MAX_MEM_BUF);
     logStream.write(data);
   });
 

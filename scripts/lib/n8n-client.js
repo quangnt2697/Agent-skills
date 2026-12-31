@@ -615,33 +615,7 @@ export async function syncRepos(params = {}, options = {}) {
  * Gọi trực tiếp Host Runner Bridge cục bộ (tự đọc token tại `.n8n-data/host-bridge-token`).
  */
 export async function callHostBridge(endpoint, payload = {}, timeoutMs = 60000) {
-  const bridgePort = process.env.HOST_BRIDGE_PORT || '5680';
-  const bridgeUrl = (process.env.HOST_BRIDGE_URL || `http://127.0.0.1:${bridgePort}`).replace(/\/$/, '');
-  const tokenPath = path.join(projectRoot, '.n8n-data', 'host-bridge-token');
-  const token = process.env.HOST_BRIDGE_TOKEN || (fs.existsSync(tokenPath) ? fs.readFileSync(tokenPath, 'utf8').trim() : '');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(`${bridgeUrl}${endpoint}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        ...(token ? { 'x-bridge-token': token } : {})
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { data = { raw: text }; }
-    if (!res.ok) {
-      throw new Error(`Host Bridge HTTP ${res.status}: ${data.error || text.slice(0, 200)}`);
-    }
-    return data;
-  } finally {
-    clearTimeout(timer);
-  }
+  return await callHostBridgeHttp(endpoint, { method: 'POST', body: payload, timeoutMs });
 }
 
 /**

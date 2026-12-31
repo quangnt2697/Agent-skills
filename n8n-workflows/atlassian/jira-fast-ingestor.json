@@ -60,7 +60,9 @@
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 25000
+        }
       },
       "id": "2",
       "name": "Fetch Jira REST API",

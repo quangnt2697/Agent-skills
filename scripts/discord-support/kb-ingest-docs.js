@@ -95,7 +95,7 @@ with zipfile.ZipFile(p, 'r') as z:
                     out.append(' | '.join(vals))
         print('\\n'.join(out))
 `;
-  return execFileSync('python3', ['-c', pyScript, filePath], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024 });
+  return execFileSync('python3', ['-c', pyScript, filePath], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024, timeout: 30000 });
 }
 
 async function extractPdfViaLlm(filePath, geminiCfg, rootDir, localAi = null) {
@@ -154,14 +154,14 @@ export async function extractDocumentText(filePath, { geminiCfg, rootDir, localA
       return fs.readFileSync(cachePath, 'utf8');
     }
     try {
-      const txt = execFileSync('pdftotext', [filePath, '-'], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024 });
+      const txt = execFileSync('pdftotext', [filePath, '-'], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024, timeout: 30000 });
       if (txt.trim()) fs.writeFileSync(cachePath, txt, 'utf8');
       return txt;
     } catch {
       if (process.platform === 'darwin') {
         try {
           const swiftCode = 'import Foundation\nimport PDFKit\nlet u = URL(fileURLWithPath: CommandLine.arguments[1])\nif let d = PDFDocument(url: u), let s = d.string { print(s) }';
-          const txt = execFileSync('swift', ['-e', swiftCode, filePath], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024 });
+          const txt = execFileSync('swift', ['-e', swiftCode, filePath], { encoding: 'utf8', maxBuffer: 15 * 1024 * 1024, timeout: 30000 });
           if (txt.trim()) fs.writeFileSync(cachePath, txt, 'utf8');
           return txt;
         } catch (err) {

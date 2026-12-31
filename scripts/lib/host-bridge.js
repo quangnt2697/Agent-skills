@@ -22,6 +22,7 @@ import {
   translateContainerPath
 } from './projects-config.js';
 import {
+  cleanupActiveRuns,
   handleRepoSync,
   handleRunCancel,
   handleRunPytest,
@@ -213,7 +214,7 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
   let cachedHealthProbe = null;
   let cachedHealthAt = 0;
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const send = (statusCode, data) => {
       res.writeHead(statusCode, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -316,6 +317,10 @@ export function createHostBridgeServer({ rootDir = projectRoot, token = ensureBr
       send(500, { error: err.message });
     }
   });
+  server.requestTimeout = 15 * 60 * 1000;
+  server.headersTimeout = 30 * 1000;
+  server.keepAliveTimeout = 65 * 1000;
+  return server;
 }
 
 function readExistingToken(rootDir = projectRoot) {
@@ -454,9 +459,22 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
       fs.writeFileSync(pidFile, `${process.pid}\n`, 'utf8');
       console.log(`🌉 Host Runner Bridge listening on http://${host}:${port} (root: ${projectRoot})`);
     });
-    const cleanup = () => {
+    let shuttingDown = false;
+    const cleanup = async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      const forceExit = setTimeout(() => process.exit(0), 7000);
+      forceExit.unref?.();
+      const closeServer = new Promise((resolve) => {
+        try { server.close(() => resolve()); } catch (_) { resolve(); }
+      });
+      try {
+        await cleanupActiveRuns({ sigtermDelayMs: 1500, sigkillDelayMs: 3000, waitAfterKillMs: 800 });
+      } catch (_) {}
       try { fs.rmSync(pidFile, { force: true }); } catch (_) {}
-      server.close(() => process.exit(0));
+      await Promise.race([closeServer, new Promise((r) => setTimeout(r, 1500))]);
+      clearTimeout(forceExit);
+      process.exit(0);
     };
     process.on('SIGINT', cleanup);
     process.on('SIGTERM', cleanup);

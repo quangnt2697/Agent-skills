@@ -133,7 +133,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({\n  _type: \"test-case\",\n  name: $json.name,\n  reference: $json.reference,\n  description: $json.description,\n  prerequisite: $json.prerequisite\n}) }}",
-        "options": {}
+        "options": {
+          "timeout": 25000
+        }
       },
       "id": "8",
       "name": "Legacy HTTP Create Test Case",
