@@ -112,12 +112,12 @@ export function validateRefinedSpec(filePath, options = {}) {
     }
   }
 
-  // GATE-AC-01, GATE-AC-02, GATE-AC-03: Kiểm tra khối Gherkin
-  const gherkinMatch = content.match(/```gherkin([\s\S]*?)```/i);
-  if (!gherkinMatch) {
+  // GATE-AC-01, GATE-AC-02, GATE-AC-03: Kiểm tra TẤT CẢ khối Gherkin (không chỉ khối đầu tiên)
+  const gherkinBlocks = [...content.matchAll(/```gherkin([\s\S]*?)```/gi)].map(m => m[1]);
+  if (gherkinBlocks.length === 0) {
     errors.push('[GATE-AC-03] Acceptance Criteria bắt buộc phải được đặt trong codeblock ```gherkin ... ```');
   } else {
-    const gherkinContent = gherkinMatch[1];
+    const gherkinContent = gherkinBlocks.join('\n');
     const gherkinLines = gherkinContent.split('\n');
 
     // GATE-AC-01: CẤM @tags trong gherkin của refine spec
@@ -164,7 +164,12 @@ export function validateRefinedSpec(filePath, options = {}) {
 
   // GATE-TECH-01: Bộ lọc chống kỹ thuật (Zero Technical Noise)
   const forbiddenTechPatterns = [
-    { pattern: /\b(?:SELECT|INSERT|UPDATE|DELETE)\s+.*FROM\b/i, name: 'Câu lệnh SQL' },
+    {
+      // Chỉ khớp cấu trúc SELECT <cột> FROM <bảng> trong cùng câu, tránh quét xuyên
+      // section/đoạn văn khi chữ "select" và "from" nằm cách xa nhau trong tài liệu BA.
+      pattern: /(?:\bSELECT[ \t]+(?:\*|DISTINCT[ \t]+[\w."`]+(?:\s*,\s*[\w."`]+)*|[\w."`]+(?:\s*\([^()\n]*\))?(?:\s+AS\s+[\w"`]+)?(?:\s*,\s*[\w."`]+(?:\s*\([^()\n]*\))?(?:\s+AS\s+[\w"`]+)?)*)[ \t\r\n]+FROM[ \t\r\n]+[\w."`]+|\bINSERT\s+INTO\b|\bUPDATE\s+[\w."`]+\s+SET\b|\bDELETE\s+FROM\b)/i,
+      name: 'Câu lệnh SQL'
+    },
     { pattern: /\b(?:varchar|int64|bigint|jsonb|nvarchar)\b/i, name: 'Kiểu dữ liệu cơ sở dữ liệu' },
     { pattern: /\b(?:POST|GET|PUT|DELETE|PATCH)\s+\/(?:api|internal|v1|v2)\//i, name: 'HTTP REST Endpoint path' },
     { pattern: /##\s*(?:🧱\s*)?Technical Notes/i, name: 'Technical Notes section' }

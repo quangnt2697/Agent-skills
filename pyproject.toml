@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-skills-qa"
+version = "1.0.0"
+description = "Shared Python QA automation dependencies for agent-skills"
+requires-python = ">=3.10"
+dependencies = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "pytest-playwright>=0.5",
+  "playwright>=1.45",
+  "pydantic>=2.7,<3",
+  "requests>=2.31",
+  "websockets>=14",
+  "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+mobile = ["Appium-Python-Client>=4.0"]
+
+[tool.setuptools]
+py-modules = []
+
+[tool.pytest.ini_options]
+markers = [
+  "jira: bind test case to Jira issue key",
+  "scenario: Gherkin scenario name bound to test case",
+  "security: security test scenario",
+  "negative: negative test path",
+  "validation: input validation scenario",
+  "happy-path: happy path scenario",
+  "boundary: boundary/BVA scenario",
+  "asyncio: async test (pytest-asyncio)",
+]

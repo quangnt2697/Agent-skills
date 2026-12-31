@@ -19,7 +19,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const TEST_FILE_RE = /(?:^|\/)(?:test_[^/]+|[^/]+_test\.[^/]+|[^/]+\.(?:test|spec)\.[^/]+)$/i;
-const JUSTIFICATION_RE = /(?:TODO\([A-Z0-9_-]+\)|[A-Z]{2,10}-\d+|reason\s*:|lý\s*do\s*:)/i;
+const JUSTIFICATION_REASON_RE = /(?:TODO\([A-Z0-9_-]+\)|reason\s*:|lý\s*do\s*:)/i;
+const JUSTIFICATION_KEY_RE = /\b[A-Z]{2,10}-\d+\b/;
+function hasJustification(line) {
+  return JUSTIFICATION_REASON_RE.test(line) || JUSTIFICATION_KEY_RE.test(line);
+}
 
 const SKIP_RE = /(?:@pytest\.mark\.(?:skip|skipif|xfail)\b|\b(?:it|test|describe|context)\.skip\s*\(|\bt\.Skip\s*\(|@unittest\.skip)/;
 const LINTER_DISABLE_RE = /(?:eslint-disable|@ts-ignore\b|@ts-nocheck\b|#\s*noqa\b|#\s*type:\s*ignore\b|\/\/\s*nolint\b)/;
@@ -31,7 +35,7 @@ const JS_CLOSE_BRACE_RE = /^\s*\}\s*$/;
 const ASSERT_LINE_RE = /(?:\bassert\b|\bexpect\s*\(|assert\.|\bpytest\.raises\s*\(|\bassertRaises\b|\btoThrow\b|\brejects\b|\bassertThat\s*\()/;
 
 function classifyLine(line) {
-  if (JUSTIFICATION_RE.test(line)) return null;
+  if (hasJustification(line)) return null;
   if (SKIP_RE.test(line)) return 'test-skip';
   if (LINTER_DISABLE_RE.test(line)) return 'linter-disable';
   if (EMPTY_CATCH_RE.test(line)) return 'empty-catch';
@@ -39,7 +43,7 @@ function classifyLine(line) {
 }
 
 function isMultilineEmptyCatch(lineA, lineB) {
-  if (JUSTIFICATION_RE.test(lineA) || JUSTIFICATION_RE.test(lineB)) return false;
+  if (hasJustification(lineA) || hasJustification(lineB)) return false;
   if (PY_EXCEPT_HEADER_RE.test(lineA) && PY_PASS_BODY_RE.test(lineB)) return true;
   if (JS_CATCH_HEADER_RE.test(lineA) && JS_CLOSE_BRACE_RE.test(lineB)) return true;
   return false;

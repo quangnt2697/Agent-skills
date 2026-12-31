@@ -652,27 +652,27 @@ const fullIndex = {
   _doc: "Chỉ mục Màn hình UI & Thư viện Component chuẩn cho ba-refine. BẮT BUỘC đọc file này trước khi dựng Mockup để đảm bảo bám sát 100% codebase thực tế.",
   _updated: new Date().toISOString().split('T')[0],
   projects: {
-    "web-trading": webTradingRoot,
-    "mobile-trading": mobileTradingRoot
+    "web-trading": "${WEB_TRADING_ROOT}",
+    "mobile-trading": "${MOBILE_TRADING_ROOT}"
   },
   guardrails: {
     strict_ui_rules: [
       "1. CẤM tự viết inline CSS sáng tạo layout tự do. BẮT BUỘC lắp ghép từ các component chuẩn đã khai báo.",
-      "2. BẮT BUỘC áp dụng cơ chế Delta-Only: Giữ nguyên khung màn hình gốc (as-is, opacity: 0.75) và chỉ làm nổi bật phần thay đổi ([data-change='added|modified|removed']) kèm Huy hiệu đánh số ① ② ③.",
+      "2. BẮT BUỘC áp dụng cơ chế highlight phần thay đổi bằng [data-change='added|modified|removed'] và giữ nguyên khung gốc as-is (opacity 0.75); TUYỆT ĐỐI KHÔNG gắn huy hiệu ① ② ③, delta-pin/delta-badge hay bảng UI Delta Mapping/ghi chú QA/BA lên mockup.",
       "3. Tên nhãn, button, dropdown BẮT BUỘC dùng đúng thuật ngữ tiếng Việt đang có trong screens của dự án (tra cứu bên dưới).",
       "4. Bảng màu chứng khoán: Tím #c80096 (Trần), Xanh sàn #00ced1 (Sàn), Vàng #f5a623 (TC), Xanh lá #00d084 (Tăng), Đỏ #ff4d4f (Giảm)."
     ],
     delta_syntax: {
-      as_is_element: 'class="as-is-context" hoặc data-ui="as-is" (Hiển thị mờ nhẹ làm nền ngữ cảnh)',
-      added_element: 'data-change="added" kèm <span class="delta-badge">①</span> (Viền xanh viền nổi bật)',
-      modified_element: 'data-change="modified" kèm <span class="delta-badge">②</span> (Viền vàng cam nổi bật)',
-      removed_element: 'data-change="removed" kèm <span class="delta-badge">③</span> (Gạch ngang mờ đỏ)'
+      as_is_element: 'class="as-is-context" hoặc data-ui="as-is" (Giữ nguyên giao diện gốc)',
+      added_element: 'data-change="added" (Viền xanh highlight phần thiết kế mới cho client)',
+      modified_element: 'data-change="modified" (Viền vàng cam highlight phần sửa đổi cho client)',
+      removed_element: 'data-change="removed" (Viền đỏ đánh dấu phần loại bỏ)'
     }
   },
   discovery_helpers: {
     web: {
       repo_key: 'web-trading',
-      root: webTradingRoot,
+      root: '${WEB_TRADING_ROOT}',
       pages_dir: 'apps/web/src/pages',
       components_dir: 'apps/web/src/components',
       ui_lib_dir: 'libs/ui/src',
@@ -680,7 +680,7 @@ const fullIndex = {
     },
     mobile: {
       repo_key: 'mobile-trading',
-      root: mobileTradingRoot,
+      root: '${MOBILE_TRADING_ROOT}',
       pages_dir: 'lib/pages',
       screens_dir: 'lib/screens',
       widgets_dir: 'lib/widgets'

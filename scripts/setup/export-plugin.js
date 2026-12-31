@@ -103,6 +103,42 @@ function rewriteSharedRelativeLinks(outDir) {
   walk(skillsRoot);
 }
 
+// Rewrite import/path giả định monorepo (5 cấp `../../../../../scripts` hoặc
+// `scripts/validators/validate-ba-refine.js` trỏ ngược `plugins/ba-po/...`) sang
+// đường dẫn tương đối đúng trong gói standalone `outDir/skills/<skill>/assets/...`.
+function rewriteStandaloneNodePaths(outDir) {
+  const rewrites = [
+    [
+      path.join(outDir, 'skills/ba-refine/assets/jira-push-spec.js'),
+      [
+        ["../../../../../scripts/", "../../../scripts/"],
+        ["path.resolve(__dirname, '../../../../..')", "path.resolve(__dirname, '../../..')"],
+      ],
+    ],
+    [
+      path.join(outDir, 'scripts/validators/validate-ba-refine.js'),
+      [
+        ["'../../plugins/ba-po/skills/", "'../../skills/"],
+      ],
+    ],
+    [
+      path.join(outDir, 'skills/ba-design-mockup/assets/resolve-design-system.js'),
+      [["path.resolve(__dirname, '../../../../..')", "path.resolve(__dirname, '../../..')"]],
+    ],
+    [
+      path.join(outDir, 'skills/ba-refine/assets/generate-ui-component-map.js'),
+      [["path.resolve(__dirname, '../../../../..')", "path.resolve(__dirname, '../../..')"]],
+    ],
+  ];
+
+  for (const [file, pairs] of rewrites) {
+    if (!fs.existsSync(file)) continue;
+    let content = fs.readFileSync(file, 'utf8');
+    for (const [from, to] of pairs) content = content.split(from).join(to);
+    fs.writeFileSync(file, content, 'utf8');
+  }
+}
+
 function main() {
   const options = parseArgs();
   const availablePlugins = getAvailablePlugins();
@@ -161,6 +197,26 @@ function main() {
   // 2b. Đóng gói dependencies & helper nội bộ tối thiểu nếu plugin có script Node (vd: ba-po cần md-to-adf)
   let hasPkgDeps = false;
   if (options.plugin === 'ba-po') {
+    // Gói standalone ba-po cần các helper dùng chung nằm ngoài plugin
+    const sharedJsFiles = [
+      ['scripts/lib/jira-adf.cjs', 'scripts/lib/jira-adf.cjs'],
+      ['scripts/lib/n8n-client.js', 'scripts/lib/n8n-client.js'],
+      ['scripts/validators/validate-ba-refine.js', 'scripts/validators/validate-ba-refine.js'],
+      ['scripts/workspace/clean-issue-workspace.js', 'scripts/workspace/clean-issue-workspace.js'],
+      // Chỉ đóng gói file mẫu đã commit; tuyệt đối không đóng gói config/projects.json
+      // (gitignored, chứa đường dẫn tuyệt đối/riêng tư của máy dev).
+      ['config/projects.json.example', 'config/projects.json.example'],
+    ];
+    for (const [relSrc, relDest] of sharedJsFiles) {
+      const srcFile = path.join(REPO_ROOT, relSrc);
+      if (fs.existsSync(srcFile)) {
+        const destFile = path.join(outDir, relDest);
+        fs.mkdirSync(path.dirname(destFile), { recursive: true });
+        fs.copyFileSync(srcFile, destFile);
+      }
+    }
+    rewriteStandaloneNodePaths(outDir);
+    console.log('   🔗 Đã đính kèm shared helpers cho ba-po (jira-adf.cjs, n8n-client.js, validate-ba-refine.js, clean-issue-workspace.js, config/projects.json.example).');
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
     const pluginPkg = {
       name: `agent-skills-${options.plugin}`,
@@ -169,12 +225,13 @@ function main() {
       type: 'module',
       dependencies: {
         'md-to-adf': rootPkg.dependencies?.['md-to-adf'] || '^0.6.4',
+        dotenv: rootPkg.dependencies?.dotenv || '^17.4.2',
         ...(rootPkg.dependencies?.playwright ? { playwright: rootPkg.dependencies.playwright } : {}),
       },
     };
     fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify(pluginPkg, null, 2) + '\n', 'utf8');
     hasPkgDeps = true;
-    console.log('   📦 Đã tạo package.json tối thiểu (md-to-adf) trong gói plugin.');
+    console.log('   📦 Đã tạo package.json tối thiểu (md-to-adf, dotenv) trong gói plugin.');
   }
 
   // 3. Tạo file README.md hướng dẫn cài đặt độc lập chi tiết
@@ -244,7 +301,7 @@ done
 ---
 
 ## 📖 Kiểm Tra Hoạt Động
-${hasPkgDeps ? 'Nếu sử dụng các script Node đi kèm (như `jira-push-spec.js`), chạy `npm install --omit=dev` trong thư mục plugin trước.\n\n' : ''}Mở khung chat của AI Agent trong dự án microservice và gõ lệnh kiểm tra:
+${hasPkgDeps ? 'Nếu sử dụng các script Node đi kèm (như `jira-push-spec.js`), chạy `npm install --omit=dev` trong thư mục plugin trước.\n\nNếu cần map repo nội bộ, sao chép `config/projects.json.example` thành `config/projects.json` và điền đường dẫn trên máy của bạn.\n\n' : ''}Mở khung chat của AI Agent trong dự án microservice và gõ lệnh kiểm tra:
 \`\`\`text
 ${commandsList[0] ? `/${commandsList[0]}` : '/help'}
 \`\`\`

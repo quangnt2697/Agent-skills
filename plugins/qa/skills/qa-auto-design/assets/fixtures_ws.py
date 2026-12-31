@@ -18,6 +18,17 @@ from pathlib import Path
 import pytest
 import requests
 
+
+async def _ws_connect_compat(websockets, url, headers=None, open_timeout=5.0):
+    """Tương thích websockets >= 14 (additional_headers) và bản cũ (extra_headers)."""
+    kwargs = {"open_timeout": open_timeout}
+    if headers:
+        try:
+            return await websockets.connect(url, additional_headers=headers, **kwargs)
+        except TypeError:
+            return await websockets.connect(url, extra_headers=headers, **kwargs)
+    return await websockets.connect(url, **kwargs)
+
 # ==========================================================
 # CLI OPTIONS REGISTRATION FOR WEBSOCKET
 # ==========================================================
@@ -84,9 +95,10 @@ class WSClient:
             headers["X-API-KEY"] = self._api_key
 
         start = time.perf_counter()
-        self._ws = await websockets.connect(
+        self._ws = await _ws_connect_compat(
+            websockets,
             self._ws_url,
-            extra_headers=headers,
+            headers=headers,
             open_timeout=timeout,
         )
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -194,10 +206,12 @@ def ws_session_factory(ws_url, api_key, auth_token, test_log_collector):
                 pass
 
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            asyncio.create_task(_cleanup_all())
-        else:
-            loop.run_until_complete(_cleanup_all())
+        loop = asyncio.get_running_loop()
+        loop.create_task(_cleanup_all())
+    except RuntimeError:
+        try:
+            asyncio.run(_cleanup_all())
+        except Exception:
+            pass
     except Exception:
         pass

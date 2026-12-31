@@ -20,7 +20,8 @@ import {
   isBlockedSsrfUrlAsync,
   isPathInsideRoots,
   parseDotenvFile,
-  resolveHostProjectDir
+  resolveHostProjectDir,
+  translateContainerPath
 } from '../projects-config.js';
 
 const requireShared = createRequire(import.meta.url);
@@ -837,8 +838,9 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
     path.join(rootDir, '.cache', 'browser-state')
   ];
   const resolveSafeOutput = (rawTarget, defaultRel) => {
-    const target = rawTarget
-      ? (path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(rootDir, rawTarget))
+    const translatedTarget = rawTarget ? translateContainerPath(String(rawTarget), rootDir) : '';
+    const target = translatedTarget
+      ? (path.isAbsolute(translatedTarget) ? path.resolve(translatedTarget) : path.resolve(rootDir, translatedTarget))
       : path.resolve(rootDir, defaultRel);
     if (!isPathInsideRoots(target, allowedWriteRoots)) return null;
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -847,6 +849,11 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
 
   const cliArgs = ['--session', session];
   let harOutputPath = '';
+  const safeFlagValue = (val, label) => {
+    const str = String(val);
+    if (str.startsWith('-')) return { error: `${label} không được bắt đầu bằng '-' (chống CLI flag injection)` };
+    return { value: str };
+  };
   const rawUrl = String(payload.url || '').trim();
   if (action === 'open') {
     if (!/^https?:\/\//i.test(rawUrl) || await isBlockedSsrfUrlAsync(rawUrl)) {
@@ -856,7 +863,11 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
   } else if (action === 'snapshot') {
     cliArgs.push('snapshot');
     if (payload.interactive !== false) cliArgs.push('-i');
-    if (payload.selector) cliArgs.push('--selector', String(payload.selector));
+    if (payload.selector) {
+      const sel = safeFlagValue(payload.selector, 'selector');
+      if (sel.error) return { status: 400, body: { ok: false, error: sel.error } };
+      cliArgs.push('--selector', sel.value);
+    }
   } else if (action === 'click' || action === 'hover') {
     if (!payload.target) return { status: 400, body: { ok: false, error: `Thiếu target cho action ${action}` } };
     cliArgs.push(action, '--', String(payload.target));
@@ -864,7 +875,7 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
     if (!payload.target || payload.value === undefined) {
       return { status: 400, body: { ok: false, error: `Thiếu target/value cho action ${action}` } };
     }
-    cliArgs.push(action, String(payload.target), '--', String(payload.value));
+    cliArgs.push(action, '--', String(payload.target), String(payload.value));
   } else if (action === 'select') {
     if (!payload.target || payload.value === undefined) {
       return { status: 400, body: { ok: false, error: `Thiếu target/value cho action ${action}` } };
@@ -884,7 +895,11 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
       if (!basePath) return { status: 403, body: { ok: false, error: 'baseline nằm ngoài vùng cho phép' } };
       cliArgs.push('--baseline', basePath);
     }
-    if (payload.selector) cliArgs.push('--selector', String(payload.selector));
+    if (payload.selector) {
+      const sel = safeFlagValue(payload.selector, 'selector');
+      if (sel.error) return { status: 400, body: { ok: false, error: sel.error } };
+      cliArgs.push('--selector', sel.value);
+    }
   } else if (action === 'get') {
     const prop = String(payload.property || 'url').trim();
     if (!['url', 'title', 'text', 'html'].includes(prop)) {
@@ -916,7 +931,11 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
     if (sub === 'requests') {
       cliArgs.push('network', 'requests');
       if (payload.clear) cliArgs.push('--clear');
-      if (payload.filter) cliArgs.push('--filter', String(payload.filter));
+      if (payload.filter) {
+        const flt = safeFlagValue(payload.filter, 'filter');
+        if (flt.error) return { status: 400, body: { ok: false, error: flt.error } };
+        cliArgs.push('--filter', flt.value);
+      }
     } else if (sub === 'request') {
       if (!payload.requestId) return { status: 400, body: { ok: false, error: 'Thiếu requestId cho network request' } };
       cliArgs.push('network', 'request', '--', String(payload.requestId));
@@ -944,8 +963,16 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
         const bodyStr = typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body);
         cliArgs.push('--body', bodyStr);
       }
-      if (payload.allowOrigin) cliArgs.push('--allow-origin', String(payload.allowOrigin));
-      if (payload.resourceType) cliArgs.push('--resource-type', String(payload.resourceType));
+      if (payload.allowOrigin) {
+        const origin = safeFlagValue(payload.allowOrigin, 'allowOrigin');
+        if (origin.error) return { status: 400, body: { ok: false, error: origin.error } };
+        cliArgs.push('--allow-origin', origin.value);
+      }
+      if (payload.resourceType) {
+        const rtype = safeFlagValue(payload.resourceType, 'resourceType');
+        if (rtype.error) return { status: 400, body: { ok: false, error: rtype.error } };
+        cliArgs.push('--resource-type', rtype.value);
+      }
       cliArgs.push('--', String(payload.url));
     } else if (sub === 'unroute') {
       cliArgs.push('network', 'unroute');
@@ -1135,8 +1162,8 @@ export async function handleWebVitals(payload = {}, rootDir = DEFAULT_ROOT) {
 }
 
 export async function handleRenderHtml(payload = {}, rootDir = DEFAULT_ROOT) {
-  const rawSrc = String(payload.srcPath || '').trim();
-  const rawOut = String(payload.outPath || '').trim();
+  const rawSrc = translateContainerPath(String(payload.srcPath || '').trim(), rootDir);
+  const rawOut = translateContainerPath(String(payload.outPath || '').trim(), rootDir);
   if (!rawSrc || !rawOut) {
     return { status: 400, body: { success: false, error: 'Thiếu srcPath hoặc outPath.' } };
   }
@@ -1353,7 +1380,7 @@ export async function handleRenderHtml(payload = {}, rootDir = DEFAULT_ROOT) {
 
 export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT) {
   const targetUrl = String(payload.url || '').trim();
-  const rawOutDir = String(payload.outputDir || '').trim();
+  const rawOutDir = translateContainerPath(String(payload.outputDir || '').trim(), rootDir);
   if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || await isBlockedSsrfUrlAsync(targetUrl)) {
     return { status: 400, body: { success: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }

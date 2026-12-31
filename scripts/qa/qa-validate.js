@@ -108,6 +108,12 @@ const report = {
   failures: [],
   warnings: []
 };
+if (checklistPath && !fs.existsSync(checklistPath)) {
+  report.failures.push({ rule: 'checklist-missing', message: `Checklist file not found: ${checklistPath}` });
+}
+if (trackingPlanArg && !fs.existsSync(trackingPlanArg)) {
+  report.failures.push({ rule: 'tracking-plan-missing', message: `Tracking plan file not found: ${trackingPlanArg}` });
+}
 
 // 1. Kiểm tra Traceability & Test Profile nếu có checklist
 let checklistSet = null;
@@ -136,6 +142,7 @@ if (checklistPath && fs.existsSync(checklistPath)) {
 }
 
 // 2. Validate từng file .feature
+const allScenarios = [];
 for (const file of featureFiles) {
   let content = '';
   try {
@@ -151,7 +158,7 @@ for (const file of featureFiles) {
   const featureLines = lines.filter((l) => /^\s*Feature:/.test(l));
   if (featureLines.length > 1) {
     report.failures.push({ file, rule: 'single-feature', message: `Multiple Feature: blocks found (${featureLines.length})` });
-  } else if (featureLines.length === 0 && !checklistPath) {
+  } else if (featureLines.length === 0) {
     report.failures.push({ file, rule: 'single-feature', message: 'No Feature: block found' });
   }
 
@@ -344,44 +351,7 @@ for (const file of featureFiles) {
     }
   }
 
-  // Minimum Coverage Rule (Hard Gate):
-  // Mỗi mục Acceptance Criteria (AC) trong checklist/spec bắt buộc phải ánh xạ tới tối thiểu 3 kịch bản:
-  // ít nhất 1 @happy-path, 1 @negative, và 1 @boundary (hoặc @bva / @edge-case / @edge).
-  if (acSet.size > 0 && !backstageMode) {
-    for (const acId of acSet) {
-      const mappedScenarios = scenarios.filter((sc) =>
-        sc.tags.some((t) => t.replace(/^@/, '') === acId) ||
-        sc.name.includes(acId)
-      );
-
-      if (mappedScenarios.length === 0) {
-        report.failures.push({
-          file,
-          rule: 'minimum-coverage',
-          message: `Acceptance Criteria '${acId}' has no mapped scenarios in feature file (missing @${acId} tag)`
-        });
-        continue;
-      }
-
-      const allTags = mappedScenarios.flatMap((sc) => sc.tags.map((t) => t.toLowerCase()));
-      const hasHappy = allTags.some((t) => t.includes('happy-path') || t.includes('happy_path') || t.includes('happy'));
-      const hasNegative = allTags.some((t) => t.includes('negative'));
-      const hasBoundary = allTags.some((t) => t.includes('boundary') || t.includes('bva') || t.includes('edge'));
-
-      const missing = [];
-      if (!hasHappy) missing.push('@happy-path');
-      if (!hasNegative) missing.push('@negative');
-      if (!hasBoundary) missing.push('@boundary/@bva');
-
-      if (missing.length > 0) {
-        report.failures.push({
-          file,
-          rule: 'minimum-coverage',
-          message: `Acceptance Criteria '${acId}' lacks 3-tier coverage: missing ${missing.join(', ')} (requires ≥1 @happy-path, ≥1 @negative, ≥1 @boundary/@bva)`
-        });
-      }
-    }
-  }
+  allScenarios.push(...scenarios.map((sc) => ({ ...sc, file })));
 
   // Backstage mode checks (path, filename, @tc- tag, manifest, comments, language)
   if (backstageMode) {
@@ -757,6 +727,42 @@ for (const file of featureFiles) {
       message: 'API/WS feature has no @validation scenario — review 14 input field types in input-validation-matrix.md'
     });
   }
+  }
+}
+
+// Minimum Coverage Rule (Hard Gate) — cộng gộp scenarios trên toàn bộ file feature trong thư mục
+if (acSet.size > 0 && !backstageMode) {
+  for (const acId of acSet) {
+    const mappedScenarios = allScenarios.filter((sc) =>
+      sc.tags.some((t) => t.replace(/^@/, '') === acId) ||
+      sc.name.includes(acId)
+    );
+
+    if (mappedScenarios.length === 0) {
+      report.failures.push({
+        rule: 'minimum-coverage',
+        message: `Acceptance Criteria '${acId}' has no mapped scenarios in feature files (missing @${acId} tag)`
+      });
+      continue;
+    }
+
+    const allTags = mappedScenarios.flatMap((sc) => sc.tags.map((t) => t.toLowerCase()));
+    const hasHappy = allTags.some((t) => t.includes('happy-path') || t.includes('happy_path') || t.includes('happy'));
+    const hasNegative = allTags.some((t) => t.includes('negative'));
+    const hasBoundary = allTags.some((t) => t.includes('boundary') || t.includes('bva') || t.includes('edge'));
+
+    const missing = [];
+    if (!hasHappy) missing.push('@happy-path');
+    if (!hasNegative) missing.push('@negative');
+    if (!hasBoundary) missing.push('@boundary/@bva');
+
+    if (missing.length > 0) {
+      report.failures.push({
+        file: mappedScenarios[0].file,
+        rule: 'minimum-coverage',
+        message: `Acceptance Criteria '${acId}' lacks 3-tier coverage: missing ${missing.join(', ')} (requires ≥1 @happy-path, ≥1 @negative, ≥1 @boundary/@bva)`
+      });
+    }
   }
 }
 

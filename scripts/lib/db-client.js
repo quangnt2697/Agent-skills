@@ -19,9 +19,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.join(__dirname, '..', '..');
 
-function loadEnv(filePath) {
+function loadEnv(filePath, { override = false } = {}) {
   if (!filePath || !fs.existsSync(filePath)) return;
-  dotenv.config({ path: filePath, quiet: true });
+  dotenv.config({ path: filePath, quiet: true, override });
 }
 
 // Nạp .env gốc dự án (nếu file tồn tại)
@@ -164,7 +164,7 @@ async function metabaseFetch(endpoint, options = {}) {
         try { const p = JSON.parse(errText); errMsg = p.message || p.error || errText; } catch (_) {}
         if ((res.status === 401 || res.status === 403) && !options._retried) {
             // Tự động nạp lại .env để lấy token mới nhất (Zero-Downtime Session Refresh)
-            loadEnv(path.join(projectRoot, '.env'));
+            loadEnv(path.join(projectRoot, '.env'), { override: true });
             const freshConfig = getMetabaseConfig();
             if (freshConfig.token && freshConfig.token !== headers['X-Metabase-Session'] && freshConfig.token !== headers['x-api-key']) {
                 return await metabaseFetch(endpoint, { ...options, _retried: true });

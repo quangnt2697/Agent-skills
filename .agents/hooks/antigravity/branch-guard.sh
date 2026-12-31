@@ -11,6 +11,11 @@ if [[ -z "$REPO_ROOT" ]]; then
   REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 fi
 
+if ! command -v jq >/dev/null 2>&1; then
+  echo '{"decision":"deny","reason":"Thiếu jq để parse hook payload — fail-closed để bảo vệ nhánh/lệnh (cài: brew install jq)."}'
+  exit 0
+fi
+
 INPUT="$(cat)"
 CMD="$(echo "$INPUT" | jq -r '
   .toolCall.args.CommandLine //

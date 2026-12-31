@@ -96,7 +96,7 @@ export function lintQaIssue(issueKey, { rootDir = process.cwd() } = {}) {
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith('.py')) pyFiles.push(p);
     }
-  })(stepsDir);
+  })(base);
 
   let tests = 0;
   let isWebUi = false;
@@ -121,10 +121,10 @@ export function lintQaIssue(issueKey, { rootDir = process.cwd() } = {}) {
       validationTests += (text.match(/@pytest\.mark\.validation\b/g) || []).length;
       parametrizeCount += (text.match(/@pytest\.mark\.parametrize\b/g) || []).length;
     }
-    if (/\btime\.sleep\(|\bwaitForTimeout\(|\bwait_for_timeout\(/.test(text)) errors.push(`${rel}: cấm sleep/wait_for_timeout`);
+    if (/\b(?:time|asyncio)\.sleep\(|\bwaitForTimeout\(|\bwait_for_timeout\(/.test(text)) errors.push(`${rel}: cấm sleep/wait_for_timeout`);
     if (/\b(unittest\.mock|MagicMock|monkeypatch\.setattr|@patch)\b/.test(text)) errors.push(`${rel}: cấm mock`);
     if (/https?:\/\/|wss?:\/\//.test(text.replace(/^\s*#.*$/gm, ''))) errors.push(`${rel}: URL hardcode — dùng .env`);
-    if (!isTest && !/conftest\.py$/.test(normRel) && /^\s*assert\s/m.test(text)) errors.push(`${rel}: assert ngoài tầng test`);
+    if (!isTest && !/conftest\.py$/.test(normRel) && /^\s*assert\b/m.test(text)) errors.push(`${rel}: assert ngoài tầng test`);
 
     // Web UI Locator checks trong pages/*.py và test_*.py
     if (isPageObject || isWebUi) {

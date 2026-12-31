@@ -95,10 +95,18 @@ function main() {
 
   try {
     if (isDockerRunning) {
-      execSync(`docker exec agent-skills-n8n n8n export:workflow --all --separate --output="/workspace/n8n-workflows/.tmp-export"`, {
+      // /workspace/n8n-workflows là volume mount :ro trong container → export ra /tmp rồi docker cp về host
+      const containerTmp = `/tmp/n8n-export-${process.pid}`;
+      execSync(`docker exec agent-skills-n8n rm -rf "${containerTmp}" && docker exec agent-skills-n8n n8n export:workflow --all --separate --output="${containerTmp}"`, {
         stdio: 'pipe',
         encoding: 'utf8'
       });
+      fs.mkdirSync(tempExportDir, { recursive: true });
+      execSync(`docker cp "agent-skills-n8n:${containerTmp}/." "${tempExportDir}"`, {
+        stdio: 'pipe',
+        encoding: 'utf8'
+      });
+      try { execSync(`docker exec agent-skills-n8n rm -rf "${containerTmp}"`, { stdio: 'ignore' }); } catch (_) {}
     } else {
       execSync(`n8n export:workflow --all --separate --output="${tempExportDir}"`, {
         stdio: 'pipe',

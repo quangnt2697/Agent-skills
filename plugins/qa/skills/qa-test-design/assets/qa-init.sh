@@ -57,11 +57,7 @@ ISSUE_KEY=$(echo "$ISSUE_KEY_RAW" | tr '[:lower:]' '[:upper:]')
 
 # Auto-detect default workspace root
 if [ -z "$WORKSPACE_ROOT" ]; then
-  if [ -d "workspace/issues" ]; then
-    WORKSPACE_ROOT="workspace/issues"
-  else
-    WORKSPACE_ROOT="workspace"
-  fi
+  WORKSPACE_ROOT="workspace/issues"
 fi
 
 OUTPUT_DIR="${WORKSPACE_ROOT}/${ISSUE_KEY}/test"
@@ -153,5 +149,9 @@ echo "  ├── steps/          (Automation test steps)" >&2
 echo "  └── result/         (test-output.log, report.md, summary.md)" >&2
 
 # JSON Output for programmatic tool calls
-COPIED_JSON=$(printf '%s\n' "${COPIED_FIXTURES[@]}" | jq -R . | jq -c -s . 2>/dev/null || echo "[]")
+if [ "${#COPIED_FIXTURES[@]}" -eq 0 ]; then
+  COPIED_JSON="[]"
+else
+  COPIED_JSON=$(printf '%s\n' "${COPIED_FIXTURES[@]}" | jq -R . | jq -c -s . 2>/dev/null || echo "[]")
+fi
 echo "{\"status\": \"ready\", \"issue_key\": \"$ISSUE_KEY\", \"output_dir\": \"$OUTPUT_DIR\", \"types\": \"$TASK_TYPES\", \"copied_fixtures\": $COPIED_JSON}"

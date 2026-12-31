@@ -90,6 +90,16 @@ if (hasInlinePayload) {
   const collectedPaths = new Set();
   const imgRegex = /!\[[^\]]*\]\(([^)]+)\)/g;
   let mImg;
+  const realSpecDir = (() => {
+    try { return fs.realpathSync(path.resolve(specDir)); } catch (_) { return path.resolve(specDir); }
+  })();
+  const isInsideSpec = (candidate) => {
+    if (!fs.existsSync(candidate)) return false;
+    let realCandidate;
+    try { realCandidate = fs.realpathSync(path.resolve(candidate)); } catch (_) { return false; }
+    const rel = path.relative(realSpecDir, realCandidate);
+    return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
   while ((mImg = imgRegex.exec(markdownContent)) !== null) {
     const rawSrc = mImg[1].trim().split(/\s+/)[0];
     if (!rawSrc || rawSrc.startsWith('http://') || rawSrc.startsWith('https://')) continue;
@@ -98,14 +108,17 @@ if (hasInlinePayload) {
       path.resolve(specDir, 'diagrams', path.basename(rawSrc)),
       path.resolve(specDir, path.basename(rawSrc))
     ];
-    const hit = cands.find(c => fs.existsSync(c) && fs.statSync(c).isFile());
+    const hit = cands.find(c => isInsideSpec(c) && fs.statSync(c).isFile());
     if (hit) collectedPaths.add(hit);
   }
   const diagramDir = path.join(specDir, 'diagrams');
   if (fs.existsSync(diagramDir)) {
     try {
       for (const f of fs.readdirSync(diagramDir)) {
-        if (/\.(png|jpe?g|svg)$/i.test(f)) collectedPaths.add(path.join(diagramDir, f));
+        const candidate = path.join(diagramDir, f);
+        if (/\.(png|jpe?g|svg)$/i.test(f) && isInsideSpec(candidate) && fs.statSync(candidate).isFile()) {
+          collectedPaths.add(candidate);
+        }
       }
     } catch (_) {}
   }
