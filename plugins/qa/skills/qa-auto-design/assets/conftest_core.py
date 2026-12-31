@@ -54,7 +54,10 @@ def load_hierarchical_env():
     """
     current_dir = Path(__file__).resolve().parent
     task_test_dir = current_dir if current_dir.name == "test" else current_dir.parent
-    workspace_dir = task_test_dir.parent.parent
+    # Hỗ trợ cả layout chuẩn workspace/issues/{issueKey}/test và layout cũ workspace/{issueKey}/test
+    task_dir = task_test_dir.parent
+    parent_of_task = task_dir.parent
+    workspace_dir = parent_of_task.parent if parent_of_task.name == "issues" else parent_of_task
     project_root = workspace_dir.parent
 
     # 0. Nạp từ Central agent-skills/.env
@@ -236,6 +239,11 @@ class TestLogCollector:
             "payload": payload,
             "latency_ms": latency_ms,
         })
+
+@pytest.fixture(scope="session")
+def session_log_collector():
+    """Fixture cấp TestLogCollector mức session cho các client session-scoped (tránh ScopeMismatch)."""
+    return TestLogCollector("session")
 
 @pytest.fixture(autouse=True)
 def test_log_collector(request):

@@ -9,6 +9,7 @@
 # 5. OrsAdminClient & ors_admin_client fixture mô phỏng khớp lệnh UAT
 # ==========================================================
 
+import importlib.util
 import os
 import json
 import time
@@ -24,8 +25,13 @@ import requests
 # ==========================================================
 def pytest_addoption(parser):
     """Đăng ký CLI options cho REST API và ORS Admin."""
+    # Tránh xung đột --base-url với pytest-playwright / pytest-base-url (đăng ký trong pytest_load_initial_conftests)
+    has_external_base_url = (
+        importlib.util.find_spec("pytest_playwright") is not None
+        or importlib.util.find_spec("pytest_base_url") is not None
+    )
     options = [
-        ("--base-url", os.getenv("BASE_URL", ""), "Base URL của OpenAPI Trading REST"),
+        ("--api-base-url", os.getenv("BASE_URL", ""), "Base URL của OpenAPI Trading REST"),
         ("--api-key", os.getenv("API_KEY", ""), "API Key cho OpenAPI / WebSocket"),
         ("--api-secret", os.getenv("API_SECRET", ""), "API Secret cho OpenAPI / WebSocket"),
         ("--user-b-api-key", os.getenv("NORMAL_USER_API_KEY", os.getenv("VIP_USER_API_TOKEN", "")), "API Key cho User B (Data Isolation / Đối ứng UAT)"),
@@ -38,6 +44,8 @@ def pytest_addoption(parser):
         ("--ors-admin-username", os.getenv("ORS_ADMIN_USERNAME", ""), "Username đăng nhập ORS Admin"),
         ("--ors-admin-password", os.getenv("ORS_ADMIN_PASSWORD", ""), "Mật khẩu đăng nhập ORS Admin"),
     ]
+    if not has_external_base_url:
+        options.insert(0, ("--base-url", os.getenv("BASE_URL", ""), "Base URL của OpenAPI Trading REST"))
     for opt, default_val, help_text in options:
         try:
             parser.addoption(opt, action="store", default=default_val, help=help_text)
@@ -49,10 +57,14 @@ def pytest_addoption(parser):
 # ==========================================================
 @pytest.fixture(scope="session")
 def base_url(request):
-    try:
-        return request.config.getoption("--base-url") or os.getenv("BASE_URL", "")
-    except Exception:
-        return os.getenv("BASE_URL", "")
+    for opt in ("--api-base-url", "--base-url"):
+        try:
+            val = request.config.getoption(opt)
+            if val:
+                return val
+        except Exception:
+            pass
+    return os.getenv("BASE_URL", "")
 
 @pytest.fixture(scope="session")
 def api_key(request):
@@ -282,12 +294,12 @@ class OrsAdminClient:
         return resp.json() if resp.status_code == 200 else {"status": "error", "code": resp.status_code}
 
 @pytest.fixture(scope="session")
-def ors_admin_client(ors_admin_url, ors_admin_username, ors_admin_password, test_log_collector):
+def ors_admin_client(ors_admin_url, ors_admin_username, ors_admin_password, session_log_collector):
     """Fixture cấp OrsAdminClient phục vụ kịch bản khớp lệnh hoặc hủy lệnh cưỡng chế."""
     client = OrsAdminClient(
         ors_admin_url=ors_admin_url,
         username=ors_admin_username,
         password=ors_admin_password,
-        collector=test_log_collector
+        collector=session_log_collector
     )
     return client

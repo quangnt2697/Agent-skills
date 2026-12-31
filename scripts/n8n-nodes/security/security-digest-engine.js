@@ -12,6 +12,9 @@ const input = $input.first();
 const json = (input && input.json) || {};
 const body = json.body || json;
 
+// Pass-through lỗi từ entry/auth gate (không biến UNAUTHORIZED thành PASSED)
+if (json.isError) return [{ json }];
+
 // 1. Phân tích kết quả npm audit
 let auditJson = null;
 if (body.auditOutput) {

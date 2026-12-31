@@ -12,6 +12,9 @@
 const input = $input.first();
 const json = (input && input.json) || {};
 
+// Pass-through lỗi từ entry/auth gate (không biến UNAUTHORIZED thành tài liệu rỗng)
+if (json.isError) return [{ json }];
+
 // 1. Trích xuất thông tin trang Confluence
 const pageId = json.id || json.pageId || '';
 const title = json.title || 'Untitled Document';

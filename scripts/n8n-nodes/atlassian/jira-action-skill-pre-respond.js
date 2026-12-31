@@ -24,6 +24,67 @@ const SKILL_LABELS = {
   'qa-squash-push': 'Đồng bộ Squash TM'
 };
 const skillLabel = SKILL_LABELS[skill] || 'Yêu cầu xử lý';
+const escapeHtml = (s) => String(s || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+const safeSkillLabel = escapeHtml(skillLabel);
+const safeIssueKey = escapeHtml(issueKey || 'N/A');
+
+const crypto = (() => { try { return require('crypto'); } catch (_) { return null; } })();
+const env = (typeof $env !== 'undefined' && $env) || {};
+const webhookSecret = String(env.N8N_WEBHOOK_SECRET || '').trim();
+const allowUnauth = String(env.ALLOW_UNAUTHENTICATED_WEBHOOKS || '').toLowerCase() === 'true';
+const actionLinkTtlRaw = Number(env.N8N_ACTION_LINK_TTL_SEC || 3600);
+const actionLinkTtlSec = Number.isFinite(actionLinkTtlRaw) && actionLinkTtlRaw > 0 ? Math.min(actionLinkTtlRaw, 86400) : 3600;
+const isWebhookCall = Boolean(rawFirst.headers);
+if (isWebhookCall) {
+  const reqHeaders = rawFirst.headers || {};
+  const headerSecret = String(
+    Object.entries(reqHeaders).find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1] || ''
+  ).trim();
+  const headerOk = webhookSecret.length > 0
+    && headerSecret.length === webhookSecret.length
+    && crypto
+    && crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(webhookSecret));
+  let sigOk = false;
+  const sig = String(query.sig || rawFirst.sig || '').trim();
+  const tsRaw = String(query.ts || rawFirst.ts || '').trim();
+  if (webhookSecret && crypto && tsRaw && sig) {
+    const tsNum = Number(tsRaw);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (Number.isFinite(tsNum) && Math.abs(nowSec - tsNum) <= actionLinkTtlSec) {
+      const expected = crypto.createHmac('sha256', webhookSecret).update(`${skill}:${issueKey}:${tsRaw}`).digest('hex').slice(0, 24);
+      sigOk = sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+    }
+  }
+  const authOk = webhookSecret ? (headerOk || sigOk) : allowUnauth;
+  if (!authOk) {
+    const authErrorHtml = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Yêu cầu đã hết hạn</title></head>
+<body style="background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+  <div style="text-align:center;padding:24px;border-radius:8px;border:1px solid #30363d;background:#161b22;max-width:420px;">
+    <h3 style="margin:0 0 8px 0;color:#f85149;">Không thể thực hiện yêu cầu</h3>
+    <p style="margin:0;font-size:14px;color:#8b949e;">Liên kết đã hết hạn hoặc không hợp lệ cho công việc <strong>${safeIssueKey}</strong>.</p>
+  </div>
+</body>
+</html>`;
+    return [{
+      json: {
+        ...rawFirst,
+        skill,
+        issueKey,
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        autoCloseHtml: authErrorHtml
+      }
+    }];
+  }
+}
 
 const autoCloseHtml = `<!DOCTYPE html>
 <html>
@@ -39,8 +100,8 @@ const autoCloseHtml = `<!DOCTYPE html>
 <body style="background:#0d1117;color:#c9d1d9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
   <div style="text-align:center;padding:24px;border-radius:8px;border:1px solid #30363d;background:#161b22;max-width:420px;box-shadow:0 8px 24px rgba(0,0,0,0.5);">
     <div style="font-size:36px;margin-bottom:12px;">⚡</div>
-    <h3 style="margin:0 0 8px 0;color:#58a6ff;">Đang thực hiện: ${skillLabel}</h3>
-    <p style="margin:0 0 12px 0;font-size:14px;color:#8b949e;">Công việc: <strong>${issueKey || 'N/A'}</strong></p>
+    <h3 style="margin:0 0 8px 0;color:#58a6ff;">Đang thực hiện: ${safeSkillLabel}</h3>
+    <p style="margin:0 0 12px 0;font-size:14px;color:#8b949e;">Công việc: <strong>${safeIssueKey}</strong></p>
     <p style="margin:0;font-size:12px;color:#6e7681;">Cửa sổ này sẽ tự động đóng. Kết quả sẽ được gửi về kênh Slack.</p>
   </div>
 </body>

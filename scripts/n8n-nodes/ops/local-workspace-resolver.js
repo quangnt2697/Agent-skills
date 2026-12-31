@@ -19,24 +19,28 @@ let reqHeaders = rawJson.headers || {};
 
 try {
   const trigWebhook = $('Webhook Trigger (workspace-resolve)').first();
-  if (trigWebhook && trigWebhook.json) {
+  if (trigWebhook && trigWebhook.json && (trigWebhook.json.headers || trigWebhook.json.body || trigWebhook.json.query)) {
     triggerSource = 'webhook';
     rawBody = trigWebhook.json.body || trigWebhook.json;
     reqHeaders = trigWebhook.json.headers || reqHeaders;
   }
 } catch (e) {}
 
-const webhookSecret = ($env && $env.N8N_WEBHOOK_SECRET) || '';
-if (triggerSource === 'webhook' && webhookSecret) {
-  const provided = String(reqHeaders['x-n8n-webhook-secret'] || '').trim();
+const webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String(($env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (triggerSource === 'webhook') {
+  const headerKey = Object.keys(reqHeaders || {}).find(k => String(k).toLowerCase() === 'x-n8n-webhook-secret');
+  const provided = String(headerKey ? reqHeaders[headerKey] : '').trim();
   const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(String(webhookSecret).trim(), 'utf8');
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
     return [{
       json: {
         found: false,
         isError: true,
         errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
         reportText: '🚨 **[Từ Chối Truy Cập]** Thiếu hoặc sai `x-n8n-webhook-secret`.',
         _triggerSource: triggerSource
       }

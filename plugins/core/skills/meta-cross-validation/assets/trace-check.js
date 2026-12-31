@@ -43,8 +43,13 @@ function walk(dir) {
   });
 }
 
-/** Trả về { ids, stages: { tech?: {covered, missing, pct}, test?: {...} } } hoặc { error }. */
+const VALID_STAGES = new Set(['tech', 'test', 'all']);
+
+/** Trả về { ids, stages: { tech?: {covered, missing, pct}, test?: {...} }, skippedStages } hoặc { error }. */
 export function traceCheck(workspaceDir, stage = 'all') {
+  if (!VALID_STAGES.has(stage)) {
+    return { error: `Giá trị --stage không hợp lệ: "${stage}". Chỉ hỗ trợ: tech | test | all.` };
+  }
   const spec = readIfExists(path.join(workspaceDir, 'spec', 'final.md'));
   if (!spec) return { error: `Thiếu ${path.join(workspaceDir, 'spec', 'final.md')}` };
   const ids = extractIds(spec);
@@ -53,8 +58,17 @@ export function traceCheck(workspaceDir, stage = 'all') {
   }
 
   const sources = {};
-  if (stage === 'tech' || stage === 'all') {
-    sources.tech = readIfExists(path.join(workspaceDir, 'tech', 'tech-spec.md'));
+  const skippedStages = [];
+  const techSpecPath = path.join(workspaceDir, 'tech', 'tech-spec.md');
+  if (stage === 'tech') {
+    sources.tech = readIfExists(techSpecPath);
+  } else if (stage === 'all') {
+    // Chỉ kiểm tra tech khi dự án có tech/tech-spec.md (pipeline BA->QA mặc định không sinh tech-spec)
+    if (fs.existsSync(techSpecPath)) {
+      sources.tech = readIfExists(techSpecPath);
+    } else {
+      skippedStages.push('tech');
+    }
   }
   if (stage === 'test' || stage === 'all') {
     sources.test = walk(path.join(workspaceDir, 'test')).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
@@ -67,10 +81,10 @@ export function traceCheck(workspaceDir, stage = 'all') {
     const missing = ids.filter((id) => !found.has(id));
     stages[name] = { covered, missing, pct: Math.round((covered.length / ids.length) * 1000) / 10 };
   }
-  return { ids, stages };
+  return { ids, stages, skippedStages };
 }
 
-export function renderMatrix(issueKey, { ids, stages }) {
+export function renderMatrix(issueKey, { ids, stages, skippedStages = [] }) {
   const cols = Object.keys(stages);
   const mark = (s, id) => (stages[s].covered.includes(id) ? '✅' : '❌');
   const lines = [
@@ -86,6 +100,7 @@ export function renderMatrix(issueKey, { ids, stages }) {
     '',
     ...cols.map((s) => `- **${s}:** ${stages[s].pct}% (${stages[s].covered.length}/${ids.length})` +
       (stages[s].missing.length ? ` — thiếu: ${stages[s].missing.join(', ')}` : '')),
+    ...(skippedStages.length ? [`- **skipped:** ${skippedStages.join(', ')} (không có file artifact tương ứng)`] : []),
     '',
   ];
   return lines.join('\n');
@@ -101,6 +116,10 @@ function main(argv) {
   }
   const stage = opt('stage', 'all');
   const min = Number(opt('min', 90));
+  if (!Number.isFinite(min) || min < 0 || min > 100) {
+    console.error(`❌ Giá trị --min không hợp lệ: "${opt('min', 90)}" (phải nằm trong 0..100).`);
+    return 2;
+  }
   const result = traceCheck(workspaceDir, stage);
   if (result.error) {
     console.error(`❌ ${result.error}`);

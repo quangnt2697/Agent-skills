@@ -16,6 +16,7 @@ if (context.isError || httpRes.isError) {
       success: false,
       isError: true,
       errorType: context.errorType || httpRes.errorType,
+      httpStatus: context.httpStatus || httpRes.httpStatus || ((context.errorType || httpRes.errorType) === 'UNAUTHORIZED' ? 401 : 400),
       reportText: context.reportText || httpRes.reportText,
       data: [],
       rowCount: 0,

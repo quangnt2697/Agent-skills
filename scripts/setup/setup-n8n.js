@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncCorporateCaBundle } from '../lib/host-bridge.js';
+import { ensureN8nEnvFile } from './split-n8n-env.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -91,8 +92,9 @@ if (hasDocker && hasDockerCompose) {
     }
   }
 
-  // 3. Đồng bộ Root CA vào .n8n-data/corporate-ca.pem, khởi động container n8n và nạp workflows
+  // 3. Sinh .env.n8n (least privilege), đồng bộ Root CA, khởi động container n8n và nạp workflows
   console.log('\n📦 Đang khởi động container agent-skills-n8n và kích hoạt 17 workflows...');
+  ensureN8nEnvFile(projectRoot);
   syncCorporateCaBundle(projectRoot);
   const composeCmd = hasCommand('docker-compose') ? 'docker-compose up -d' : 'docker compose up -d';
   execSync(composeCmd, { cwd: projectRoot, stdio: 'inherit' });

@@ -1,4 +1,5 @@
 const { execFile } = require('child_process');
+const crypto = require('crypto');
 const util = require('util');
 const path = require('path');
 const fs = require('fs');
@@ -33,6 +34,7 @@ const dryRun = Boolean(params.dryRun ?? body.dryRun ?? json.dryRun);
 const primaryOnly = Boolean(params.primaryOnly ?? body.primaryOnly ?? json.primaryOnly);
 
 let triggerSource = '';
+let webhookHeaders = json.headers || {};
 if (json.headers || (json.body && typeof json.body === 'object')) {
   triggerSource = 'webhook';
 } else if (json._triggerSource || body._triggerSource) {
@@ -43,6 +45,7 @@ if (!triggerSource) {
     const whTrig = $('Webhook Trigger (repo-sync)').first();
     if (whTrig && whTrig.json && Object.keys(whTrig.json).length > 0) {
       triggerSource = 'webhook';
+      if (whTrig.json.headers) webhookHeaders = whTrig.json.headers;
     }
   } catch (_) {}
 }
@@ -55,6 +58,46 @@ if (!triggerSource) {
   } catch (_) {}
 }
 if (!triggerSource) triggerSource = 'cron';
+
+// Xác thực webhook cho endpoint phá hủy (git reset --hard):
+// - Khi N8N_WEBHOOK_SECRET được cấu hình: bắt buộc khớp x-n8n-webhook-secret bằng timingSafeEqual.
+// - Khi N8N_WEBHOOK_SECRET trống và gọi qua webhook: fail-closed trừ khi ALLOW_UNAUTHENTICATED_WEBHOOKS=true.
+if (triggerSource === 'webhook') {
+  const webhookSecret = String((typeof $env !== 'undefined' && $env.N8N_WEBHOOK_SECRET) || procEnv.N8N_WEBHOOK_SECRET || '').trim();
+  const allowUnauth = String((typeof $env !== 'undefined' && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || procEnv.ALLOW_UNAUTHENTICATED_WEBHOOKS || '').toLowerCase() === 'true';
+  if (webhookSecret) {
+    const headerVal = Object.entries(webhookHeaders || {})
+      .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+    const provided = String(headerVal || '').trim();
+    const a = Buffer.from(provided, 'utf8');
+    const b = Buffer.from(webhookSecret, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return [{
+        json: {
+          msg: '🚨 **[Repo Sync - 401]** Từ chối truy cập: thiếu hoặc sai `x-n8n-webhook-secret`.',
+          reportText: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+          isError: true,
+          errorType: 'UNAUTHORIZED',
+          httpStatus: 401,
+          shouldNotifySlack: false,
+          _triggerSource: triggerSource
+        }
+      }];
+    }
+  } else if (!allowUnauth) {
+    return [{
+      json: {
+        msg: '🚨 **[Repo Sync - 401]** Từ chối truy cập webhook khi chưa cấu hình `N8N_WEBHOOK_SECRET`.',
+        reportText: 'UNAUTHORIZED: Cấu hình N8N_WEBHOOK_SECRET trong .env trước khi gọi /webhook/repo-sync.',
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        shouldNotifySlack: false,
+        _triggerSource: triggerSource
+      }
+    }];
+  }
+}
 
 function readBridgeToken() {
   const candidates = [

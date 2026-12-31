@@ -355,7 +355,9 @@ export async function syncSingleRepo(repoPath, options = {}) {
 
   const startTime = Date.now();
   const isSelfRepo = canonicalRepoPath(repoPath) === canonicalRepoPath(ROOT_DIR);
-  const effectiveKeepLocal = Boolean(options.keepLocal || (isSelfRepo && !options.force));
+  const effectiveKeepLocal = Boolean(options.keepLocal || options.noReset || (isSelfRepo && !options.force));
+  let initialSha = '';
+  let isDetached = false;
 
   try {
     // 0. Kiểm tra repo có commit nào chưa (Unborn branch do mới git init)
@@ -384,9 +386,9 @@ export async function syncSingleRepo(repoPath, options = {}) {
     }
 
     // 1. Lấy tên branch và commit SHA ban đầu (hỗ trợ cả detached HEAD)
-    const initialSha = await git(['rev-parse', 'HEAD'], { cwd: repoPath });
+    initialSha = await git(['rev-parse', 'HEAD'], { cwd: repoPath });
     result.initialBranch = await git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoPath });
-    const isDetached = result.initialBranch === 'HEAD';
+    isDetached = result.initialBranch === 'HEAD';
     result.currentBranch = isDetached ? `detached@${initialSha.slice(0, 7)}` : result.initialBranch;
 
     // 2. Kiểm tra trạng thái Working Tree (Dirty check)
@@ -414,7 +416,7 @@ export async function syncSingleRepo(repoPath, options = {}) {
         result.status = 'DIRTY_SKIPPED';
         result.message = isSelfRepo
           ? 'Repo công cụ agent-skills có thay đổi chưa commit (dùng -p agent-skills --force nếu thực sự muốn reset).'
-          : 'Có thay đổi chưa commit. Đã bỏ qua do chế độ --keep-local.';
+          : `Có thay đổi chưa commit. Đã bỏ qua do chế độ ${options.noReset ? '--no-reset' : '--keep-local'}.`;
         result.durationMs = Date.now() - startTime;
         return result;
       } else {
@@ -667,6 +669,17 @@ export async function syncSingleRepo(repoPath, options = {}) {
     result.message = parts.join(' | ');
 
   } catch (err) {
+    // Khôi phục nhánh ban đầu trước khi pop stash để tránh áp stash nhầm nhánh
+    if (result.initialBranch) {
+      try {
+        if (isDetached && initialSha) {
+          await git(['checkout', '--detach', initialSha], { cwd: repoPath });
+        } else if (!isDetached) {
+          await git(['checkout', result.initialBranch], { cwd: repoPath });
+          result.currentBranch = result.initialBranch;
+        }
+      } catch {}
+    }
     if (result.didStash) {
       try {
         await git(['stash', 'pop'], { cwd: repoPath });
@@ -845,8 +858,9 @@ export async function run(rawArgs = process.argv.slice(2)) {
   }
 
   const report = formatReport(results);
+  const hasFailure = results.some((r) => ['ERROR', 'DIVERGED', 'BRANCH_CHECKOUT_FAILED', 'STASH_CONFLICT'].includes(r.status));
   if (options.json) {
-    console.log(JSON.stringify({ ok: true, targetsCount: targets.length, results, report }, null, 2));
+    console.log(JSON.stringify({ ok: !hasFailure, targetsCount: targets.length, results, report }, null, 2));
   } else {
     console.log('\n' + report);
   }

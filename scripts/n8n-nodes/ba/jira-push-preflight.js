@@ -37,6 +37,7 @@ if (hasInlinePayload) {
       json: {
         isError: true,
         errorType: resolveRes.errorType || 'DIR_NOT_FOUND',
+        httpStatus: resolveRes.httpStatus || prepContext.httpStatus || ((resolveRes.errorType || prepContext.errorType) === 'UNAUTHORIZED' ? 401 : 400),
         reportText: resolveRes.reportText || `🚨 Không tìm thấy thư mục workspace cho ticket **${issueKey}**.`,
         _triggerSource: triggerSource,
         userName,
@@ -60,6 +61,7 @@ if (hasInlinePayload) {
       json: {
         isError: true,
         errorType: 'SPEC_NOT_FOUND',
+        httpStatus: 400,
         reportText: `🚨 **[Không Tìm Thấy Spec]** Ticket **${issueKey}** chưa có file đặc tả chuẩn trong thư mục:\n> \`${specDir}\`\n\n*👉 Cần có ít nhất 1 trong 2 file: \`spec/refined.md\` (từ ba-refine) hoặc \`spec/final.md\` (từ ba-spec) trước khi đẩy lên Jira.*`,
         _triggerSource: triggerSource,
         userName,
@@ -75,6 +77,7 @@ if (hasInlinePayload) {
       json: {
         isError: true,
         errorType: 'READ_ERROR',
+        httpStatus: 400,
         reportText: `🚨 **[Lỗi Đọc File]** Không thể đọc nội dung file tại \`${targetFilePath}\`: ${e.message}`,
         _triggerSource: triggerSource,
         userName,
@@ -123,6 +126,7 @@ if (!markdownContent.trim()) {
     json: {
       isError: true,
       errorType: 'EMPTY_FILE',
+      httpStatus: 400,
       reportText: `🚨 **[File Spec Rỗng]** File tại \`${targetFilePath}\` không có nội dung.`,
       _triggerSource: triggerSource,
       userName,
@@ -199,6 +203,7 @@ if (qualityErrors.length > 0) {
     json: {
       isError: true,
       errorType: 'PREFLIGHT_FAILED',
+      httpStatus: 400,
       reportText: errMsg,
       _triggerSource: triggerSource,
       userName,
@@ -402,6 +407,7 @@ if (!isDryRun && baseUrl && email && token) {
       json: {
         isError: true,
         errorType: 'ATTACHMENT_UPLOAD_FAILED',
+        httpStatus: 400,
         reportText: `🚨 **[Lỗi Upload Ảnh Mockup Lên Jira]** Không thể đính kèm ảnh cho **${issueKey}** (đã chặn đẩy node \`local-*\` gây lỗi 400).\n` +
                     details.map(d => `> - ${d}`).join('\n') +
                     `\n\n*Kiểm tra chứng chỉ CA (\`NODE_EXTRA_CA_CERTS=${childEnv.NODE_EXTRA_CA_CERTS || 'chưa thiết lập'}\`) hoặc kết nối tới \`${baseUrl}\`.*`,
@@ -447,6 +453,7 @@ if (!adfContent || !Array.isArray(adfContent.content) || adfContent.content.leng
     json: {
       isError: true,
       errorType: 'ADF_CONVERSION_FAILED',
+      httpStatus: 400,
       reportText: `🚨 **[Lỗi Chuyển Đổi ADF]** Không thể chuyển Markdown sang Jira ADF cho **${issueKey}** (chặn đẩy raw text chứa \`#\` lên Jira).\n> Chi tiết: ${adfError || 'adfContent rỗng'}`,
       _triggerSource: triggerSource,
       userName,
@@ -473,6 +480,7 @@ if (!isDryRun) {
       json: {
         isError: true,
         errorType: 'UNRESOLVED_LOCAL_MEDIA',
+        httpStatus: 400,
         reportText: `🚨 **[Chặn Đẩy Media ID Giả]** ADF cho **${issueKey}** còn chứa media chưa được upload lên Jira: ${unresolvedLocalIds.join(', ')}.\n> Kiểm tra lại đường dẫn ảnh mockup hoặc kết nối Jira Attachments API.`,
         _triggerSource: triggerSource,
         userName,

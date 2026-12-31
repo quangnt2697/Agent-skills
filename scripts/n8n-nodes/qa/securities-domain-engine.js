@@ -9,9 +9,51 @@
  *   2. `lintGherkin`: Kiểm tra tính tuân thủ quy tắc nghiệp vụ chứng khoán (Domain Linter) của file .feature.
  */
 
+const crypto = (() => { try { return require('crypto'); } catch (_) { return null; } })();
 const input = typeof $input !== 'undefined' ? $input.first() : null;
 const json = (input && input.json) || {};
 const body = json.body || json;
+
+let isWebhookCall = Boolean(json.headers);
+let webhookHeaders = json.headers || {};
+if (!isWebhookCall) {
+  try {
+    if (typeof $ !== 'undefined') {
+      for (const whName of ['Webhook Trigger (securities-domain-engine)', 'Webhook Trigger (securities-rule-matrix)', 'Webhook Trigger (qa-domain-lint)']) {
+        try {
+          const wh = $(whName).first();
+          if (wh && wh.json && (wh.json.headers || wh.json.body || wh.json.query)) {
+            isWebhookCall = true;
+            webhookHeaders = wh.json.headers || {};
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+const env = typeof $env !== 'undefined' ? ($env || {}) : {};
+const webhookSecret = String(env.N8N_WEBHOOK_SECRET || '').trim();
+const allowUnauth = String(env.ALLOW_UNAUTHENTICATED_WEBHOOKS || '').toLowerCase() === 'true';
+if (isWebhookCall) {
+  const headerVal = Object.entries(webhookHeaders || {})
+    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+  const provided = String(headerVal || '').trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret && crypto ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
+    return [{
+      json: {
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+        reportText: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.'
+      }
+    }];
+  }
+}
 
 // ── 1. BẢNG DỮ LIỆU ĐẶC TẢ NGHIỆP VỤ KRX CHUẨN HOÁ ────────────────────────
 const ALL_ORDER_TYPES = ['LO', 'ATO', 'ATC', 'MP', 'MTL', 'MOK', 'MAK', 'PLO'];

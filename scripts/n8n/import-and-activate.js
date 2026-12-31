@@ -6,8 +6,8 @@
  *
  * Tự động:
  * 1. Nếu Docker container n8n đang chạy, dùng `n8n import:workflow` để nạp toàn bộ thư mục `n8n-workflows/`.
- * 2. Cập nhật SQLite database (.n8n-data/database.sqlite hoặc ~/.n8n/database.sqlite) để đặt `active = 1` và `activeVersionId = versionId`.
- * 3. Tự động reload để n8n xuất bản toàn bộ 18 workflows.
+ * 2. Cập nhật SQLite database (.n8n-data/database.sqlite hoặc ~/.n8n/database.sqlite): chỉ đặt `active = 1` cho workflow có `"active": true` trong JSON, các workflow `"active": false` được giữ tắt.
+ * 3. Tự động reload để n8n xuất bản các workflows đang active.
  */
 
 import { DatabaseSync } from 'node:sqlite';
@@ -139,7 +139,44 @@ try {
   }
 
   const db = new DatabaseSync(dbPath);
-  const res = db.prepare('UPDATE workflow_entity SET active = 1, activeVersionId = versionId').run();
+  const activeById = new Map();
+  const activeByName = new Map();
+  const workflowFiles = [];
+  const walkWorkflows = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkWorkflows(full);
+      else if (entry.name.endsWith('.json')) workflowFiles.push(full);
+    }
+  };
+  walkWorkflows(path.join(projectRoot, 'n8n-workflows'));
+  for (const file of workflowFiles) {
+    try {
+      const wf = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!wf || !wf.name) continue;
+      const isActive = wf.active === true;
+      if (wf.id) activeById.set(wf.id, isActive);
+      activeByName.set(wf.name, isActive);
+    } catch (_) {}
+  }
+  const rows = db.prepare('SELECT id, name FROM workflow_entity').all();
+  const activateStmt = db.prepare('UPDATE workflow_entity SET active = 1, activeVersionId = versionId WHERE id = ?');
+  const deactivateStmt = db.prepare('UPDATE workflow_entity SET active = 0, activeVersionId = NULL WHERE id = ?');
+  let activated = 0;
+  let deactivated = 0;
+  for (const row of rows) {
+    const isActive = activeById.has(row.id)
+      ? activeById.get(row.id)
+      : (activeByName.has(row.name) ? activeByName.get(row.name) : false);
+    if (isActive) {
+      activateStmt.run(row.id);
+      activated++;
+    } else {
+      deactivateStmt.run(row.id);
+      deactivated++;
+    }
+  }
+  const res = { changes: activated };
   // Đảm bảo mỗi workflow đều có owner trong shared_workflow (tránh lỗi permission khi import/edit trên UI)
   try {
     const personalProj = db.prepare("SELECT id FROM project WHERE type = 'personal' LIMIT 1").get();
@@ -158,7 +195,7 @@ try {
     WHERE EXISTS (SELECT 1 FROM workflow_entity WHERE workflow_entity.id = workflow_history.workflowId)
   `).run();
   db.close();
-  console.log(`✅ Đã kích hoạt (active = 1) cho ${res.changes} workflows trong SQLite!`);
+  console.log(`✅ Đã kích hoạt ${activated} workflows và giữ tắt ${deactivated} workflows theo cờ active trong JSON!`);
 
   if (isDockerRunning) {
     console.log('🔄 Đang khởi động lại container để n8n xuất bản lịch chạy...');
@@ -171,7 +208,7 @@ try {
         execSync('sleep 1');
       }
     }
-    console.log(`🎉 Hoàn tất! n8n đã sẵn sàng tại ${n8nBaseUrl} (${res.changes} workflows active)`);
+    console.log(`🎉 Hoàn tất! n8n đã sẵn sàng tại ${n8nBaseUrl} (${activated} workflows active, ${deactivated} inactive)`);
   }
 } catch (err) {
   console.error('❌ Lỗi kích hoạt SQLite workflows:', err.message);

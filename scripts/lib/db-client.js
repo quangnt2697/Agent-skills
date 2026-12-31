@@ -169,7 +169,7 @@ async function metabaseFetch(endpoint, options = {}) {
             if (freshConfig.token && freshConfig.token !== headers['X-Metabase-Session'] && freshConfig.token !== headers['x-api-key']) {
                 return await metabaseFetch(endpoint, { ...options, _retried: true });
             }
-            throw new Error(`Xác thực Metabase thất bại (${res.status}): Kiểm tra METABASE_UAT_API_TOKEN hoặc METABASE_UAT_SESSION_TOKEN trong .env. Cập nhật METABASE_UAT_API_TOKEN hoặc METABASE_UAT_SESSION_TOKEN trong .env rồi thử lại (${baseUrl}). Chi tiết: ${errMsg}`);
+            throw new Error(`Xác thực Metabase thất bại (${res.status}): Kiểm tra và cập nhật METABASE_UAT_API_TOKEN hoặc METABASE_UAT_SESSION_TOKEN trong .env rồi thử lại (${baseUrl}). Chi tiết: ${errMsg}`);
         }
         throw new Error(`Lỗi Metabase API (${res.status}): ${errMsg}`);
     }
@@ -221,6 +221,7 @@ function sanitizeQuery(sql) {
 
     const cleanParts = [];
     const maskedParts = [];
+    const identParts = [];
     for (let i = 0; i < sql.length; i++) {
         const ch = sql[i];
         const next = sql[i + 1];
@@ -253,7 +254,51 @@ function sanitizeQuery(sql) {
             }
             cleanParts.push(sql.slice(start, i + 1));
             maskedParts.push("''");
+            identParts.push("''");
             continue;
+        }
+
+        // Giữ nguyên double-quoted identifier ("...") ở cleanParts, mask thành "" để tránh desync dấu ' bên trong "..."
+        if (ch === '"') {
+            const start = i;
+            i++; // skip opening double quote
+            let closed = false;
+            while (i < sql.length) {
+                if (sql[i] === '"') {
+                    if (sql[i + 1] === '"') {
+                        i += 2;
+                        continue;
+                    }
+                    closed = true;
+                    break;
+                }
+                i++;
+            }
+            if (!closed) {
+                return { valid: false, error: 'Câu lệnh SQL có định danh ngoặc kép (") chưa đóng.' };
+            }
+            cleanParts.push(sql.slice(start, i + 1));
+            maskedParts.push('""');
+            identParts.push(sql.slice(start, i + 1));
+            continue;
+        }
+
+        // Giữ nguyên PostgreSQL dollar-quoted string ($tag$...$tag$ hoặc $$...$$) ở cleanParts, mask thành ''
+        if (ch === '$') {
+            const tagMatch = sql.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*)?\$/);
+            if (tagMatch) {
+                const tag = tagMatch[0];
+                const start = i;
+                const endIdx = sql.indexOf(tag, i + tag.length);
+                if (endIdx === -1) {
+                    return { valid: false, error: `Câu lệnh SQL có chuỗi dollar-quote (${tag}) chưa đóng.` };
+                }
+                i = endIdx + tag.length - 1;
+                cleanParts.push(sql.slice(start, i + 1));
+                maskedParts.push("''");
+                identParts.push("''");
+                continue;
+            }
         }
 
         // Loại bỏ line comment (-- ...) ở cả clean và masked
@@ -262,6 +307,7 @@ function sanitizeQuery(sql) {
             i = nl === -1 ? sql.length - 1 : nl;
             cleanParts.push(' ');
             maskedParts.push(' ');
+            identParts.push(' ');
             continue;
         }
 
@@ -274,11 +320,13 @@ function sanitizeQuery(sql) {
             i = end + 1;
             cleanParts.push(' ');
             maskedParts.push(' ');
+            identParts.push(' ');
             continue;
         }
 
         cleanParts.push(ch);
         maskedParts.push(ch);
+        identParts.push(ch);
     }
 
     const masked = maskedParts.join('').trim();
@@ -298,20 +346,112 @@ function sanitizeQuery(sql) {
         const kw = stmt.match(forbiddenRegex)[0];
         return { valid: false, error: `TRUY VẤN BỊ CHẶN: Phát hiện từ khóa nguy hiểm "${kw.toUpperCase()}". Chế độ READ-ONLY.` };
     }
+    // Kiểm tra tên hàm trên bản đã mask string literal nhưng giữ double-quoted identifier
+    // (PostgreSQL cho phép gọi hàm dạng "pg_sleep"(10) / pg_catalog."pg_read_file"(...)).
+    const identSql = identParts.join('');
+    const dangerousFnRegex = /(?:^|[^A-Za-z0-9_$])"?((?:pg_sleep|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink|dblink_exec|dblink_connect))"?\s*\(/i;
+    if (dangerousFnRegex.test(identSql)) {
+        const fnName = identSql.match(dangerousFnRegex)[1];
+        return { valid: false, error: `TRUY VẤN BỊ CHẶN: Phát hiện hàm hệ thống nguy hiểm "${fnName}()". Chế độ READ-ONLY.` };
+    }
     const cleanSql = cleanParts.join('').trim().replace(/;\s*$/, '').trim();
+    const unicodeEscapeRegex = /(?:^|[^A-Za-z0-9_$])U&["']/i;
+    if (unicodeEscapeRegex.test(identSql)) {
+        return { valid: false, error: 'TRUY VẤN BỊ CHẶN: Cú pháp Unicode-escaped identifier/string (U&"..."/U&\'...\') chưa được hỗ trợ trong chế độ READ-ONLY.' };
+    }
+    const limitCheck = findTopLevelLimit(cleanSql);
+    if (limitCheck && limitCheck.error) {
+        return { valid: false, error: `TRUY VẤN BỊ CHẶN: ${limitCheck.error}` };
+    }
     return { valid: true, cleanSql };
 }
 
+function findTopLevelLimit(sql) {
+    let depth = 0;
+    for (let i = 0; i < sql.length;) {
+        const ch = sql[i];
+        const next = sql[i + 1];
+        const prev = i > 0 ? sql[i - 1] : '';
+        const isEscapeString = (ch === 'E' || ch === 'e') && next === "'" && !/[A-Za-z0-9_$]/.test(prev);
+        if (ch === "'" || isEscapeString) {
+            if (isEscapeString) i++;
+            i++;
+            while (i < sql.length) {
+                if (isEscapeString && sql[i] === '\\' && i + 1 < sql.length) { i += 2; continue; }
+                if (sql[i] === "'") {
+                    if (sql[i + 1] === "'") { i += 2; continue; }
+                    i++;
+                    break;
+                }
+                i++;
+            }
+            continue;
+        }
+        if (ch === '"') {
+            i++;
+            while (i < sql.length) {
+                if (sql[i] === '"') {
+                    if (sql[i + 1] === '"') { i += 2; continue; }
+                    i++;
+                    break;
+                }
+                i++;
+            }
+            continue;
+        }
+        if (ch === '$') {
+            const tagMatch = sql.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*)?\$/);
+            if (tagMatch) {
+                const tag = tagMatch[0];
+                const endIdx = sql.indexOf(tag, i + tag.length);
+                i = endIdx === -1 ? sql.length : endIdx + tag.length;
+                continue;
+            }
+        }
+        if (ch === '-' && next === '-') {
+            const nl = sql.indexOf('\n', i + 2);
+            i = nl === -1 ? sql.length : nl + 1;
+            continue;
+        }
+        if (ch === '/' && next === '*') {
+            const end = sql.indexOf('*/', i + 2);
+            i = end === -1 ? sql.length : end + 2;
+            continue;
+        }
+        if (ch === '(') { depth++; i++; continue; }
+        if (ch === ')') { depth = Math.max(0, depth - 1); i++; continue; }
+        if (depth === 0 && !/[A-Za-z0-9_$]/.test(prev)) {
+            const fetchMatch = sql.slice(i).match(/^FETCH\s+(?:FIRST|NEXT)\s+(?:(\d+)\s+)?ROWS?\s+(?:ONLY|WITH\s+TIES)\b/i);
+            if (fetchMatch) return { kind: 'FETCH', index: i, length: fetchMatch[0].length, value: fetchMatch[1] || '1' };
+            if (/^LIMIT\b/i.test(sql.slice(i))) {
+                const limitMatch = sql.slice(i).match(/^LIMIT\s+(ALL|\d+)(?=\s*(?:$|OFFSET\b|FOR\b|FETCH\b|;|\)))/i);
+                if (!limitMatch) return { error: 'Mệnh đề LIMIT phải là số nguyên dương hoặc ALL (không hỗ trợ biểu thức).' };
+                return { kind: 'LIMIT', index: i, length: limitMatch[0].length, value: limitMatch[1] };
+            }
+        }
+        i++;
+    }
+    return null;
+}
 function applyLimit(cleanSql, requestedLimit) {
     let limit = (typeof requestedLimit === 'number' && requestedLimit > 0) ? requestedLimit : DEFAULT_MAX_ROWS;
     if (limit > HARD_CAP_MAX_ROWS) limit = HARD_CAP_MAX_ROWS;
     if (/^(EXPLAIN|SHOW)\b/i.test(cleanSql)) return cleanSql;
-    const m = cleanSql.match(/\bLIMIT\s+(\d+)/i);
+    const m = findTopLevelLimit(cleanSql);
+    if (m && m.error) return cleanSql;
     if (m) {
-        const existing = parseInt(m[1], 10);
-        return existing > HARD_CAP_MAX_ROWS
-            ? cleanSql.replace(/\bLIMIT\s+\d+/i, `LIMIT ${HARD_CAP_MAX_ROWS}`)
-            : cleanSql;
+        if (m.kind === 'FETCH') {
+            const existing = parseInt(m.value, 10);
+            return existing > HARD_CAP_MAX_ROWS
+                ? cleanSql.slice(0, m.index) + `FETCH FIRST ${HARD_CAP_MAX_ROWS} ROWS ONLY` + cleanSql.slice(m.index + m.length)
+                : cleanSql;
+        }
+        const isAll = /^all$/i.test(m.value);
+        const existing = parseInt(m.value, 10);
+        if (isAll || existing > HARD_CAP_MAX_ROWS) {
+            return cleanSql.slice(0, m.index) + `LIMIT ${HARD_CAP_MAX_ROWS}` + cleanSql.slice(m.index + m.length);
+        }
+        return cleanSql;
     }
     return `${cleanSql} LIMIT ${limit}`;
 }

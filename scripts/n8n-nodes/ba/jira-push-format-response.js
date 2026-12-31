@@ -18,6 +18,8 @@ if (specContext.isError || json.isError) {
     json: {
       success: false,
       isError: true,
+      errorType: specContext.errorType || json.errorType || 'PUSH_SPEC_ERROR',
+      httpStatus: specContext.httpStatus || json.httpStatus || ((specContext.errorType || json.errorType) === 'UNAUTHORIZED' ? 401 : 400),
       issueKey,
       reportText: specContext.reportText || json.reportText || 'Lỗi không xác định trong quá trình chuẩn bị spec.',
       _triggerSource: triggerSource,
@@ -59,6 +61,8 @@ if (json.error || json.errorMessages || (json.status && json.status >= 400)) {
     json: {
       success: false,
       isError: true,
+      errorType: 'JIRA_API_ERROR',
+      httpStatus: json.status && json.status >= 400 ? json.status : 502,
       issueKey,
       reportText: failText,
       _triggerSource: triggerSource,

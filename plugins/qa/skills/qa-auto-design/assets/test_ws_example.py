@@ -385,7 +385,7 @@ async def ws_client(ws_url, api_key, test_log_collector):
 
 
 @pytest.fixture(scope="session")
-def ors_admin_client(test_log_collector):
+def ors_admin_client(session_log_collector):
     """
     Fixture khởi tạo và login ORS Admin Client (tự động kế thừa từ .env: ORS_ADMIN_URL, ORS_FO_URL).
     Dùng để bắn Execution Reports giả lập khớp lệnh trên UAT.
@@ -400,7 +400,7 @@ def ors_admin_client(test_log_collector):
     if not all([admin_url, fo_url, username, password]):
         pytest.skip("Chưa cấu hình đầy đủ ORS Admin credentials trong .env")
 
-    client = OrsAdminClient(admin_url=admin_url, fo_url=fo_url, collector=test_log_collector)
+    client = OrsAdminClient(admin_url=admin_url, fo_url=fo_url, collector=session_log_collector)
     client.login(username=username, password=password)
     return client
 

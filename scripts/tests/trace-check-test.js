@@ -79,3 +79,22 @@ test("bỏ qua test/result/ (log có thể chứa mã BR nhưng không phải b�
   });
   assert.equal(traceCheck(ws, "test").stages.test.pct, 0);
 });
+
+test("Wave 1 C9: --stage=all bỏ qua tech khi không có tech/tech-spec.md và báo lỗi khi --stage/--min sai", () => {
+  const ws = makeWorkspace({
+    "spec/final.md": "[BR-01] [AC-01]",
+    "test/STK-1.feature": "@BR-01\nScenario: a\n@AC-01\nScenario: b",
+  });
+  const check = traceCheck(ws, "all");
+  assert.deepEqual(Object.keys(check.stages), ["test"]);
+  assert.deepEqual(check.skippedStages, ["tech"]);
+  assert.equal(check.stages.test.pct, 100);
+
+  const okRes = run(ws, "--stage=all", "--min=90");
+  assert.equal(okRes.status, 0, okRes.stderr);
+  const matrix = fs.readFileSync(path.join(ws, "trace/matrix.md"), "utf8");
+  assert.match(matrix, /skipped:\*\* tech/);
+
+  assert.equal(run(ws, "--stage=typo").status, 2);
+  assert.equal(run(ws, "--min=abc").status, 2);
+});

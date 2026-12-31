@@ -53,15 +53,46 @@ function toCleanUserText(raw) {
 
 const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
 const skillLabel = SKILL_LABELS[skill] || 'Thao tác công việc';
-const webhookSecret = ($env && $env.N8N_WEBHOOK_SECRET) || '';
+const webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();
 
-// Xác thực chữ ký HMAC (hoặc header x-n8n-webhook-secret) khi N8N_WEBHOOK_SECRET được cấu hình
+// Xác thực chữ ký HMAC (hoặc header x-n8n-webhook-secret).
+// - Khi N8N_WEBHOOK_SECRET được cấu hình: bắt buộc chữ ký HMAC có timestamp (`ts`, TTL cấu hình qua N8N_ACTION_LINK_TTL_SEC, mặc định 3600 giây) hoặc header x-n8n-webhook-secret.
+// - Khi gọi qua webhook mà chưa cấu hình N8N_WEBHOOK_SECRET: fail-closed (trừ khi ALLOW_UNAUTHENTICATED_WEBHOOKS=true).
+const allowUnauth = String(($env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+const actionLinkTtlRaw = Number(($env && $env.N8N_ACTION_LINK_TTL_SEC) || 3600);
+const actionLinkTtlSec = Number.isFinite(actionLinkTtlRaw) && actionLinkTtlRaw > 0 ? Math.min(actionLinkTtlRaw, 86400) : 3600;
+const isWebhookCall = Boolean(rawFirst.headers);
+if (!webhookSecret && isWebhookCall && !allowUnauth) {
+  return [{
+    json: {
+      success: false,
+      isError: true,
+      errorType: 'UNAUTHORIZED',
+      httpStatus: 401,
+      skill,
+      issueKey,
+      error: 'Unauthorized: N8N_WEBHOOK_SECRET is required for webhook execution',
+      slackNotifyPayload: null
+    }
+  }];
+}
+
 if (webhookSecret) {
   const reqHeaders = rawFirst.headers || {};
-  const headerSecret = String(reqHeaders['x-n8n-webhook-secret'] || '').trim();
+  const headerSecret = String(
+    Object.entries(reqHeaders).find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1] || ''
+  ).trim();
   const sig = String(query.sig || rawFirst.sig || '').trim();
-  const expectedSig = crypto.createHmac('sha256', String(webhookSecret)).update(`${skill}:${issueKey}`).digest('hex').slice(0, 24);
-  const sigOk = sig.length === expectedSig.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig));
+  const tsRaw = String(query.ts || rawFirst.ts || '').trim();
+  let sigOk = false;
+  if (tsRaw) {
+    const tsNum = Number(tsRaw);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (Number.isFinite(tsNum) && Math.abs(nowSec - tsNum) <= actionLinkTtlSec) {
+      const expectedTsSig = crypto.createHmac('sha256', String(webhookSecret)).update(`${skill}:${issueKey}:${tsRaw}`).digest('hex').slice(0, 24);
+      sigOk = sig.length === expectedTsSig.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedTsSig));
+    }
+  }
   const hdrOk = headerSecret.length === String(webhookSecret).trim().length &&
     crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(String(webhookSecret).trim()));
   if (!sigOk && !hdrOk) {
@@ -69,21 +100,21 @@ if (webhookSecret) {
       json: {
         success: false,
         isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
         skill,
         issueKey,
         error: 'Unauthorized: invalid webhook signature',
-        slackNotifyPayload: {
-          text: `⚠️ *Từ chối thực thi*\nLý do: Thiếu chữ ký xác thực hợp lệ cho yêu cầu *${issueKey}*.`,
-          ...(threadTs ? { thread_ts: threadTs } : {})
-        }
+        slackNotifyPayload: null
       }
     }];
   }
 }
 
 function buildActionLink(targetSkill, targetKey, labelText) {
+  const ts = Math.floor(Date.now() / 1000);
   const sigPart = webhookSecret
-    ? `&sig=${crypto.createHmac('sha256', String(webhookSecret)).update(`${targetSkill}:${targetKey}`).digest('hex').slice(0, 24)}`
+    ? `&ts=${ts}&sig=${crypto.createHmac('sha256', String(webhookSecret)).update(`${targetSkill}:${targetKey}:${ts}`).digest('hex').slice(0, 24)}`
     : '';
   return `<${webhookBase}?skill=${targetSkill}&issueKey=${targetKey}${threadQuery}${sigPart}|${labelText}>`;
 }

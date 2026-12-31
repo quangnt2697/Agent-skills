@@ -35,7 +35,7 @@ else
     echo "✅ Colima ($(colima version | head -n 1)), Docker CLI và Docker Compose đã sẵn sàng."
 fi
 
-# 4. Tạo .env nếu chưa có
+# 4. Tạo .env và .env.n8n nếu chưa có
 if [ ! -f .env ]; then
     if [ -f .env.example ]; then
         echo "📄 Tạo file .env từ .env.example..."
@@ -45,6 +45,9 @@ if [ ! -f .env ]; then
     fi
 else
     echo "✅ File .env đã tồn tại."
+fi
+if [ -f .env ]; then
+    node scripts/setup/split-n8n-env.js
 fi
 
 # 5. Cài đặt các thư viện npm
@@ -72,8 +75,8 @@ mkdir -p config
 [ -f config/projects.json ] || [ -f projects.json ] || { [ -f config/projects.json.example ] && cp config/projects.json.example config/projects.json && echo "📄 Tạo config/projects.json từ mẫu."; }
 [ -f config/sm-config.yaml ] || [ -f sm-config.yaml ] || { [ -f config/sm-config.example.yaml ] && cp config/sm-config.example.yaml config/sm-config.yaml && echo "📄 Tạo config/sm-config.yaml từ mẫu."; }
 
-# 6. Khởi động Colima + n8n Container & Nạp + Kích hoạt (active = 1) toàn bộ 19 Workflows
-echo "⚙️ Đang khởi tạo Colima VM, container agent-skills-n8n và nạp 19 Workflows..."
+# 6. Khởi động Colima + n8n Container & Nạp + Kích hoạt toàn bộ 17 Workflows
+echo "⚙️ Đang khởi tạo Colima VM, container agent-skills-n8n và nạp 17 Workflows..."
 npm run n8n:setup
 
 # 7. Cài đặt agent-skills cho Google Antigravity IDE / Gemini CLI (~/.gemini/config/)

@@ -19,10 +19,47 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const firstInput = (typeof $input !== 'undefined' && typeof $input.first === 'function') ? $input.first() : null;
 const rawFirst = (firstInput && firstInput.json) || {};
 const bodyFirst = rawFirst.body || rawFirst;
+
+let isWebhookCall = false;
+let webhookHeaders = rawFirst.headers || {};
+try {
+  if (typeof $ !== 'undefined') {
+    const wh = $('Webhook Trigger (jira-ready-to-test)').first();
+    if (wh && wh.json && (wh.json.headers || wh.json.body || wh.json.query)) {
+      isWebhookCall = true;
+      if (wh.json.headers) webhookHeaders = wh.json.headers;
+    }
+  }
+} catch (_) {}
+if (!isWebhookCall && rawFirst.headers) isWebhookCall = true;
+const webhookSecret = String((typeof $env !== 'undefined' && $env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String((typeof $env !== 'undefined' && $env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (isWebhookCall) {
+  const headerVal = Object.entries(webhookHeaders || {})
+    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+  const provided = String(headerVal || '').trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
+    return [{
+      json: {
+        isReadyToTest: false,
+        ignored: false,
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+        reportText: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.'
+      }
+    }];
+  }
+}
 
 let procCwd = '';
 try {
