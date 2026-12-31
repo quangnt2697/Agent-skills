@@ -36,20 +36,20 @@ Các workflow n8n được lưu trữ mẫu tại thư mục `n8n-workflows/`. K
 | `/webhook/confluence-doc` | `POST` | BA/PO | Bóc tách Confluence Storage XHTML sang Markdown tinh gọn | `{"pageUrlOrId": "..."}` | `{"title", "version", "markdownContent", "stats"}` |
 | `/webhook/securities-fixture` | `POST` | QA | Lấy Test Fixtures chứng khoán 4 sàn từ security_definition_v3 | `{}` | `{"auth", "segments": {derivatives, hose, upcom, hnx}, "sampleOrders"}` |
 | `/webhook/web-ui-locator-discovery` | `POST` | QA | Khám phá locator Web UI thật: probe URL, login thật, dump DOM | `{"issueKey": "STK-201", "targetPage": "order"}` | `{"success", "loginSuccess", "locatorCount", "outputFile", "login_locators", "page_locators"}` |
-| `/webhook/squash-batch` | `POST` | QA | Đẩy hàng loạt Test Cases & Gherkin lên Squash TM | `{"baseUrl", "apiToken", "folderId", "testCases": [...]}` | `{"status": "success", "importedCount": 15}` |
-| `/webhook/qa-run-test` | `POST` | QA | Kích hoạt bộ test chạy ngầm (Non-blocking) | `{"issueKey": "...", "testCommand": "pytest ..."}` | `{"jobId": "...", "status": "queued"}` |
+| `/webhook/squash-batch` | `POST` | QA | Đẩy kịch bản Gherkin/Test Cases lên Squash TM (`SQUASH_BASE_URL` & `SQUASH_API_TOKEN` ép từ `$env`) | `{"issueKey": "G3PTP-17396", "project": "..."}` *(legacy: `{"folderId", "testCases": [...]}`)* | `{"success", "reportText", "syncMeta"}` |
+| `/webhook/qa-run-test` | `POST` | QA | Kích hoạt chạy bộ test (sync hoặc async qua Host Bridge) | `{"issueKey": "...", "async": true}` | `{"runId": "...", "status": "RUNNING", "verdict": "..."}` |
 | `/webhook/jira-ready-to-test` | `POST` | QA / Fast-Path | Nhận Webhook Jira chuyển trạng thái Ready to Test, trả kết quả kiểm tra test artifacts | `{"issue": {...}, "changelog": {...}}` | `{"isReadyToTest", "gherkinBadge", "autoScriptBadge", "suggestedCommand"}` |
 | `/webhook/cr-diff-clean` | `POST` | Code Reviewer | Lọc bỏ lockfiles, minified bundle, phân tầng git diff | `{"rawDiff": "..."}` | `{"summary", "categorizedFiles", "cleanedDiffText"}` |
 | `/webhook/security-scan` | `POST` | Security | Quét ngầm npm audit và rà soát secrets rò rỉ | `{"projectPath": "..."}` | `{"securityStatus", "vulnerabilities", "scorecardMarkdown"}` |
 | `/webhook/securities-rule-matrix` | `POST` | QA | Lấy ma trận loại lệnh hợp lệ và bảng Examples tham số hóa đa sàn | `{"marketId": "STO", "boardId": "G1", "symbol": "SSI", "adminStatus": "CR"}` | `{"allowedOrders", "disallowedOrders", "isMtlFiltered", "multiSymbolExamples"}` |
 | `/webhook/qa-domain-lint` | `POST` | QA | Kiểm định kịch bản Gherkin (.feature) tuân thủ quy tắc nghiệp vụ chứng khoán | `{"issueKey": "STK-100", "gherkinContent": "..."}` | `{"valid", "errorCount", "errors", "warnings", "checkedRules"}` |
-| `/webhook/metabase-query` | `POST` | Data / All | Thực thi query SQL lên Metabase TimescaleDB UAT | `{"databaseId": 2, "sql": "..."}` | `{"rows": [...], "rowCount": 10}` |
+| `/webhook/metabase-query` | `POST` | Data / All | Thực thi query SQL Read-Only lên Metabase TimescaleDB UAT | `{"db": "timescale", "sql": "..."}` | `{"data": [...], "columns": [...], "rowCount": 10, "sql": "...", "reportText": "..."}` |
 | `/webhook/securities-domain-engine` | `POST` | QA | Tra cứu ma trận loại lệnh hợp lệ/bị cấm theo sàn, phiên, cờ SI (`getRuleMatrix`) | `{"action": "getRuleMatrix", "marketId": "STO", "boardId": "G1", "symbol": "SSI", "adminStatus": "CR"}` | `{"allowedOrders", "disallowedOrders", "isMtlFiltered", "multiSymbolExamples"}` |
 | `/webhook/workspace-resolve` | `POST` | Core / All | Phân giải đường dẫn workspace cục bộ của issue hoặc sprint | `{"issueKey": "STK-100"}` | `{"issueKey", "workspacePath", "exists"}` |
 | `/webhook/repo-sync` | `POST` | Ops / All | Kích hoạt đồng bộ mã nguồn các repo nội bộ qua Host Bridge | `{}` | `{"success", "summary"}` |
 | `/webhook/sm-standup` | `POST` | Scrum Master | Lấy báo cáo Standup tiến độ Sprint để lưu file trace/ | `{}` | `{"reportText", "totalIssues", "stuckCount"}` |
 | `/webhook/jira-my-tasks-poll` | `POST` | All | Kích hoạt quét thủ công các task Jira được phân công cho người dùng | `{}` | `{"polled": true, "count": 2}` |
-| `/webhook/agent-trigger-skill` | `GET/POST` | All | Nhận action link click từ Slack, tự đóng tab trình duyệt, kích hoạt skill và gửi kết quả/lỗi về Slack | `{"skill": "ba-spec", "issueKey": "G3PTP-17396"}` | `HTML auto-close tab (200 OK)` |
+| `/webhook/agent-trigger-skill` | `GET` | All | Nhận action link click từ Slack (có `ts` + `sig` HMAC), tự đóng tab trình duyệt, kích hoạt skill và gửi kết quả/lỗi về Slack | `?skill=ba-spec&issueKey=G3PTP-17396&ts=...&sig=...` | `HTML auto-close tab (200 OK)` |
 
 ---
 
@@ -109,7 +109,7 @@ Các workflow n8n được lưu trữ mẫu tại thư mục `n8n-workflows/`. K
   // fixtures.segments.hose -> SHB (bước giá 50đ, lô 100)
   // fixtures.segments.upcom -> OIL (biên độ 15%, bước giá 100đ)
   // fixtures.segments.hnx -> SHS (biên độ 10%, bước giá 100đ)
-  // fixtures.auth -> Nạp sẵn API_KEY và API_SECRET từ .env!
+  // fixtures.auth -> Metadata trạng thái cấu hình (hasApiKey/hasApiSecret — không trả raw secret!)
   ```
 - **Fast-Path Khám phá Locator Web UI (`discoverWebUILocators`):**
   Trong bước thiết kế Page Object cho Web UI (`qa-auto-design`):
@@ -167,13 +167,17 @@ Hệ thống vận hành theo cơ chế **Fast-Path cục bộ kết hợp Lịc
 Do container `agent-skills-n8n` và OS Sandbox của AI Agent không có sẵn Chromium/Playwright hoặc quyền truy cập repo Host ngoài `/workspace`, hệ thống triển khai **Host Runner Bridge** (`scripts/lib/host-bridge.js`) chạy cục bộ trên máy macOS Host:
 
 - **Xác thực & Bảo mật:** Bắt buộc header `x-bridge-token` (token 32-byte lưu `mode 0600` tại `.n8n-data/host-bridge-token`), kiểm tra `Host` header chống DNS rebinding (`HOST_BRIDGE_ALLOWED_HOSTS`), dùng `execFile` (không mở shell) và khóa đường dẫn ghi trong `workspace/`. Chi tiết tại [`security-assurance-case.md`](security-assurance-case.md).
-- **Các Endpoint Chuẩn:**
-  - `GET /health` — Kiểm tra trạng thái sống của Host Bridge.
-  - `POST /run-pytest` — Chạy Pytest/Playwright trên Host và trả log 100%.
+- **Các Endpoint Chuẩn (11 endpoints):**
+  - `GET /health` — Kiểm tra trạng thái sống của Host Bridge (`?verbose=1` kèm token trả chi tiết).
+  - `POST /run-pytest` — Chạy Pytest/Playwright trên Host (sync/async) và trả log 100%.
+  - `GET /run-status` — Truy vấn trạng thái job async theo `runId` hoặc `issueKey`.
+  - `POST /run-cancel` — Hủy job async đang chạy (leo thang `SIGINT → SIGTERM → SIGKILL` + giải phóng lock).
   - `POST /squash-push` — Ủy quyền thực thi `squash-push.sh`.
   - `POST /discover-web-locators` — Mở Playwright `HEADLESS=true` trên Host để login và dump DOM/locators mà không cần quyền Full Access.
   - `POST /agent-browser` — Ủy quyền chạy `agent-browser` CLI theo allowlist action.
   - `POST /web-vitals` — Đo Core Web Vitals trên máy Host.
+  - `POST /render-html` — Render file HTML mockup/sơ đồ sang ảnh PNG Retina 2x trên Host.
+  - `POST /capture-asis-dom` — Chụp DOM + ảnh màn hình AS-IS cho `ba-design-mockup`.
   - `POST /repo-sync` — Chạy `scripts/sync/repo-sync.js` (mặc định remote-mirror toàn bộ nhánh local, chặn `force: true`) cho cron hàng ngày và webhook đồng bộ.
 - **Chứng chỉ CA Doanh Nghiệp (`NODE_EXTRA_CA_CERTS`):** `npm run n8n:setup` trích xuất Root CA từ macOS Keychain vào `.n8n-data/corporate-ca.pem` (mount vào `/home/node/.n8n/corporate-ca.pem` trong `docker-compose.yml`). Helper `scripts/lib/n8n-node-env.cjs` tự động truyền `NODE_EXTRA_CA_CERTS` sang các tiến trình Node con của n8n task-runner (ví dụ upload attachment & giải Media UUID lên Jira ADF).
 

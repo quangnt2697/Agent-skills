@@ -1,6 +1,6 @@
 # Hướng Dẫn Tạo Plugin & Kỹ Năng Mới Theo Chuẩn Progressive Disclosure
 
-Tất cả quy trình tuân thủ nghiêm ngặt kiến trúc **Progressive Disclosure (Lazy Loading 3 tầng)** và **10 cổng kiểm định tự động (`npm test`)** nhằm tối ưu hóa chi phí token, giảm độ trễ và triệt tiêu ảo giác (Anti-Hallucination).
+Tất cả quy trình tuân thủ nghiêm ngặt kiến trúc **Progressive Disclosure (Lazy Loading 3 tầng)** và **11 cổng kiểm định tự động (`npm test`)** nhằm tối ưu hóa chi phí token, giảm độ trễ và triệt tiêu ảo giác (Anti-Hallucination).
 
 ---
 
@@ -199,8 +199,8 @@ npm run build
    ```
 2. **Cập nhật các tài liệu chỉ mục của dự án:**
    - Cập nhật danh sách và số lượng skills trong [CATALOG.md](../../CATALOG.md), [AGENTS.md](../../AGENTS.md), [README.md](../../README.md) và [CLAUDE.md](../../CLAUDE.md).
-3. **Chạy toàn bộ 10 cổng kiểm định tự động + Unit Tests + Evals:**
+3. **Chạy toàn bộ 11 cổng kiểm định tự động + Unit Tests + Evals:**
    ```bash
    npm test
    ```
-   Tất cả 10 cổng validators (`skills`, `commands`, `scope`, `versions`, `links`, `refs`, `paths`, `icons`, `nodes`, `tokens`), bộ unit tests và ngưỡng `trigger rank-1 rate ≥ 90%` đều phải báo **PASSED** trước khi commit và merge.
+   Tất cả 11 cổng validators (`skills`, `commands`, `scope`, `versions`, `links`, `refs`, `paths`, `icons`, `nodes`, `tokens`, `env`), bộ unit tests và ngưỡng `trigger rank-1 rate ≥ 90%` đều phải báo **PASSED** trước khi commit và merge.

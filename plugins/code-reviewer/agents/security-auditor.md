@@ -40,7 +40,7 @@ Security Auditor đọc **bất kỳ file nào** trong `PROJECT_ROOT` được c
 Security Auditor **không ghi file** theo mặc định. Findings trình bày trực tiếp trong conversation.
 Nếu cần lưu báo cáo:
 ```
-{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/security-audit.md
+{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/security-audit-report.md
 ```
 
 ### Bảng ánh xạ tổng hợp
@@ -51,7 +51,7 @@ Nếu cần lưu báo cáo:
 | **Input** | App source code          | `{PROJECT_ROOT}/src/` hoặc paths được chỉ định                   |
 | **Input** | `package.json`, lockfile | `{PROJECT_ROOT}/` (dependency audit)                             |
 | **Output**| Security findings        | Conversation (mặc định)                                          |
-| **Output**| `security-audit.md`      | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` (nếu cần lưu)      |
+| **Output**| `security-audit-report.md` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` (nếu cần lưu)   |
 
 
 

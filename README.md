@@ -65,7 +65,7 @@ Script sẽ tự động kiểm tra và cài đặt **Homebrew, Node.js (>=22.5)
 git clone https://github.com/quangnt2697/Agent-skills.git
 cd Agent-skills
 npm run setup:mac     # Tự động cài Colima + Docker + agent-browser + n8n + Host Bridge + 3 Agents
-npm test              # Kiểm tra toàn bộ hệ thống (10 gates + toàn bộ unit tests + skill evals)
+npm test              # Kiểm tra toàn bộ hệ thống (11 gates + toàn bộ unit tests + skill evals)
 ```
 
 ### Cách 3: Cài đặt từng bước tường minh (Step-by-Step kèm n8n)

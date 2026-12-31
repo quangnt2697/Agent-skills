@@ -41,7 +41,7 @@ Cấu phẫu chi tiết của một kỹ năng (`SKILL.md`). Bắt buộc đọc
 - Nguyên tắc tiết kiệm ngữ cảnh (Context Efficiency) và chống ngụy biện (Anti-rationalization).
 
 ### [guides/create-new-plugin.md](guides/create-new-plugin.md)
-Quy trình chuẩn 5 bước (SOP) để khởi tạo một Plugin mới, định nghĩa Persona, viết `SKILL.md`, biên dịch lệnh `.toml` & `agents/openai.yaml` qua `npm run build`, viết bộ test `evals/cases/*.json` và vượt qua 10 cổng kiểm định `npm test`.
+Quy trình chuẩn 5 bước (SOP) để khởi tạo một Plugin mới, định nghĩa Persona, viết `SKILL.md`, biên dịch lệnh `.toml` & `agents/openai.yaml` qua `npm run build`, viết bộ test `evals/cases/*.json` và vượt qua 11 cổng kiểm định `npm test`.
 
 ### [guides/definition-of-done.md](guides/definition-of-done.md)
 Tiêu chuẩn Hoàn thành (Definition of Done) cố định toàn dự án đối với mọi bản bàn giao: Tính đúng đắn, Chất lượng mã nguồn, Tính tích hợp, Tài liệu hóa và Sẵn sàng triển khai.
@@ -93,5 +93,5 @@ Hướng dẫn cài đặt, vận hành và xử lý sự cố **Discord Support
 - [../CLAUDE.md](../CLAUDE.md) — Chỉ dẫn dự án và các bất biến kiến trúc dành cho Agent.
 - [../.agents/rules/data-tracking-guidelines.md](../.agents/rules/data-tracking-guidelines.md) — Quy tắc cốt lõi & định tuyến cho task Data Tracking / Metric / Analytics.
 - [../references/data-analytics-guidelines.md](../references/data-analytics-guidelines.md) — Cẩm nang on-demand: thuật ngữ, thiết kế metric/KR, Probe Analysis, A/B test, chọn biểu đồ, Research Template.
-- [../CONTRIBUTING.md](../CONTRIBUTING.md) — Hướng dẫn đóng góp và 10 cổng kiểm định tự động (`npm test`).
+- [../CONTRIBUTING.md](../CONTRIBUTING.md) — Hướng dẫn đóng góp và 11 cổng kiểm định tự động (`npm test`).
 - [../README.md](../README.md) — Tổng quan kho lưu trữ và bắt đầu nhanh.

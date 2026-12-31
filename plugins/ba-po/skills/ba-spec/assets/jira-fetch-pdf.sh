@@ -212,12 +212,9 @@ echo "📎 BƯỚC 3: Tải file đính kèm"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 ATTACHMENT_COUNT=$(echo "$ISSUE_JSON" | jq '.fields.attachment | length')
-ATTACHMENT_FILES="[]"
 
 if [[ "$ATTACHMENT_COUNT" -gt 0 ]]; then
     log_info "Tìm thấy ${ATTACHMENT_COUNT} file đính kèm"
-
-    ATTACHMENT_FILES=$(echo "$ISSUE_JSON" | jq '[.fields.attachment[] | {name: .filename, url: .content, size: .size, mimeType: .mimeType}]')
 
     INDEX=1
     echo "$ISSUE_JSON" | jq -r '.fields.attachment[] | "\(.content)\t\(.filename)"' | while IFS=$'\t' read -r URL FILENAME; do

@@ -237,8 +237,9 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 
 | Lệnh / Tiện ích | Cú pháp | Mục đích |
 |---|---|---|
-| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 10 cổng validators + 50 unit test suites (382 tests) + 164 trigger evals & 47 behavioral evals |
-| **Chạy Validators (Lint)** | `npm run lint` hoặc `npm run validate` | Chạy lần lượt cả 10 script kiểm định chất lượng bên dưới |
+| **Pipeline Kiểm định Toàn diện** | `npm test` | Chạy toàn bộ 11 cổng validators + 54 unit test suites (438 tests) + 164 trigger evals & 47 behavioral evals |
+| **Kiểm tra Môi trường 1 Lệnh** | `npm run doctor` | Kiểm tra Node, `jq`, `.venv`, `.env`/`.env.n8n`, Host Bridge, n8n và tích hợp 3 agents (`--offline`, `--json`) |
+| **Chạy Validators (Lint)** | `npm run lint` hoặc `npm run validate` | Chạy lần lượt cả 11 script kiểm định chất lượng bên dưới |
 | ↳ *Gate 1: Skills Structure* | `npm run validate:skills` | Kiểm định cấu trúc SKILL.md, frontmatter YAML và từ khóa kích hoạt |
 | ↳ *Gate 2: Command Parity* | `npm run validate:commands` | Kiểm định đồng bộ giữa commands TOML và Markdown |
 | ↳ *Gate 3: Scope Guard* | `npm run validate:scope` | Kiểm tra ranh giới phạm vi và ngăn ngừa scope creep |
@@ -249,13 +250,14 @@ Nằm tại `.agents/rules/` và được kích hoạt tự động 100% (**Alwa
 | ↳ *Gate 8: Icons Gallery* | `npm run validate:icons` | Kiểm tra thư viện icon Lucide phục vụ sơ đồ flowchart |
 | ↳ *Gate 9: n8n Node Sync* | `npm run validate:nodes` | Kiểm định đồng bộ mã JavaScript với file JSON workflow n8n |
 | ↳ *Gate 10: Token Budget* | `npm run validate:tokens` | Kiểm định độ dài & ngân sách token cho 32 file `SKILL.md` |
+| ↳ *Gate 11: Env Integrity* | `npm run validate:env` | Kiểm định biến môi trường active trong `.env.example` (chống biến chết/trùng, tôn trọng biến reserved) |
 | **Lưu Trữ Workspace Issue** | `npm run workspace:archive` | Đóng gói nén thư mục `workspace/issues/` phục vụ lưu trữ |
 | **So sánh Checkpoint Diff** | `npm run checkpoint:diff` | So sánh biến động file `workspace/` so với snapshot gần nhất |
 | **Cài đặt cho Antigravity / Gemini CLI** | `npm run setup:agy` / `npm run unlink:agy` | Đồng bộ hoặc gỡ bỏ 6 plugins & rules vào `~/.gemini/config/` |
 | **Cài đặt cho Claude Code** | `npm run setup:claude` / `npm run unlink:claude` | Tạo hoặc gỡ bỏ symlink `agent-skills` vào `~/.claude/` |
 | **Cài đặt cho OpenAI Codex** | `npm run setup:codex` / `npm run unlink:codex` | Tạo hoặc gỡ bỏ 32 skill symlinks vào `~/.codex/skills/` |
 | **Đóng gói cho ChatGPT** | `npm run chatgpt:export` | Xuất 7 file tri thức chuẩn hóa vào `dist/chatgpt/` cho ChatGPT Projects / Custom GPTs |
-| **Export Plugin Độc lập** | `npm run plugin:export -- -p <name> [--tar]` | Đóng gói 1 plugin thành thư mục độc lập hoặc file `.tgz` |
+| **Export Plugin Độc lập** | `npm run plugin:export -- -p <name> [--tar]` | Đóng gói 1 plugin thành thư mục độc lập hoặc file `.tar.gz` |
 | **Quét UI Design System** | `npm run scan:ui-components` | Quét UI components từ web/mobile trading sang dictionary |
 | **Quản Lý Máy Ảo Colima** | `npm run colima:start` / `:status` / `:stop` | Khởi động/kiểm tra/dừng máy ảo Colima (2 CPU, 2GB RAM) |
 | **Quản Lý Host Runner Bridge** | `npm run bridge:start` / `:status` / `:stop` | Khởi động, kiểm tra hoặc dừng Host Runner Bridge (`127.0.0.1:5680`) |

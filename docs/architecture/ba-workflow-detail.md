@@ -56,7 +56,7 @@
 → Phase 4: Push to Jira (update description ADF kèm inline media, KHÔNG comment/label) & xuất testability-manifest.json
 ```
 
-**Focus:** Clarity & Detail (mài giũa ý tưởng thành spec 6 mục rõ ràng, kèm mockup trung thực cao ≥90% và testability manifest)
+**Focus:** Clarity & Detail (mài giũa ý tưởng thành spec 5 mục rõ ràng, kèm mockup trung thực cao ≥90% và testability manifest)
 
 **Output:** 
 - Local: `workspace/issues/{issueKey}/spec/refined.md`, `testability-manifest.json`, `spec/diagrams/mockup-*.png`, `spec/asis-inventory.*`

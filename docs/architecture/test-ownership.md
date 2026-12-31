@@ -1,7 +1,7 @@
 # Phân Quyền Sở Hữu Kiểm Thử & Đánh Giá Chất Lượng (Test Ownership)
 
 > Tài liệu tham chiếu kèm ví dụ minh họa. Bảng tổng kết ma trận trách nhiệm nằm ở
-> [AGENTS.md](../../AGENTS.md#ma-trận-trách-nhiệm-responsibility-matrix). File này giải thích chi tiết ranh giới giữa đội phát triển (DEV trên repo microservice) và các Personas tự động hóa trên nhánh `main` (**QA/SDET**, **Code Reviewer**, **Security Auditor**, **Web Performance Auditor**).
+> [AGENTS.md](../../AGENTS.md#2-quyền-hạn--ranh-giới-permission-tiers). File này giải thích chi tiết ranh giới giữa đội phát triển (DEV trên repo microservice) và các Personas tự động hóa trên nhánh `main` (**QA/SDET**, **Code Reviewer**, **Security Auditor**, **Web Performance Auditor**).
 
 ### Unit Test: Thuộc DEV
 

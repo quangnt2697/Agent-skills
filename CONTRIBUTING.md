@@ -72,7 +72,7 @@ Mọi đóng góp Plugin và Skill mới **BẮT BUỘC** tuân thủ kiến tr�
 
 ---
 
-## 3. Hệ Thống 10 Cổng Kiểm Định Tự Động (Validation Gates)
+## 3. Hệ Thống 11 Cổng Kiểm Định Tự Động (Validation Gates)
 
 Trước khi tạo Merge Request hoặc merge vào `main`, lệnh `npm test` (bao gồm `npm run validate`, `npm run test:unit`, `npm run evals`) **BẮT BUỘC PASS 100%**:
 
@@ -81,13 +81,14 @@ Trước khi tạo Merge Request hoặc merge vào `main`, lệnh `npm test` (ba
 | `npm run validate:skills` | **Gate 1: Skills Structure** | Đủ frontmatter (`name`, `description` chứa điều kiện kích hoạt `"Dùng khi..."`), đủ section `Grounding` & `Input Bắt Buộc`, không vượt giới hạn dòng. |
 | `npm run validate:commands` | **Gate 2: Command Parity** | Đồng bộ 1-1 giữa `commands/*.toml` và `.claude/commands/*.md`. |
 | `npm run validate:scope` | **Gate 3: Scope Guard** | Kiểm tra ranh giới phạm vi, ngăn ngừa scope creep và lệnh không được phép. |
-| `npm run validate:versions` | **Gate 4: Version Manifests** | Nhất quán phiên bản giữa `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` và `.agents/plugins/marketplace.json` (22 manifests). |
+| `npm run validate:versions` | **Gate 4: Version Manifests** | Nhất quán phiên bản giữa `package.json`, `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` và `.agents/plugins/marketplace.json` (23 manifests). |
 | `npm run validate:links` | **Gate 5: Relative Links** | Không có markdown link tương đối nào bị gãy (broken links) trong các skills. |
 | `npm run validate:refs` | **Gate 6: Script & Asset Refs** | Mọi đường dẫn gọi script/template/checklist trong `SKILL.md` đều tồn tại thực tế. |
 | `npm run validate:paths` | **Gate 7: Canonical Workspace** | Mọi đường dẫn output tuân thủ đúng 5 thư mục chuẩn `workspace/issues/{issueKey}/{source,spec,tech,test,trace}/`. |
 | `npm run validate:icons` | **Gate 8: Icons Gallery** | Các icon sử dụng trong sơ đồ `ba-design-flowchart` hợp lệ theo thư viện chuẩn. |
 | `npm run validate:nodes` | **Gate 9: n8n Node Sync** | Code JS trong `scripts/n8n-nodes/` khớp 100% với các node trong `n8n-workflows/`. |
 | `npm run validate:tokens` | **Gate 10: Token Budget** | Dung lượng token của từng file `SKILL.md` nằm trong ngưỡng ngân sách cho phép (<= 180 dòng). |
+| `npm run validate:env` | **Gate 11: Env Integrity** | Biến active trong `.env.example` đều có tham chiếu code thực tế (hoặc nằm trong danh sách reserved) và không trùng tên. |
 | `npm run test:unit` | **Unit Test Suite** | 100% unit tests (`scripts/tests/*-test.js`) pass, 0 fail. |
 | `npm run evals` | **Skill Evals Benchmark** | 100% case checks pass, **Trigger Rank-1 Rate ≥ 90%**. |
 

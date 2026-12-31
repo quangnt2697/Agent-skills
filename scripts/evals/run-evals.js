@@ -443,15 +443,16 @@ function runDeterministic(minRank1) {
 
 // ---------- tier 3 (opt-in, via claude -p) ----------
 
-function materializeWorkspace(ev) {
+function materializeWorkspace(ev, { fixturesDir = FIXTURES_DIR } = {}) {
   // Fresh throwaway project dir per eval; fixtures (if any) copied in so the
   // agent has real code to operate on rather than describing what it would do.
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-eval-'));
   const setupDirs = new Set();
   for (const rel of ev.files || []) {
-    const src = resolveFixturePath(FIXTURES_DIR, rel);
+    const src = resolveFixturePath(fixturesDir, rel);
     if (!fs.existsSync(src)) {
-      throw new Error(`fixture listed in files[] not found: evals/fixtures/${rel}`);
+      const displayPath = fixturesDir === FIXTURES_DIR ? `evals/fixtures/${rel}` : src;
+      throw new Error(`fixture listed in files[] not found: ${displayPath}`);
     }
     const dest = resolveFixturePath(workspace, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });

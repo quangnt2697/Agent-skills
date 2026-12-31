@@ -10,7 +10,7 @@ Thư mục `scripts/` chứa toàn bộ các công cụ dòng lệnh (CLI), kị
 scripts/
 ├── README.md                 # Tài liệu tổng quan cấu trúc & hướng dẫn sử dụng scripts
 │
-├── tests/                    # Toàn bộ Unit Test Suite (53 file test suites, 434 test cases)
+├── tests/                    # Toàn bộ Unit Test Suite (54 file test suites, 438 test cases)
 │   ├── antigravity-hooks-test.js    # Kiểm thử hooks tích hợp Antigravity/Gemini
 │   ├── archive-issues-test.js       # Kiểm thử lưu trữ archive workspace issue
 │   ├── ba-design-mockup-test.js     # Kiểm thử engine dựng mockup giao diện
@@ -63,9 +63,10 @@ scripts/
 │   ├── validate-versions-test.js    # Kiểm thử tính nhất quán phiên bản manifests
 │   ├── wave2-reliability-test.js    # Kiểm thử hồi quy Wave 2 (hooks, validators, squash-push, export-plugin, runtime)
 │   ├── wave2-remaining-test.js      # Kiểm thử hồi quy các hạng mục Wave 2 còn lại (Discord, n8n secrets, QA assets, package)
-│   └── wave3-architecture-and-runtime-test.js # Kiểm thử hồi quy Wave 3 (SQLite pool, n8n nodes/timeouts, Host Bridge modular, validators, QA Python)
+│   ├── wave3-architecture-and-runtime-test.js # Kiểm thử hồi quy Wave 3 (SQLite pool, n8n nodes/timeouts, Host Bridge modular, validators, QA Python)
+│   └── wave4-hygiene-and-dx-test.js # Kiểm thử hồi quy Wave 4 (doctor, validate-env, dead code/hooks, db-recon --prod, Docs SSoT)
 │
-├── validators/               # Bộ công cụ kiểm định chất lượng & tính toàn vẹn (10 CI/CD Gates + Domain Validators)
+├── validators/               # Bộ công cụ kiểm định chất lượng & tính toàn vẹn (11 Validation Gates + Domain Validators)
 │   ├── validate-skills.js           # Gate 1: Kiểm tra cấu trúc SKILL.md, frontmatter, keywords
 │   ├── validate-commands.js         # Gate 2: Kiểm định đồng bộ giữa TOML và Markdown commands
 │   ├── validate-scope.js            # Gate 3: Kiểm tra ranh giới sửa đổi source code theo tier
@@ -74,6 +75,7 @@ scripts/
 │   ├── validate-code-refs.js        # Gate 6: Kiểm tra tính tồn tại của code references
 │   ├── validate-artifact-paths.js   # Gate 7: Kiểm tra quy chuẩn đường dẫn workspace/issues/{issueKey}/
 │   ├── validate-skill-tokens.js     # Gate 10: Kiểm định độ dài & ngân sách token cho 32 SKILL.md
+│   ├── validate-env.js              # Gate 11: Kiểm định biến môi trường active trong .env.example (chống biến chết/trùng)
 │   ├── validate-ba-refine.js        # Domain Gate: Kiểm định đặc tả ba-refine chuẩn 5 phần
 │   ├── validate-review-diff-lines.js# Domain Gate: Xác minh mọi line citation trong code review tồn tại trong git diff
 │   ├── validate-security-audit.js   # Domain Gate: Kiểm định JSON Schema 6 pha security audit & chặn rò rỉ secret thô
@@ -87,6 +89,7 @@ scripts/
 │
 ├── setup/                    # Bộ cài đặt môi trường & liên kết theo từng AI Agent
 │   ├── setup-mac.sh                 # Script bootstrap môi trường macOS (Homebrew, Node.js, Colima, Docker, Agents)
+│   ├── doctor.js                    # Kiểm tra sức khỏe toàn diện môi trường cá nhân (Node, jq, venv, .env, Bridge, n8n, hooks)
 │   ├── setup-agy.js                 # Cài đặt / gỡ bỏ plugins & rules cho Google Antigravity IDE / Gemini CLI (~/.gemini/config/)
 │   ├── setup-claude.js              # Cài đặt / gỡ bỏ symlink agent-skills cho Claude Code (~/.claude/)
 │   ├── setup-codex.js               # Cài đặt / gỡ bỏ symlink 32 skills cho OpenAI Codex CLI / App (~/.codex/)
@@ -150,16 +153,17 @@ scripts/
 
 ---
 
-## 🚀 Toàn Bộ 64 Lệnh NPM Được Hỗ Trợ
+## 🚀 Toàn Bộ 66 Lệnh NPM Được Hỗ Trợ
 
 ### 1. Kiểm định Chất lượng & Kiểm thử (Validation & Testing)
 
 | Lệnh | Mô Tả | Script / Công Cụ Thực Thi |
 |---|---|---|
-| `npm test` | Chạy toàn bộ pipeline: 10 validators + 53 unit test suites (434 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm test` | Chạy toàn bộ pipeline: 11 validators + 54 unit test suites (438 tests) + evals | `npm run validate && npm run test:unit && npm run evals` |
+| `npm run doctor` | Kiểm tra sức khỏe môi trường 1 lệnh (Node, jq, venv, `.env`/`.env.n8n`, Bridge, n8n, hooks) | `node scripts/setup/doctor.js` |
 | `npm run lint` | Alias của `npm run validate` | `npm run validate` |
 | `npm run build` | Build thủ công commands & Codex metadata (không còn tự ghi đè trong `pretest`) | `node scripts/setup/build-commands.js && node scripts/setup/build-codex-metadata.js` |
-| `npm run validate` | Chạy toàn bộ 10 cổng kiểm định hệ thống | Cả 10 script kiểm định dưới đây |
+| `npm run validate` | Chạy toàn bộ 11 cổng kiểm định hệ thống | Cả 11 script kiểm định dưới đây |
 | `npm run validate:skills` | Gate 1: Kiểm định cấu trúc SKILL.md, frontmatter, trigger keywords | `node scripts/validators/validate-skills.js` |
 | `npm run validate:commands` | Gate 2: Kiểm định đồng bộ giữa TOML, Markdown commands và Codex `openai.yaml` (`--check`) | `node scripts/validators/validate-commands.js && node scripts/setup/build-commands.js --check && node scripts/setup/build-codex-metadata.js --check` |
 | `npm run validate:scope` | Gate 3: Kiểm tra ranh giới sửa đổi source code theo tier | `node scripts/validators/validate-scope.js` |
@@ -170,7 +174,8 @@ scripts/
 | `npm run validate:icons` | Gate 8: Kiểm tra thư viện icon gallery của flowchart | `node plugins/ba-po/skills/ba-design-flowchart/assets/build_icons_gallery.mjs --check` |
 | `npm run validate:nodes` | Gate 9: Kiểm định đồng bộ 33 code nodes JavaScript với n8n JSON | `node scripts/n8n/sync-n8n-nodes.js --check` |
 | `npm run validate:tokens` | Gate 10: Kiểm định ngân sách token cho 32 file SKILL.md | `node scripts/validators/validate-skill-tokens.js` |
-| `npm run test:unit` | Thực thi toàn bộ 53 file unit test suites (434 test cases) | `node --test scripts/tests/*-test.js` |
+| `npm run validate:env` | Gate 11: Kiểm định biến môi trường active trong `.env.example` (tôn trọng biến reserved) | `node scripts/validators/validate-env.js` |
+| `npm run test:unit` | Thực thi toàn bộ 54 file unit test suites (438 test cases) | `node --test scripts/tests/*-test.js` |
 | `npm run evals` | Đo lường độ nhạy kích hoạt kỹ năng (Rank-1 trigger rate ≥ 90%) | `node scripts/evals/run-evals.js --min-rank1 90` |
 
 ### 2. Quản lý Không gian Làm việc & Snapshot (Workspace & Checkpoints)

@@ -56,9 +56,9 @@ npm run validate
   /ba-spec PROJ-101       # Claude Code / Antigravity
   $ba-spec PROJ-101       # OpenAI Codex
   ```
-- Hoặc kiểm thử pipeline QA:
+- Hoặc kiểm thử pipeline QA tự động toàn trình:
   ```bash
-  /qa-full-pipeline PROJ-101 --help
+  /qa-full-pipeline PROJ-101 --auto
   ```
 
 ---

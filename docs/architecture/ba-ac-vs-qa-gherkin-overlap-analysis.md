@@ -24,7 +24,7 @@ Khi tổng hợp yêu cầu từ tài liệu có sẵn sang `spec/final.md` (13 
 - Tuyệt đối không viết test data cứng hay thao tác DOM kỹ thuật.
 
 ### 1.2. Trong `ba-refine` (`spec/refined.md` — Mục 4 `## ✅ Acceptance Criteria`)
-Khi mài giũa yêu cầu và đẩy trực tiếp lên Jira Description chuẩn 6 mục, BA viết AC dưới dạng **Business Gherkin sạch (Clean Business Gherkin)** được kiểm định tự động bởi `validate-ba-refine.js`:
+Khi mài giũa yêu cầu và đẩy trực tiếp lên Jira Description chuẩn 5 mục, BA viết AC dưới dạng **Business Gherkin sạch (Clean Business Gherkin)** được kiểm định tự động bởi `validate-ba-refine.js`:
 - ✅ Dùng cấu trúc `Feature:` và các nhóm `Scenario: Happy - ...`, `Scenario: Validation - ...`, `Scenario: Edge - ...`.
 - ✅ Diễn đạt 100% bằng **Ngôn ngữ Nghiệp vụ** (Nhà đầu tư, Tiểu khoản ký quỹ, Sở Giao dịch, Sức mua...).
 - ❌ **TUYỆT ĐỐI CẤM có `@tags` automation** (`@smoke`, `@P0`, `@api`, `@G3PTP-...`).
