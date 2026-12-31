@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import tls from 'node:tls';
+import { isBlockedSsrfUrlAsync } from '../lib/projects-config.js';
 import { redactSensitiveText } from '../lib/redact-secrets.js';
 import { ALLOWED_SCOPE_RULES } from './kb-scope.js';
 import { callLlm, isLocalAiConfigured, isUsableKey, resolveGeminiCandidates } from './llm-client.js';
@@ -164,16 +165,65 @@ export function classifyIntentRuleBased({
 
 // ── TẦNG 2: GEMINI FLASH-LITE MULTIMODAL CLASSIFIER (TEXT + ẢNH) ────────────
 
-function httpsRequestBuffer(urlStr, { method = 'GET', headers = {}, body = null, rootDir = '', timeoutMs = 6000 } = {}) {
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const SENSITIVE_REDIRECT_HEADERS = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'x-api-key',
+  'api-key',
+  'x-goog-api-key'
+]);
+
+function stripHeadersForRedirect(headers, sameOrigin) {
+  const out = {};
+  for (const [key, value] of Object.entries(headers || {})) {
+    const lower = String(key).toLowerCase();
+    if (!sameOrigin && SENSITIVE_REDIRECT_HEADERS.has(lower)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+export async function httpsRequestBuffer(
+  urlStr,
+  {
+    method = 'GET',
+    headers = {},
+    body = null,
+    rootDir = '',
+    timeoutMs = 6000,
+    httpsImpl = https,
+    ssrfCheck = isBlockedSsrfUrlAsync,
+    redirectCount = 0,
+    visited = null
+  } = {}
+) {
+  let parsed;
+  try {
+    parsed = new URL(urlStr);
+  } catch (_) {
+    throw new Error(`URL không hợp lệ: ${urlStr}`);
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`Chỉ hỗ trợ HTTPS: ${urlStr}`);
+  }
+  const normalizedCurrentUrl = parsed.toString();
+  if (await ssrfCheck(normalizedCurrentUrl, { blockPrivateNetworks: true })) {
+    throw new Error(`URL thuộc địa chỉ nội bộ/bị chặn SSRF: ${urlStr}`);
+  }
+  const seenUrls = visited instanceof Set ? new Set(visited) : new Set();
+  seenUrls.add(normalizedCurrentUrl);
+
   const caCandidates = rootDir
     ? [path.join(rootDir, '.discord-data', 'corporate-ca.pem'), path.join(rootDir, '.n8n-data', 'corporate-ca.pem')]
     : [];
   const caExtra = caCandidates.filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, 'utf8'));
   const ca = caExtra.length > 0 ? [...tls.rootCertificates, ...caExtra] : undefined;
 
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
-    const req = https.request({
+  return await new Promise((resolve, reject) => {
+    const req = httpsImpl.request({
       hostname: parsed.hostname,
       port: parsed.port || 443,
       path: `${parsed.pathname}${parsed.search}`,
@@ -182,10 +232,48 @@ function httpsRequestBuffer(urlStr, { method = 'GET', headers = {}, body = null,
       ...(ca ? { ca } : {}),
       timeout: timeoutMs
     }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+      if (REDIRECT_STATUSES.has(res.statusCode) && res.headers.location) {
         res.resume();
-        httpsRequestBuffer(new URL(res.headers.location, urlStr).toString(), { method, headers, body, rootDir, timeoutMs })
-          .then(resolve, reject);
+        if (redirectCount >= MAX_REDIRECTS) {
+          reject(new Error(`Quá nhiều redirect (>${MAX_REDIRECTS}): ${urlStr}`));
+          return;
+        }
+        let nextUrl;
+        try {
+          nextUrl = new URL(res.headers.location, normalizedCurrentUrl).toString();
+        } catch (_) {
+          reject(new Error(`Redirect location không hợp lệ từ ${urlStr}`));
+          return;
+        }
+        if (seenUrls.has(nextUrl)) {
+          reject(new Error(`Phát hiện redirect loop: ${nextUrl}`));
+          return;
+        }
+        let nextMethod = method;
+        let nextBody = body;
+        let nextHeaders = { ...headers };
+        if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 303) {
+          nextMethod = 'GET';
+          nextBody = null;
+          nextHeaders = Object.fromEntries(
+            Object.entries(nextHeaders).filter(([k]) => !['content-length', 'content-type'].includes(String(k).toLowerCase()))
+          );
+        }
+        const sameOrigin = new URL(nextUrl).origin === parsed.origin;
+        nextHeaders = stripHeadersForRedirect(nextHeaders, sameOrigin);
+        const nextVisited = new Set(seenUrls);
+        nextVisited.add(nextUrl);
+        httpsRequestBuffer(nextUrl, {
+          method: nextMethod,
+          headers: nextHeaders,
+          body: nextBody,
+          rootDir,
+          timeoutMs,
+          httpsImpl,
+          ssrfCheck,
+          redirectCount: redirectCount + 1,
+          visited: nextVisited
+        }).then(resolve, reject);
         return;
       }
       const chunks = [];
@@ -210,16 +298,29 @@ function httpsRequestBuffer(urlStr, { method = 'GET', headers = {}, body = null,
   });
 }
 
-async function downloadImageInlinePart(att, { rootDir = '', timeoutMs = 4500, fetchImageImpl = null } = {}) {
+async function downloadImageInlinePart(att, { rootDir = '', timeoutMs = 4500, fetchImageImpl = null, ssrfCheck = isBlockedSsrfUrlAsync } = {}) {
   const mimeType = String(att.content_type || att.contentType || '').startsWith('image/')
     ? String(att.content_type || att.contentType).split(';')[0].trim()
     : (/\.png$/i.test(att.filename || '') ? 'image/png' : 'image/jpeg');
 
+  const checkFn = typeof ssrfCheck === 'function' ? ssrfCheck : isBlockedSsrfUrlAsync;
   let buf;
   if (typeof fetchImageImpl === 'function') {
+    const parsedAtt = new URL(att.url);
+    if (parsedAtt.protocol !== 'https:') {
+      throw new Error(`Chỉ hỗ trợ HTTPS: ${att.url}`);
+    }
+    // Luôn kiểm tra SSRF bất đồng bộ (gồm DNS resolution) kể cả khi caller inject fetchImageImpl
+    if (await checkFn(parsedAtt.toString(), { blockPrivateNetworks: true })) {
+      throw new Error(`URL thuộc địa chỉ nội bộ/bị chặn SSRF: ${att.url}`);
+    }
     buf = await fetchImageImpl(att.url);
   } else {
-    buf = await httpsRequestBuffer(att.url, { rootDir, timeoutMs });
+    buf = await httpsRequestBuffer(att.url, {
+      rootDir,
+      timeoutMs,
+      ssrfCheck: checkFn
+    });
   }
   if (!buf || buf.length === 0 || buf.length > MAX_IMAGE_BYTES) return null;
   return { mimeType, data: Buffer.from(buf).toString('base64') };
@@ -240,6 +341,7 @@ export async function classifyCustomerIntent({
   rootDir = '',
   fetchImpl = null,
   fetchImageImpl = null,
+  ssrfCheck = null,
   timeoutMs = 5500
 } = {}) {
   const imageAttachments = extractImageAttachments(attachments);
@@ -271,7 +373,7 @@ export async function classifyCustomerIntent({
 
   for (const imgAtt of imageAttachments) {
     try {
-      const part = await downloadImageInlinePart(imgAtt, { rootDir, timeoutMs: 4000, fetchImageImpl });
+      const part = await downloadImageInlinePart(imgAtt, { rootDir, timeoutMs: 4000, fetchImageImpl, ssrfCheck });
       if (part) imageParts.push(part);
     } catch (err) {
       console.warn('[intent-classifier] Không tải được ảnh Discord:', err.message);

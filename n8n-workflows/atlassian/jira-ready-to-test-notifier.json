@@ -52,7 +52,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\\/+$/, '');\nconst email = ($env && $env.ATLASSIAN_EMAIL) || '';\nconst token = ($env && $env.ATLASSIAN_API_TOKEN) || '';\nconst authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');\n\nconst projectKey = ($env && $env.JIRA_PROJECT_KEY) || '';\nconst teamName = ($env && $env.JIRA_TEAM_NAME) || '';\nconst projectClause = projectKey ? `project = ${projectKey} AND ` : '';\nconst teamClause = teamName ? `(\"G3 Team[Dropdown]\" = '${teamName}' OR \"Team\" = '${teamName}') AND ` : '';\nconst sprintField = ($env && $env.JIRA_SPRINT_CUSTOM_FIELD) || '';\n\n// JQL tìm các task thuộc project trong open sprints có trạng thái Ready to Test\nconst searchUrl = `${baseUrl}/rest/api/3/search/jql`;\nconst searchBody = {\n  jql: `${projectClause}${teamClause}sprint in openSprints() AND status in ('Ready to test', 'Ready to Test', 'Ready for Testing') ORDER BY updated DESC`,\n  fields: [\"summary\", \"status\", \"assignee\", \"priority\", \"updated\", \"created\", sprintField, \"sprint\", \"project\"].filter(Boolean),\n  maxResults: 25\n};\n\nreturn [{\n  json: {\n    baseUrl,\n    authHeader,\n    searchUrl,\n    searchBody,\n    _triggerSource: 'schedule'\n  }\n}];\n"
+        "jsCode": "const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\\/+$/, '');\n\nconst projectKey = ($env && $env.JIRA_PROJECT_KEY) || '';\nconst teamName = ($env && $env.JIRA_TEAM_NAME) || '';\nconst projectClause = projectKey ? `project = ${projectKey} AND ` : '';\nconst teamClause = teamName ? `(\"G3 Team[Dropdown]\" = '${teamName}' OR \"Team\" = '${teamName}') AND ` : '';\nconst sprintField = ($env && $env.JIRA_SPRINT_CUSTOM_FIELD) || '';\n\n// JQL tìm các task thuộc project trong open sprints có trạng thái Ready to Test\nconst searchUrl = `${baseUrl}/rest/api/3/search/jql`;\nconst searchBody = {\n  jql: `${projectClause}${teamClause}sprint in openSprints() AND status in ('Ready to test', 'Ready to Test', 'Ready for Testing') ORDER BY updated DESC`,\n  fields: [\"summary\", \"status\", \"assignee\", \"priority\", \"updated\", \"created\", sprintField, \"sprint\", \"project\"].filter(Boolean),\n  maxResults: 25\n};\n\nreturn [{\n  json: {\n    baseUrl,\n    searchUrl,\n    searchBody,\n    _triggerSource: 'schedule'\n  }\n}];\n"
       },
       "id": "prep-poll",
       "name": "Prepare Jira Polling Query",
@@ -72,7 +72,7 @@
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ $json.authHeader }}"
+              "value": "={{ $env.ATLASSIAN_AUTH_HEADER }}"
             },
             {
               "name": "Accept",

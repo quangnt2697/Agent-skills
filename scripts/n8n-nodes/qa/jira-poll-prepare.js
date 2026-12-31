@@ -1,7 +1,4 @@
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
-const email = ($env && $env.ATLASSIAN_EMAIL) || '';
-const token = ($env && $env.ATLASSIAN_API_TOKEN) || '';
-const authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
 
 const projectKey = ($env && $env.JIRA_PROJECT_KEY) || '';
 const teamName = ($env && $env.JIRA_TEAM_NAME) || '';
@@ -20,7 +17,6 @@ const searchBody = {
 return [{
   json: {
     baseUrl,
-    authHeader,
     searchUrl,
     searchBody,
     _triggerSource: 'schedule'

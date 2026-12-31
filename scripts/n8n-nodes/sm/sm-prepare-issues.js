@@ -2,7 +2,6 @@ const input = $input.first();
 const sprintData = (input && input.json) || {};
 const prepNode = $('Prepare Standup Request').first()?.json || {};
 const baseUrl = prepNode.baseUrl || (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
-const authHeader = prepNode.authHeader || '';
 const boardId = prepNode.boardId || (parseInt(($env && $env.JIRA_BOARD_ID) || '', 10) || null);
 const triggerSource = prepNode._triggerSource || 'internal';
 
@@ -34,7 +33,6 @@ return [{
     sprintId,
     sprintName,
     activeSprint,
-    authHeader,
     issuesUrl,
     isError: false,
     _triggerSource: triggerSource

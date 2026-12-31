@@ -356,7 +356,8 @@ def valid_order_symbol(market_fixture):
         floor = float(sec.get("floor_price") or int(ref * 0.93))
         tick = float(100 if ref >= 50000 else (50 if ref >= 10000 else 10))
     else:
-        ref, ceil, floor, tick = 72.2, 77.2, 67.2, 0.1
+        # Dùng cùng đơn vị VND với nhánh fixture (tránh lệch 1000x khi không có market_data.json)
+        ref, ceil, floor, tick = 72200.0, 77200.0, 67200.0, 100.0
 
     def resolve_price(price_type: str = "AT_REF") -> float:
         pt = price_type.strip().upper()
@@ -369,7 +370,7 @@ def valid_order_symbol(market_fixture):
         elif pt in ("OVER_CEILING_1_TICK", "VUOT_TRAN_1_BUOC"):
             return ceil + tick
         elif pt in ("UNDER_FLOOR_1_TICK", "DUOI_SAN_1_BUOC"):
-            return max(0.1, floor - tick)
+            return max(tick, floor - tick)
         try:
             return float(price_type)
         except ValueError:
@@ -394,6 +395,23 @@ def order_book_fixture(market_fixture):
 # ==========================================================
 # PYTEST HOOK: FULL LOGGING (PASSED & FAILED) & SCREENSHOT
 # ==========================================================
+def _append_log_with_rotation(log_file: Path, content: str) -> None:
+    """Ghi log có giới hạn dung lượng để tránh phình vô hạn qua nhiều lần chạy."""
+    try:
+        max_bytes = int(os.getenv("TEST_OUTPUT_LOG_MAX_BYTES", str(5 * 1024 * 1024)))
+    except ValueError:
+        max_bytes = 5 * 1024 * 1024
+    if max_bytes > 0 and log_file.exists() and log_file.stat().st_size >= max_bytes:
+        rotated = log_file.with_name(log_file.name + ".1")
+        try:
+            rotated.unlink()
+        except FileNotFoundError:
+            pass
+        log_file.replace(rotated)
+    with open(log_file, "a", encoding="utf-8") as f:
+        f.write(content)
+
+
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     """
@@ -404,101 +422,104 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
 
-    if report.when == "call":
-        current_dir = Path(__file__).resolve().parent
-        result_dir = current_dir / "result" if current_dir.name == "test" else Path(os.getcwd()) / "test" / "result"
-        result_dir.mkdir(parents=True, exist_ok=True)
-        log_file = result_dir / "test-output.log"
+    # Ghi log cho phase call (mọi trạng thái) và cả setup/teardown khi FAILED/ERROR
+    if report.when != "call" and not report.failed:
+        return
 
-        status_text = "PASSED" if report.passed else ("FAILED" if report.failed else "SKIPPED")
-        duration = getattr(call, "duration", 0.0)
+    current_dir = Path(__file__).resolve().parent
+    result_dir = current_dir / "result" if current_dir.name == "test" else Path(os.getcwd()) / "test" / "result"
+    result_dir.mkdir(parents=True, exist_ok=True)
+    log_file = result_dir / "test-output.log"
 
-        collector = getattr(item, "_log_collector", None)
-        log_lines = [
-            f"\n{'='*80}",
-            f"[TESTCASE]: {item.name} | [STATUS]: {status_text} | [DURATION]: {duration:.2f}s",
-            f"{'-'*80}",
-        ]
+    status_text = "PASSED" if report.passed else ("FAILED" if report.failed else "SKIPPED")
+    duration = getattr(call, "duration", 0.0)
 
-        steps_to_log = []
-        if collector and collector.step_records:
-            steps_to_log = collector.step_records
-        else:
-            doc = getattr(item.obj, "__doc__", "") or ""
-            parsed_steps = []
-            for line in doc.splitlines():
-                stripped = line.strip()
-                if any(stripped.startswith(kw) for kw in ("Given ", "When ", "Then ", "And ", "But ")):
-                    parsed_steps.append(stripped)
-            if parsed_steps:
-                for idx, step_text in enumerate(parsed_steps, 1):
-                    s_status = status_text if not report.failed or idx < len(parsed_steps) else "FAILED"
-                    steps_to_log.append({
-                        "step_num": idx,
-                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "name": step_text,
-                        "status": s_status,
-                    })
+    collector = getattr(item, "_log_collector", None)
+    log_lines = [
+        f"\n{'='*80}",
+        f"[TESTCASE]: {item.name} | [PHASE]: {report.when} | [STATUS]: {status_text} | [DURATION]: {duration:.2f}s",
+        f"{'-'*80}",
+    ]
 
-        if steps_to_log:
-            log_lines.append("  [STEPS EXECUTED]:")
-            for s in steps_to_log:
-                status_icon = "✅ PASSED" if s["status"] == "PASSED" else ("❌ FAILED" if s["status"] == "FAILED" else "⏭️ SKIPPED")
-                elapsed_str = f" ({s['elapsed_ms']:.1f}ms)" if s.get("elapsed_ms") else ""
-                log_lines.append(f"    - Step {s['step_num']}: {s['name']} [{status_icon}]{elapsed_str}")
-                if s.get("details"):
-                    log_lines.append(f"      Details: {s['details']}")
+    steps_to_log = []
+    if collector and collector.step_records:
+        steps_to_log = collector.step_records
+    else:
+        doc = getattr(item.obj, "__doc__", "") or ""
+        parsed_steps = []
+        for line in doc.splitlines():
+            stripped = line.strip()
+            if any(stripped.startswith(kw) for kw in ("Given ", "When ", "Then ", "And ", "But ")):
+                parsed_steps.append(stripped)
+        if parsed_steps:
+            for idx, step_text in enumerate(parsed_steps, 1):
+                s_status = status_text if not report.failed or idx < len(parsed_steps) else "FAILED"
+                steps_to_log.append({
+                    "step_num": idx,
+                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "name": step_text,
+                    "status": s_status,
+                })
+
+    if steps_to_log:
+        log_lines.append("  [STEPS EXECUTED]:")
+        for s in steps_to_log:
+            status_icon = "✅ PASSED" if s["status"] == "PASSED" else ("❌ FAILED" if s["status"] == "FAILED" else "⏭️ SKIPPED")
+            elapsed_str = f" ({s['elapsed_ms']:.1f}ms)" if s.get("elapsed_ms") else ""
+            log_lines.append(f"    - Step {s['step_num']}: {s['name']} [{status_icon}]{elapsed_str}")
+            if s.get("details"):
+                log_lines.append(f"      Details: {s['details']}")
+        log_lines.append(f"  {'-'*40}")
+    else:
+        log_lines.append("  (Không có Step metadata được ghi nhận)")
+        log_lines.append(f"  {'-'*40}")
+
+    if collector and (collector.http_records or collector.ws_records):
+        for idx, r in enumerate(collector.http_records, 1):
+            log_lines.append(f"  [HTTP #{idx}] {r['timestamp']} {r['method']} {r['url']}")
+            log_lines.append(f"  Request Headers: {json.dumps(r['headers'], ensure_ascii=False)}")
+            if r['request_body'] is not None:
+                log_lines.append(f"  Request Payload: {json.dumps(r['request_body'], indent=2, ensure_ascii=False)}")
+            log_lines.append(f"  Response Status: {r['status_code']} | Latency: {r['response_time_ms']:.1f}ms")
+            log_lines.append(f"  Response Body: {json.dumps(r['response_body'], indent=2, ensure_ascii=False) if isinstance(r['response_body'], (dict, list)) else r['response_body']}")
             log_lines.append(f"  {'-'*40}")
-        else:
-            log_lines.append("  (Không có Step metadata được ghi nhận)")
+
+        for idx, w in enumerate(collector.ws_records, 1):
+            log_lines.append(f"  [WS #{idx}] {w['timestamp']} Event: {w['event_type']} | Channel: {w.get('channel')} | URL: {w.get('url')}")
+            if w.get('payload') is not None:
+                log_lines.append(f"  Payload: {json.dumps(w['payload'], indent=2, ensure_ascii=False) if isinstance(w['payload'], (dict, list)) else w['payload']}")
             log_lines.append(f"  {'-'*40}")
+    else:
+        log_lines.append("  (Không có HTTP/WS interaction được ghi nhận qua LoggingSession)")
 
-        if collector and (collector.http_records or collector.ws_records):
-            for idx, r in enumerate(collector.http_records, 1):
-                log_lines.append(f"  [HTTP #{idx}] {r['timestamp']} {r['method']} {r['url']}")
-                log_lines.append(f"  Request Headers: {json.dumps(r['headers'], ensure_ascii=False)}")
-                if r['request_body'] is not None:
-                    log_lines.append(f"  Request Payload: {json.dumps(r['request_body'], indent=2, ensure_ascii=False)}")
-                log_lines.append(f"  Response Status: {r['status_code']} | Latency: {r['response_time_ms']:.1f}ms")
-                log_lines.append(f"  Response Body: {json.dumps(r['response_body'], indent=2, ensure_ascii=False) if isinstance(r['response_body'], (dict, list)) else r['response_body']}")
-                log_lines.append(f"  {'-'*40}")
+    if report.failed:
+        log_lines.append(f"  [FAILURE REASON]: {report.longreprtext if hasattr(report, 'longreprtext') else str(report.longrepr)}")
 
-            for idx, w in enumerate(collector.ws_records, 1):
-                log_lines.append(f"  [WS #{idx}] {w['timestamp']} Event: {w['event_type']} | Channel: {w.get('channel')} | URL: {w.get('url')}")
-                if w.get('payload') is not None:
-                    log_lines.append(f"  Payload: {json.dumps(w['payload'], indent=2, ensure_ascii=False) if isinstance(w['payload'], (dict, list)) else w['payload']}")
-                log_lines.append(f"  {'-'*40}")
-        else:
-            log_lines.append("  (Không có HTTP/WS interaction được ghi nhận qua LoggingSession)")
+    log_lines.append(f"{'='*80}\n")
 
-        if report.failed:
-            log_lines.append(f"  [FAILURE REASON]: {report.longreprtext if hasattr(report, 'longreprtext') else str(report.longrepr)}")
+    try:
+        _append_log_with_rotation(log_file, "\n".join(log_lines))
+    except Exception as e:
+        print(f"⚠️ Lỗi ghi file test-output.log: {e}")
 
-        log_lines.append(f"{'='*80}\n")
+    # Auto-screenshot on failure for Web & Mobile
+    if report.failed:
+        screenshots_dir = result_dir / "screenshots"
+        screenshots_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = int(time.time())
+        screenshot_path = str(screenshots_dir / f"fail_{item.name}_{timestamp}.png")
 
-        try:
-            with open(log_file, "a", encoding="utf-8") as f:
-                f.write("\n".join(log_lines))
-        except Exception as e:
-            print(f"⚠️ Lỗi ghi file test-output.log: {e}")
+        funcargs = getattr(item, "funcargs", {}) or {}
+        page = funcargs.get("page") or funcargs.get("web_page") or funcargs.get("mobile_page")
+        if page and hasattr(page, "screenshot"):
+            try:
+                page.screenshot(path=screenshot_path, full_page=True)
+            except Exception:
+                pass
 
-        # Auto-screenshot on failure for Web & Mobile
-        if report.failed:
-            screenshots_dir = result_dir / "screenshots"
-            screenshots_dir.mkdir(parents=True, exist_ok=True)
-            timestamp = int(time.time())
-            screenshot_path = str(screenshots_dir / f"fail_{item.name}_{timestamp}.png")
-
-            page = item.funcargs.get("page") or item.funcargs.get("web_page") or item.funcargs.get("mobile_page")
-            if page and hasattr(page, "screenshot"):
-                try:
-                    page.screenshot(path=screenshot_path, full_page=True)
-                except Exception:
-                    pass
-
-            driver = item.funcargs.get("appium_driver")
-            if driver and hasattr(driver, "save_screenshot"):
-                try:
-                    driver.save_screenshot(screenshot_path)
-                except Exception:
-                    pass
+        driver = funcargs.get("appium_driver")
+        if driver and hasattr(driver, "save_screenshot"):
+            try:
+                driver.save_screenshot(screenshot_path)
+            except Exception:
+                pass

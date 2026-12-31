@@ -129,7 +129,11 @@ class NativeLoginScreen:
         self.login_btn.click()
 
     def swipe_down_to_refresh(self):
-        """Thực hiện gesture vuốt màn hình (Swipe down)."""
+        """Thực hiện gesture vuốt màn hình (Swipe down) bằng W3C Actions."""
+        from selenium.webdriver.common.actions import interaction
+        from selenium.webdriver.common.actions.action_builder import ActionBuilder
+        from selenium.webdriver.common.actions.pointer_input import PointerInput
+
         window_size = self.driver.get_window_size()
         width = window_size["width"]
         height = window_size["height"]
@@ -139,8 +143,49 @@ class NativeLoginScreen:
         end_x = width // 2
         end_y = int(height * 0.8)
 
-        # Sử dụng TouchAction hoặc W3C Actions
-        self.driver.swipe(start_x, start_y, end_x, end_y, duration=600)
+        touch = PointerInput(interaction.POINTER_TOUCH, "touch")
+        actions = ActionBuilder(self.driver, mouse=touch, duration=600)
+        touch.create_pointer_move(duration=0, x=int(start_x), y=int(start_y), origin="viewport")
+        actions.pointer_action.pointer_down()
+        actions.pointer_action.move_to_location(int(end_x), int(end_y))
+        actions.pointer_action.release()
+        actions.perform()
+
+
+def _set_device_connectivity(driver, wifi: bool, data: bool, airplane_mode: bool):
+    """Bật/tắt kết nối thiết bị qua Appium mobile: setConnectivity (không dùng API deprecated)."""
+    driver.execute_script("mobile: setConnectivity", {
+        "wifi": wifi,
+        "data": data,
+        "airplaneMode": airplane_mode,
+    })
+
+
+def _snapshot_device_connectivity(driver):
+    """Lưu trạng thái kết nối hiện tại chỉ khi driver trả đủ cả 3 cờ boolean hợp lệ."""
+    try:
+        state = driver.execute_script("mobile: getConnectivity")
+        if (
+            isinstance(state, dict)
+            and all(isinstance(state.get(k), bool) for k in ("wifi", "data", "airplaneMode"))
+        ):
+            return {
+                "wifi": state["wifi"],
+                "data": state["data"],
+                "airplaneMode": state["airplaneMode"],
+            }
+    except Exception as snap_err:
+        print(f"⚠️ Không đọc được trạng thái kết nối gốc (mobile: getConnectivity): {snap_err}")
+    return None
+
+
+def _is_unsupported_connectivity_error(err: Exception) -> bool:
+    """Phân biệt thiết bị/driver không hỗ trợ lệnh toggle mạng với lỗi phát sinh giữa chừng."""
+    name = type(err).__name__.lower()
+    msg = str(err).lower()
+    return any(tok in name or tok in msg for tok in (
+        "unknownmethod", "unsupportedcommand", "unknown command", "not implemented", "not supported"
+    ))
 
 
 @pytest.mark.jira("ENT-9812")
@@ -160,20 +205,40 @@ def test_native_app_offline_handling(appium_driver):
 
     screen = NativeLoginScreen(appium_driver)
 
-    # Giả lập ngắt kết nối mạng trên thiết bị Android
+    # Giả lập ngắt kết nối mạng trên thiết bị Android và luôn khôi phục trong finally nếu có khả năng đã thay đổi mạng
+    original_connectivity = _snapshot_device_connectivity(appium_driver)
+    restore_needed = False
     try:
-        appium_driver.set_network_connection(1)  # 1 = Airplane mode on
-    except Exception:
-        pytest.skip("Thiết bị không hỗ trợ toggle network tự động")
+        try:
+            restore_needed = True
+            _set_device_connectivity(appium_driver, wifi=False, data=False, airplane_mode=True)
+        except Exception as toggle_err:
+            if _is_unsupported_connectivity_error(toggle_err):
+                restore_needed = False
+                pytest.skip("Thiết bị không hỗ trợ toggle network tự động")
+            raise
 
-    screen.login("user_test", "Password@123")
+        screen.login("user_test", "Password@123")
 
-    # Assert: Cảnh báo mất kết nối xuất hiện
-    wait = WebDriverWait(appium_driver, timeout=5)
-    alert = wait.until(EC.visibility_of_element_located((
-        AppiumBy.ACCESSIBILITY_ID, "network_error_dialog"
-    )))
-    assert "Không có kết nối mạng" in alert.text
-
-    # Teardown: Bật lại mạng bình thường
-    appium_driver.set_network_connection(6)  # 6 = All network data on
+        # Assert: Cảnh báo mất kết nối xuất hiện
+        wait = WebDriverWait(appium_driver, timeout=5)
+        alert = wait.until(EC.visibility_of_element_located((
+            AppiumBy.ACCESSIBILITY_ID, "network_error_dialog"
+        )))
+        assert "Không có kết nối mạng" in alert.text
+    finally:
+        if restore_needed:
+            if original_connectivity is None:
+                print("⚠️ Thiếu snapshot kết nối gốc hợp lệ — khôi phục bằng fallback mặc định (wifi=True, data=True, airplaneMode=False).")
+                restore = {"wifi": True, "data": True, "airplaneMode": False}
+            else:
+                restore = original_connectivity
+            try:
+                _set_device_connectivity(
+                    appium_driver,
+                    wifi=restore["wifi"],
+                    data=restore["data"],
+                    airplane_mode=restore["airplaneMode"],
+                )
+            except Exception as restore_err:
+                print(f"⚠️ Không thể khôi phục kết nối thiết bị: {restore_err}")

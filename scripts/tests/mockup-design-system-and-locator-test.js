@@ -22,6 +22,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
+process.env.SSRF_ALLOWLIST_HOSTS = process.env.SSRF_ALLOWLIST_HOSTS || '127.0.0.1';
+
 function listenEphemeral(server) {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve(server.address().port));

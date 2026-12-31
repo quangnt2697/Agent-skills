@@ -27,7 +27,9 @@ import {
   updateTicketFlags
 } from './ticket-store.js';
 
-const DNSE_STAFF_NAME_RE = /^(?:\d{2,4}[-_\s]*)?dnse[-.\s]/i;
+// Tên nội bộ: `064-DNSE-Chi.Doan-QLGD`, `DNSE-Dev`, `DNSE.Team`, `DNSE_Support`.
+// Không nhận diện khách hàng chỉ đặt nick bắt đầu bằng "DNSE " (khoảng trắng).
+const DNSE_STAFF_NAME_RE = /^(?:\d{2,4}[-_\s]*)?dnse[-._]/i;
 
 function isStaffMember(cfg, author, member) {
   if (!author) return true;
@@ -172,10 +174,107 @@ export function createSupportEventHandler(cfg, deps = {}) {
     const releaseDedupKey = () => {
       if (dedupWindowMs > 0 && questionNorm.length >= 6) inFlightDedupKeys.delete(dedupKey);
     };
+    try {
 
-    // 0. Kiểm duyệt câu hỏi đầu vào (18+, thông tin cá nhân KH/thành viên, khủng bố/bạo lực, hack/bí mật)
-    const policy = evaluateInboundQuestion(combinedText);
-    if (!policy.allowed) {
+      // 0. Kiểm duyệt câu hỏi đầu vào (18+, thông tin cá nhân KH/thành viên, khủng bố/bạo lực, hack/bí mật)
+      const policy = evaluateInboundQuestion(combinedText);
+      if (!policy.allowed) {
+        const { ticketCode } = store.saveTicket(cfg.dbPath, {
+          channelType,
+          guildId: guildId || cfg.discord.guildId,
+          channelId,
+          threadId,
+          messageId,
+          authorId: author.id,
+          authorName,
+          questionTitle: redactSensitiveText(questionTitle),
+          questionBody: '[BLOCKED_BY_POLICY]',
+          discordUrl,
+          category: policy.reasonCode,
+          assignedSlackUserId: '',
+          status: 'rejected_policy',
+          questionNorm
+        });
+
+        const refusalText = buildPolicyRefusalMessage({ authorId: author.id });
+        let refusalSent = false;
+        if (cfg.discord.replyEnabled !== false) {
+          try {
+            await sendDiscord(cfg.discord.botToken, targetId, refusalText, {
+              replyToMessageId: (channelType === 'help' || channelType === 'forum_reply') ? messageId : ''
+            });
+            refusalSent = true;
+          } catch (err) {
+            console.error(`[discord-support] Lỗi gửi thông báo từ chối (${ticketCode}):`, err.message);
+          }
+        }
+
+        store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: refusalSent, slackSent: false, status: 'rejected_policy' });
+        return { ticketCode, blocked: true, reasonCode: policy.reasonCode, refusalSent, slackSent: false };
+      }
+
+      // 0b. Phân loại ý định 2 tầng (câu hỏi / báo lỗi vs câu kể / cảm thán / xã giao + đọc ảnh bằng Vision)
+      // Lưu ý: với `forum_reply`, CHỈ phân loại trên nội dung tin nhắn mới để tránh tiêu đề thread cũ làm sai kết quả lọc cảm ơn/xã giao
+      const intentInputText = channelType === 'forum_reply'
+        ? String(rawText || questionBody || '').trim()
+        : [questionTitle, rawText || questionBody].filter(Boolean).join('\n').trim();
+      const intentRes = await classifyIntent({
+        text: intentInputText,
+        channelType,
+        filters: cfg.filters,
+        attachments,
+        geminiCfg: cfg.gemini,
+        localAiCfg: cfg.localAi,
+        rootDir: cfg.rootDir || ''
+      });
+      if (!intentRes?.shouldRespond) {
+        return { skipped: intentRes?.intent || 'not_a_question', reason: intentRes?.reason || '' };
+      }
+
+      const imageSummary = String(intentRes.imageSummary || '').trim();
+      const enrichedBody = imageSummary
+        ? [questionBody, `[Nội dung ảnh: ${imageSummary}]`].filter(Boolean).join('\n')
+        : questionBody;
+      const enrichedQuery = [questionTitle, rawText || questionBody, imageSummary].filter(Boolean).join('\n').trim();
+
+      // 1. Tra cứu Kho Tri Thức (Phase 2) trước để nhận diện đầy đủ tầng tri thức & đề xuất trả lời
+      let suggestedAnswer = '';
+      let kbSources = [];
+      let kbScopeTags = [];
+      if (cfg.kb?.enabled !== false) {
+        try {
+          const suggestion = await getSuggestion({
+            questionText: enrichedQuery,
+            dbPath: cfg.dbPath,
+            apiKey: cfg.gemini?.apiKey || '',
+            model: cfg.gemini?.flashModel || 'gemini-flash-lite-latest',
+            timeoutMs: cfg.kb?.timeoutMs ?? 7000,
+            rootDir: cfg.rootDir || '',
+            localAi: cfg.localAi
+          });
+          suggestedAnswer = suggestion?.suggestedAnswer || '';
+          kbSources = suggestion?.kbSources || [];
+          kbScopeTags = Array.isArray(suggestion?.matchedScopeTags) ? suggestion.matchedScopeTags : [];
+        } catch (err) {
+          console.warn(`[discord-support] Bỏ qua đề xuất KB (${messageId}):`, err.message);
+        }
+      }
+
+      // 2. Định tuyến đa tầng theo từ khóa câu hỏi + phân loại tri thức tìm thấy từ KB
+      // Nếu không khớp rule cụ thể -> ping toàn bộ nhóm phụ trách chính (VD cả 4 người), tuyệt đối không ping <!channel>
+      const route = matchRoutingRules(enrichedQuery, cfg.routing, {
+        extraCategories: kbScopeTags,
+        defaultSlackUserId: cfg.defaultSlackUserId
+      });
+      const assignedSlackUserIds = route.slackUserIds.length > 0
+        ? route.slackUserIds
+        : getFallbackAssignees();
+      const primaryCategory = route.categories.join(',');
+      const primaryAssignee = assignedSlackUserIds.join(',');
+
+      const safeTitle = redactSensitiveText(questionTitle);
+      const safeBody = redactSensitiveText(enrichedBody);
+
       const { ticketCode } = store.saveTicket(cfg.dbPath, {
         channelType,
         guildId: guildId || cfg.discord.guildId,
@@ -184,162 +283,65 @@ export function createSupportEventHandler(cfg, deps = {}) {
         messageId,
         authorId: author.id,
         authorName,
-        questionTitle: redactSensitiveText(questionTitle),
-        questionBody: '[BLOCKED_BY_POLICY]',
+        questionTitle: safeTitle,
+        questionBody: safeBody,
         discordUrl,
-        category: policy.reasonCode,
-        assignedSlackUserId: '',
-        status: 'rejected_policy',
+        category: primaryCategory,
+        assignedSlackUserId: primaryAssignee,
         questionNorm
       });
 
-      const refusalText = buildPolicyRefusalMessage({ authorId: author.id });
-      let refusalSent = false;
+      // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help (khi DISCORD_REPLY_ENABLED=true)
+      const ackText = buildCustomerAckMessage({
+        authorId: author.id,
+        channelType: channelType === 'forum_reply' ? 'forum' : channelType,
+        templates: cfg.acknowledgement
+      });
+      let ackSent = false;
       if (cfg.discord.replyEnabled !== false) {
         try {
-          await sendDiscord(cfg.discord.botToken, targetId, refusalText, {
+          await sendDiscord(cfg.discord.botToken, targetId, ackText, {
             replyToMessageId: (channelType === 'help' || channelType === 'forum_reply') ? messageId : ''
           });
-          refusalSent = true;
+          ackSent = true;
         } catch (err) {
-          console.error(`[discord-support] Lỗi gửi thông báo từ chối (${ticketCode}):`, err.message);
+          console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
         }
       }
 
-      store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent: refusalSent, slackSent: false, status: 'rejected_policy' });
+      // 4. Bắn thông tin câu hỏi gọn gàng về Slack + ping toàn bộ người phụ trách từng loại tri thức (+ đề xuất nếu có)
+      const slackPayload = buildSlackSupportPayload({
+        channelType,
+        channelName: channelName || ((channelType === 'forum' || channelType === 'forum_reply') ? 'forum-discussion' : 'help'),
+        authorName,
+        questionTitle: safeTitle,
+        questionBody: safeBody,
+        discordUrl,
+        assignedSlackUserIds,
+        suggestedAnswer,
+        kbSources
+      });
+
+      let slackSent = false;
+      for (let attempt = 1; attempt <= 2 && !slackSent; attempt += 1) {
+        try {
+          const res = await sendSlack({
+            ...slackPayload,
+            webhookUrl: cfg.slack.webhookUrl || undefined,
+            channel: cfg.slack.channelId || undefined
+          });
+          slackSent = Boolean(res?.ok);
+        } catch (err) {
+          console.error(`[discord-support] Lỗi gửi Slack lần ${attempt}/2 (${ticketCode}):`, err.message);
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, deps.slackRetryDelayMs ?? 1500));
+        }
+      }
+
+      store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent, slackSent });
+      return { ticketCode, ackSent, slackSent, category: primaryCategory, categories: route.categories, assignedSlackUserIds };
+    } finally {
       releaseDedupKey();
-      return { ticketCode, blocked: true, reasonCode: policy.reasonCode, refusalSent, slackSent: false };
     }
-
-    // 0b. Phân loại ý định 2 tầng (câu hỏi / báo lỗi vs câu kể / cảm thán / xã giao + đọc ảnh bằng Vision)
-    // Lưu ý: với `forum_reply`, CHỈ phân loại trên nội dung tin nhắn mới để tránh tiêu đề thread cũ làm sai kết quả lọc cảm ơn/xã giao
-    const intentInputText = channelType === 'forum_reply'
-      ? String(rawText || questionBody || '').trim()
-      : [questionTitle, rawText || questionBody].filter(Boolean).join('\n').trim();
-    const intentRes = await classifyIntent({
-      text: intentInputText,
-      channelType,
-      filters: cfg.filters,
-      attachments,
-      geminiCfg: cfg.gemini,
-      localAiCfg: cfg.localAi,
-      rootDir: cfg.rootDir || ''
-    });
-    if (!intentRes?.shouldRespond) {
-      releaseDedupKey();
-      return { skipped: intentRes?.intent || 'not_a_question', reason: intentRes?.reason || '' };
-    }
-
-    const imageSummary = String(intentRes.imageSummary || '').trim();
-    const enrichedBody = imageSummary
-      ? [questionBody, `[Nội dung ảnh: ${imageSummary}]`].filter(Boolean).join('\n')
-      : questionBody;
-    const enrichedQuery = [questionTitle, rawText || questionBody, imageSummary].filter(Boolean).join('\n').trim();
-
-    // 1. Tra cứu Kho Tri Thức (Phase 2) trước để nhận diện đầy đủ tầng tri thức & đề xuất trả lời
-    let suggestedAnswer = '';
-    let kbSources = [];
-    let kbScopeTags = [];
-    if (cfg.kb?.enabled !== false) {
-      try {
-        const suggestion = await getSuggestion({
-          questionText: enrichedQuery,
-          dbPath: cfg.dbPath,
-          apiKey: cfg.gemini?.apiKey || '',
-          model: cfg.gemini?.flashModel || 'gemini-flash-lite-latest',
-          timeoutMs: cfg.kb?.timeoutMs ?? 7000,
-          rootDir: cfg.rootDir || '',
-          localAi: cfg.localAi
-        });
-        suggestedAnswer = suggestion?.suggestedAnswer || '';
-        kbSources = suggestion?.kbSources || [];
-        kbScopeTags = Array.isArray(suggestion?.matchedScopeTags) ? suggestion.matchedScopeTags : [];
-      } catch (err) {
-        console.warn(`[discord-support] Bỏ qua đề xuất KB (${messageId}):`, err.message);
-      }
-    }
-
-    // 2. Định tuyến đa tầng theo từ khóa câu hỏi + phân loại tri thức tìm thấy từ KB
-    // Nếu không khớp rule cụ thể -> ping toàn bộ nhóm phụ trách chính (VD cả 4 người), tuyệt đối không ping <!channel>
-    const route = matchRoutingRules(enrichedQuery, cfg.routing, {
-      extraCategories: kbScopeTags,
-      defaultSlackUserId: cfg.defaultSlackUserId
-    });
-    const assignedSlackUserIds = route.slackUserIds.length > 0
-      ? route.slackUserIds
-      : getFallbackAssignees();
-    const primaryCategory = route.categories.join(',');
-    const primaryAssignee = assignedSlackUserIds.join(',');
-
-    const safeTitle = redactSensitiveText(questionTitle);
-    const safeBody = redactSensitiveText(enrichedBody);
-
-    const { ticketCode } = store.saveTicket(cfg.dbPath, {
-      channelType,
-      guildId: guildId || cfg.discord.guildId,
-      channelId,
-      threadId,
-      messageId,
-      authorId: author.id,
-      authorName,
-      questionTitle: safeTitle,
-      questionBody: safeBody,
-      discordUrl,
-      category: primaryCategory,
-      assignedSlackUserId: primaryAssignee,
-      questionNorm
-    });
-    releaseDedupKey();
-
-    // 3. Gửi thông báo đã ghi nhận cho KH trên đúng Forum thread hoặc reply đúng tin nhắn #help (khi DISCORD_REPLY_ENABLED=true)
-    const ackText = buildCustomerAckMessage({
-      authorId: author.id,
-      channelType: channelType === 'forum_reply' ? 'forum' : channelType,
-      templates: cfg.acknowledgement
-    });
-    let ackSent = false;
-    if (cfg.discord.replyEnabled !== false) {
-      try {
-        await sendDiscord(cfg.discord.botToken, targetId, ackText, {
-          replyToMessageId: (channelType === 'help' || channelType === 'forum_reply') ? messageId : ''
-        });
-        ackSent = true;
-      } catch (err) {
-        console.error(`[discord-support] Lỗi gửi xác nhận KH (${ticketCode}):`, err.message);
-      }
-    }
-
-    // 4. Bắn thông tin câu hỏi gọn gàng về Slack + ping toàn bộ người phụ trách từng loại tri thức (+ đề xuất nếu có)
-    const slackPayload = buildSlackSupportPayload({
-      channelType,
-      channelName: channelName || ((channelType === 'forum' || channelType === 'forum_reply') ? 'forum-discussion' : 'help'),
-      authorName,
-      questionTitle: safeTitle,
-      questionBody: safeBody,
-      discordUrl,
-      assignedSlackUserIds,
-      suggestedAnswer,
-      kbSources
-    });
-
-    let slackSent = false;
-    for (let attempt = 1; attempt <= 2 && !slackSent; attempt += 1) {
-      try {
-        const res = await sendSlack({
-          ...slackPayload,
-          webhookUrl: cfg.slack.webhookUrl || undefined,
-          channel: cfg.slack.channelId || undefined
-        });
-        slackSent = Boolean(res?.ok);
-      } catch (err) {
-        console.error(`[discord-support] Lỗi gửi Slack lần ${attempt}/2 (${ticketCode}):`, err.message);
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, deps.slackRetryDelayMs ?? 1500));
-      }
-    }
-
-    store.updateTicketFlags(cfg.dbPath, ticketCode, { ackSent, slackSent });
-    releaseDedupKey();
-    return { ticketCode, ackSent, slackSent, category: primaryCategory, categories: route.categories, assignedSlackUserIds };
   }
 
   async function resolveForumChannelMeta(parentId) {

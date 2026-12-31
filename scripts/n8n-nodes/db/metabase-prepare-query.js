@@ -407,31 +407,8 @@ if (dbName === 'timescale') {
   }
 }
 
-// F. Phân giải URL và API/Session Token (Metabase UAT)
+// F. Phân giải URL (Metabase UAT). Token/session chỉ lấy từ $env ở HTTP node để không lưu plaintext vào output DB.
 let metabaseUrl = (($env && $env.METABASE_UAT_URL) || '').replace(/\/+$/, '');
-let sessionToken = ($env && $env.METABASE_UAT_API_TOKEN) || ($env && $env.METABASE_UAT_SESSION_TOKEN) || '';
-
-// Fallback nạp API token từ .env trực tiếp nếu $env chưa cập nhật
-if (!sessionToken && typeof require !== 'undefined') {
-  try {
-    const fs = require('fs');
-    const path = require('path');
-    let baseDir = ($env && $env.AGENT_WORKSPACE_DIR) || '';
-    if (!baseDir) {
-      try {
-        const p = typeof process !== 'undefined' ? process : require('process');
-        if (p && typeof p.cwd === 'function') baseDir = p.cwd();
-      } catch (_) {}
-    }
-    if (!baseDir) baseDir = '/workspace';
-    const envFile = path.resolve(baseDir, '.env');
-    if (fs.existsSync(envFile)) {
-      const envContent = fs.readFileSync(envFile, 'utf8');
-      const m = envContent.match(/^METABASE_UAT_API_TOKEN=(.*)$/m);
-      if (m && m[1]) sessionToken = m[1].trim().replace(/^["']|["']$/g, '');
-    }
-  } catch (_) {}
-}
 
 return [{
   json: {
@@ -443,7 +420,6 @@ return [{
     databaseId,
     environment: 'UAT',
     metabaseUrl,
-    sessionToken,
     maxRows,
     userName,
     _triggerSource: triggerSource

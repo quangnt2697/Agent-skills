@@ -40,9 +40,6 @@ if (triggerSource === 'webhook') {
 
 // Khóa cứng baseUrl từ $env (chống SSRF đánh cắp Atlassian Basic Auth qua body.baseUrl)
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
-const email = ($env && $env.ATLASSIAN_EMAIL) || '';
-const token = ($env && $env.ATLASSIAN_API_TOKEN) || '';
-const authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
 
 // Board cấu hình từ biến môi trường JIRA_BOARD_ID (ép số nguyên dương)
 const rawBoardId = body.boardId ?? json.boardId ?? (($env && $env.JIRA_BOARD_ID) || '');
@@ -58,7 +55,6 @@ if (!boardId) {
       reportText: '🚨 **[Lỗi Báo Cáo Daily Standup]** Thiếu hoặc sai định dạng `boardId` Jira (phải là số nguyên dương).',
       baseUrl,
       boardId: null,
-      authHeader,
       sprintUrl: '',
       _triggerSource: triggerSource
     }
@@ -72,7 +68,6 @@ return [{
   json: {
     baseUrl,
     boardId,
-    authHeader,
     sprintUrl,
     _triggerSource: triggerSource
   }

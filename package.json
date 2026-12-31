@@ -8,7 +8,6 @@
   "scripts": {
     "setup:mac": "bash scripts/setup/setup-mac.sh",
     "build": "node scripts/setup/build-commands.js && node scripts/setup/build-codex-metadata.js",
-    "pretest": "npm run build",
     "lint": "npm run validate",
     "test": "npm run validate && npm run test:unit && npm run evals",
     "validate": "npm run validate:skills && npm run validate:commands && npm run validate:scope && npm run validate:versions && npm run validate:links && npm run validate:refs && npm run validate:paths && npm run validate:icons && npm run validate:nodes && npm run validate:tokens",
@@ -81,6 +80,9 @@
     "playwright": "^1.62.1"
   },
   "devDependencies": {
-    "smol-toml": "^1.8.0"
+    "smol-toml": "^1.9.1"
+  },
+  "overrides": {
+    "marked": "^4.3.0"
   }
 }

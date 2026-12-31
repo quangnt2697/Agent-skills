@@ -108,7 +108,24 @@ test('host-bridge security helpers: rejects empty Host, blocks SSRF metadata IPs
   assert.equal(isBlockedSsrfUrl('http://169.254.169.254/latest/meta-data/'), true);
   assert.equal(isBlockedSsrfUrl('http://metadata.google.internal/'), true);
   assert.equal(isBlockedSsrfUrl('http://0.0.0.0:8080/'), true);
-  assert.equal(isBlockedSsrfUrl('http://127.0.0.1:8080/'), false);
+  assert.equal(isBlockedSsrfUrl('http://0.0.0.1:8080/'), true);
+  assert.equal(isBlockedSsrfUrl('http://sub.localhost:8080/'), true);
+  assert.equal(isBlockedSsrfUrl('http://127.0.0.1:8080/'), true);
+  const savedAllowlist = process.env.SSRF_ALLOWLIST_HOSTS;
+  process.env.SSRF_ALLOWLIST_HOSTS = '127.0.0.1,localhost';
+  try {
+    assert.equal(isBlockedSsrfUrl('http://127.0.0.1:8080/'), false);
+    assert.equal(isBlockedSsrfUrl('http://localhost:8080/'), false);
+    // Kể cả khi allowlist 127.0.0.1/localhost, cổng control-plane (n8n:5678, bridge:5680) vẫn phải bị chặn
+    assert.equal(isBlockedSsrfUrl('http://localhost:5678/webhook/repo-sync'), true);
+    assert.equal(isBlockedSsrfUrl('http://127.0.0.1:5680/run-pytest'), true);
+    assert.equal(isBlockedSsrfUrl('http://[::ffff:127.0.0.1]:5680/run-pytest'), true);
+  } finally {
+    if (savedAllowlist === undefined) delete process.env.SSRF_ALLOWLIST_HOSTS;
+    else process.env.SSRF_ALLOWLIST_HOSTS = savedAllowlist;
+  }
+  assert.equal(isBlockedSsrfUrl('http://127.0.0.1:8080/', { allowlistRaw: '127.0.0.1' }), false);
+  assert.equal(isBlockedSsrfUrl('http://127.0.0.1:5680/', { allowlistRaw: '127.0.0.1' }), true);
   assert.equal(isBlockedSsrfUrl('https://example.com/app'), false);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-sym-'));
@@ -442,7 +459,7 @@ test('Wave 1 C3: securities-fixture không lộ raw secret; SSRF IPv4-mapped IPv
     fs.writeFileSync(path.join(tmp, '.env'), 'WEB_BASE_URL=https://web-uat.example.com\nTRADING_UAT_USERNAME=u\nTRADING_UAT_PASSWORD=p\n');
     const badLogin = await handleDiscoverWebLocators({
       issueKey: 'WEB-1',
-      urlOverride: 'http://127.0.0.1:8080',
+      urlOverride: 'http://8.8.8.8:8080',
       loginUrl: 'file:///etc/passwd',
       skipLogin: false
     }, tmp);
@@ -450,7 +467,7 @@ test('Wave 1 C3: securities-fixture không lộ raw secret; SSRF IPv4-mapped IPv
 
     const untrustedOrigin = await handleDiscoverWebLocators({
       issueKey: 'WEB-1',
-      urlOverride: 'http://127.0.0.1:8080',
+      urlOverride: 'http://8.8.8.8:8080',
       skipLogin: false
     }, tmp);
     assert.equal(untrustedOrigin.status, 403);
@@ -460,7 +477,7 @@ test('Wave 1 C3: securities-fixture không lộ raw secret; SSRF IPv4-mapped IPv
     for (const partialCreds of [{ username: 'attacker_dummy' }, { password: 'attacker_dummy' }]) {
       const partial = await handleDiscoverWebLocators({
         issueKey: 'WEB-1',
-        urlOverride: 'http://127.0.0.1:8080',
+        urlOverride: 'http://8.8.8.8:8080',
         skipLogin: false,
         ...partialCreds
       }, tmp);
@@ -479,7 +496,7 @@ test('Wave 1 C3: securities-fixture không lộ raw secret; SSRF IPv4-mapped IPv
       fs.writeFileSync(path.join(tmpNoTrusted, '.env'), 'TRADING_UAT_USERNAME=u\nTRADING_UAT_PASSWORD=p\n');
       const noTrusted = await handleDiscoverWebLocators({
         issueKey: 'WEB-2',
-        urlOverride: 'http://127.0.0.1:8080',
+        urlOverride: 'http://8.8.8.8:8080',
         skipLogin: false
       }, tmpNoTrusted);
       assert.equal(noTrusted.status, 403);

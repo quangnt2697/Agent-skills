@@ -44,7 +44,6 @@ if (isWebhookCall) {
         error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
         reportText: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
         searchUrl: '',
-        authHeader: '',
         _triggerSource: 'webhook'
       }
     }];
@@ -53,8 +52,6 @@ if (isWebhookCall) {
 
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
 const email = ($env && $env.ATLASSIAN_EMAIL) || '';
-const token = ($env && $env.ATLASSIAN_API_TOKEN) || '';
-const authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');
 
 const rawAccountId = ($env && $env.JIRA_MY_ACCOUNT_ID) ? String($env.JIRA_MY_ACCOUNT_ID).trim() : '';
 const myAccountId = rawAccountId.split('?')[0].trim();
@@ -98,7 +95,6 @@ const searchBody = {
 return [{
   json: {
     baseUrl,
-    authHeader,
     searchUrl,
     searchBody,
     myAccountId,

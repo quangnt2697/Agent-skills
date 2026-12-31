@@ -241,7 +241,8 @@ def authenticated_page(page: Page, web_base_url: str, trading_username: str, tra
     except Exception as e:
         pytest.fail(f"[LOGIN_INTERACTION_ERROR] Không thể tương tác form đăng nhập (fill/click): {e}")
 
-    # Chốt chặn 1: Quét nếu có thông báo lỗi hiển thị (Sai tài khoản / Mật khẩu)
+    # Chốt chặn 1 & 2 (Race): chờ Dashboard hoặc thông báo lỗi xuất hiện song song
+    # (tránh chờ cứng 3s mỗi lần login thành công và tránh false-fail khi Dashboard có [role='alert'])
     error_selectors = [
         locators.get("login", {}).get("error_alert"),
         "[role='alert']",
@@ -252,28 +253,36 @@ def authenticated_page(page: Page, web_base_url: str, trading_username: str, tra
         ".form-item-explain-error",
     ]
     error_selector = ", ".join([s for s in error_selectors if s])
-
-    try:
-        error_element = page.locator(error_selector).first
-        if error_element.is_visible(timeout=3000):
-            err_text = error_element.inner_text().strip()
-            pytest.fail(
-                f"[AUTH_FAILED] Đăng nhập KHÔNG thành công với tài khoản '{trading_username}'. "
-                f"Thông báo lỗi từ hệ thống: '{err_text}'"
-            )
-    except Exception as e:
-        # Nếu đã là pytest.fail thì re-raise
-        if "Failed: [AUTH_FAILED]" in str(e):
-            raise
-
-    # Chốt chặn 2: Xác nhận đã vào màn hình Dashboard / Bảng giá
     dashboard_sel = locators.get("dashboard", {}).get(
         "identity",
-        "[data-testid='user-profile'], header .user-info, .dashboard-container, h1, .trading-layout"
+        "[data-testid='user-profile'], header .user-info, .dashboard-container, .trading-layout"
     )
     timeout_ms = int(os.getenv("PLAYWRIGHT_LOGIN_TIMEOUT_MS", "15000"))
+
+    dashboard_element = page.locator(dashboard_sel).first
+    error_element = page.locator(error_selector).first
     try:
-        expect(page.locator(dashboard_sel).first).to_be_visible(timeout=timeout_ms)
+        dashboard_element.or_(error_element).first.wait_for(state="visible", timeout=timeout_ms)
+    except Exception:
+        current_url = page.url
+        pytest.fail(
+            f"[AUTH_TIMEOUT] Sau khi bấm đăng nhập, không thấy giao diện chính ({dashboard_sel}) sau {timeout_ms}ms. "
+            f"Tài khoản '{trading_username}' có thể sai thông tin hoặc trang web không chuyển hướng. "
+            f"URL hiện tại: {current_url}"
+        )
+
+    if not dashboard_element.is_visible() and error_element.is_visible():
+        try:
+            err_text = error_element.inner_text(timeout=2000).strip()
+        except Exception:
+            err_text = "(không đọc được nội dung thông báo lỗi)"
+        pytest.fail(
+            f"[AUTH_FAILED] Đăng nhập KHÔNG thành công với tài khoản '{trading_username}'. "
+            f"Thông báo lỗi từ hệ thống: '{err_text}'"
+        )
+
+    try:
+        expect(dashboard_element).to_be_visible(timeout=timeout_ms)
     except AssertionError:
         current_url = page.url
         pytest.fail(

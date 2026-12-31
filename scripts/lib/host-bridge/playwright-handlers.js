@@ -16,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import {
   ISSUE_KEY_RE,
-  isBlockedSsrfUrl,
   isBlockedSsrfUrlAsync,
   isPathInsideRoots,
   parseDotenvFile,
@@ -94,12 +93,11 @@ function sanitizeHarFile(filePath) {
   } catch (_) {}
 }
 
-function probeUrlHead(targetUrl, timeoutMs = 5000) {
-  return new Promise((resolve) => {
-    if (!targetUrl || isBlockedSsrfUrl(targetUrl)) {
-      resolve({ ok: false, status: 0, reason: targetUrl ? 'blocked_ssrf_url' : 'empty_url' });
-      return;
-    }
+async function probeUrlHead(targetUrl, timeoutMs = 5000, ssrfOpts = {}) {
+  if (!targetUrl || await isBlockedSsrfUrlAsync(targetUrl, ssrfOpts)) {
+    return { ok: false, status: 0, reason: targetUrl ? 'blocked_ssrf_url' : 'empty_url' };
+  }
+  return await new Promise((resolve) => {
     try {
       const parsed = new URL(targetUrl);
       const lib = parsed.protocol === 'https:' ? https : http;
@@ -150,9 +148,6 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
   if (!issueKey || !ISSUE_KEY_RE.test(issueKey)) {
     return { status: 400, body: { success: false, error: 'Thiếu hoặc sai định dạng issueKey.' } };
   }
-  if (urlOverride && (!/^https?:\/\//i.test(urlOverride) || await isBlockedSsrfUrlAsync(urlOverride))) {
-    return { status: 400, body: { success: false, error: 'urlOverride phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
-  }
 
   const rawProject = String(payload.project || '').trim();
   const targetPage = String(payload.targetPage || 'home').toLowerCase().trim().replace(/^\/+/, '');
@@ -172,6 +167,11 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     ...parseDotenvFile(path.join(ticketDir, 'test', '.env')),
     ...process.env
   };
+  const ssrfOpts = { allowlistRaw: mergedEnv.SSRF_ALLOWLIST_HOSTS };
+
+  if (urlOverride && (!/^https?:\/\//i.test(urlOverride) || await isBlockedSsrfUrlAsync(urlOverride, ssrfOpts))) {
+    return { status: 400, body: { success: false, error: 'urlOverride phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
+  }
 
   const issueKeyTemplate = String(payload.issueKeyUrl || mergedEnv.ISSUE_KEY_URL || '').replace(/\/$/, '');
   const webBaseUrl = String(payload.webBaseUrl || mergedEnv.WEB_BASE_URL || '').replace(/\/$/, '');
@@ -188,7 +188,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     urlSource = 'urlOverride';
     probeStatus = { ok: true, status: 'skipped' };
   } else if (issueKeyUrl) {
-    probeStatus = await probeUrlHead(issueKeyUrl, 5000);
+    probeStatus = await probeUrlHead(issueKeyUrl, 5000, ssrfOpts);
     if (probeStatus.ok) {
       resolvedUrl = issueKeyUrl;
       urlSource = 'ISSUE_KEY_URL';
@@ -216,7 +216,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
   }
 
   const rawLoginUrl = payload.loginUrl ? String(payload.loginUrl).trim() : '';
-  if (rawLoginUrl && (!/^https?:\/\//i.test(rawLoginUrl) || await isBlockedSsrfUrlAsync(rawLoginUrl))) {
+  if (rawLoginUrl && (!/^https?:\/\//i.test(rawLoginUrl) || await isBlockedSsrfUrlAsync(rawLoginUrl, ssrfOpts))) {
     return { status: 400, body: { success: false, error: 'loginUrl phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
 
@@ -244,7 +244,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     ? resolvedUrl
     : (targetPage === 'home' || !targetPage ? resolvedUrl : `${resolvedUrl}/${targetPage}`);
 
-  if (await isBlockedSsrfUrlAsync(targetUrl) || (!skipLogin && await isBlockedSsrfUrlAsync(loginUrl))) {
+  if (await isBlockedSsrfUrlAsync(targetUrl, ssrfOpts) || (!skipLogin && await isBlockedSsrfUrlAsync(loginUrl, ssrfOpts))) {
     return { status: 400, body: { success: false, error: 'URL đích hoặc loginUrl thuộc địa chỉ bị chặn SSRF.' } };
   }
 
@@ -510,7 +510,7 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
           return page.locator(String(step.selector || '')).first();
         };
         if (act === 'goto' && step.url) {
-          if (!/^https?:\/\//i.test(step.url) || isBlockedSsrfUrl(step.url)) {
+          if (!/^https?:\/\//i.test(step.url) || await isBlockedSsrfUrlAsync(step.url, ssrfOpts)) {
             throw new Error(`URL không hợp lệ trong step goto: ${step.url}`);
           }
           await page.goto(step.url, { waitUntil: 'domcontentloaded', timeout: stepTimeout });
@@ -854,9 +854,11 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
     if (str.startsWith('-')) return { error: `${label} không được bắt đầu bằng '-' (chống CLI flag injection)` };
     return { value: str };
   };
+  const rootEnv = parseDotenvFile(path.join(rootDir, '.env'));
+  const ssrfOpts = { allowlistRaw: rootEnv.SSRF_ALLOWLIST_HOSTS };
   const rawUrl = String(payload.url || '').trim();
   if (action === 'open') {
-    if (!/^https?:\/\//i.test(rawUrl) || await isBlockedSsrfUrlAsync(rawUrl)) {
+    if (!/^https?:\/\//i.test(rawUrl) || await isBlockedSsrfUrlAsync(rawUrl, ssrfOpts)) {
       return { status: 400, body: { ok: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
     }
     cliArgs.push('open', '--', rawUrl);
@@ -961,7 +963,9 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
       if (payload.abort) cliArgs.push('--abort');
       if (payload.body !== undefined) {
         const bodyStr = typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body);
-        cliArgs.push('--body', bodyStr);
+        const bodyArg = safeFlagValue(bodyStr, 'body');
+        if (bodyArg.error) return { status: 400, body: { ok: false, error: bodyArg.error } };
+        cliArgs.push('--body', bodyArg.value);
       }
       if (payload.allowOrigin) {
         const origin = safeFlagValue(payload.allowOrigin, 'allowOrigin');
@@ -1036,7 +1040,8 @@ export async function handleAgentBrowser(payload = {}, rootDir = DEFAULT_ROOT) {
 
 export async function handleWebVitals(payload = {}, rootDir = DEFAULT_ROOT) {
   const url = String(payload.url || '').trim();
-  if (!/^https?:\/\//i.test(url) || await isBlockedSsrfUrlAsync(url)) {
+  const ssrfOpts = { allowlistRaw: parseDotenvFile(path.join(rootDir, '.env')).SSRF_ALLOWLIST_HOSTS };
+  if (!/^https?:\/\//i.test(url) || await isBlockedSsrfUrlAsync(url, ssrfOpts)) {
     return { status: 400, body: { ok: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
   const issueKey = String(payload.issueKey || '').trim();
@@ -1381,9 +1386,6 @@ export async function handleRenderHtml(payload = {}, rootDir = DEFAULT_ROOT) {
 export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT) {
   const targetUrl = String(payload.url || '').trim();
   const rawOutDir = translateContainerPath(String(payload.outputDir || '').trim(), rootDir);
-  if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || await isBlockedSsrfUrlAsync(targetUrl)) {
-    return { status: 400, body: { success: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
-  }
   if (!rawOutDir) {
     return { status: 400, body: { success: false, error: 'Thiếu outputDir.' } };
   }
@@ -1395,6 +1397,16 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
 
   if (!isPathInsideRoots(resolvedOutDir, allowedRoots)) {
     return { status: 403, body: { success: false, error: 'outputDir nằm ngoài phạm vi workspace được phép.' } };
+  }
+
+  const mergedEnv = {
+    ...parseDotenvFile(path.join(rootDir, '.env')),
+    ...parseDotenvFile(path.join(cwd, '.env')),
+    ...process.env
+  };
+  const ssrfOpts = { allowlistRaw: mergedEnv.SSRF_ALLOWLIST_HOSTS };
+  if (!targetUrl || !/^https?:\/\//i.test(targetUrl) || await isBlockedSsrfUrlAsync(targetUrl, ssrfOpts)) {
+    return { status: 400, body: { success: false, error: 'URL phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
   }
 
   let chromium;
@@ -1409,12 +1421,6 @@ export async function handleCaptureAsisDom(payload = {}, rootDir = DEFAULT_ROOT)
   const baselinePng = path.join(resolvedOutDir, 'asis-baseline.png');
   const snapshotHtml = path.join(resolvedOutDir, 'asis-snapshot.html');
   const shouldLogin = Boolean(payload.login);
-
-  const mergedEnv = {
-    ...parseDotenvFile(path.join(rootDir, '.env')),
-    ...parseDotenvFile(path.join(cwd, '.env')),
-    ...process.env
-  };
 
   let browser;
   try {

@@ -14,6 +14,7 @@ import { loadSupportConfig } from '../discord-support/config.js';
 import { callGeminiFlash } from '../discord-support/knowledge-engine.js';
 import { classifyCustomerIntent } from '../discord-support/intent-classifier.js';
 import { callLlm } from '../discord-support/llm-client.js';
+import { isBlockedSsrfUrl } from '../lib/projects-config.js';
 
 const tmpDirs = [];
 function makeTempDir() {
@@ -171,6 +172,7 @@ describe('intent-classifier — Vision local trước, Gemini fallback', () => {
       attachments: [imageAttachment],
       geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
       localAiCfg: LOCAL_CFG,
+      ssrfCheck: async (u, opts) => isBlockedSsrfUrl(u, opts),
       fetchImageImpl: async () => Buffer.from('fake-png-bytes'),
       fetchImpl: async (url, opts) => {
         calls.push({ url, body: JSON.parse(opts.body) });
@@ -202,6 +204,7 @@ describe('intent-classifier — Vision local trước, Gemini fallback', () => {
       attachments: [imageAttachment],
       geminiCfg: { apiKey: 'AIzaTestMockKey12345', flashModel: 'gemini-flash-lite-latest' },
       localAiCfg: LOCAL_CFG,
+      ssrfCheck: async (u, opts) => isBlockedSsrfUrl(u, opts),
       fetchImageImpl: async () => Buffer.from('fake-png-bytes'),
       fetchImpl: async (url) => {
         calls.push(url);

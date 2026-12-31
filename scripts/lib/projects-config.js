@@ -46,6 +46,11 @@ export function translateContainerPath(rawPath, rootDir) {
 
 function normalizeHostForSsrf(rawHost) {
   let h = String(rawHost || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (h.includes(':')) {
+    try {
+      h = new URL(`http://[${h}]/`).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    } catch (_) {}
+  }
   if (h.startsWith('::ffff:')) {
     const tail = h.slice('::ffff:'.length);
     // WHATWG URL chuẩn hóa IPv4-mapped IPv6 thành dạng hex (VD: ::ffff:a9fe:a9fe -> 169.254.169.254)
@@ -67,9 +72,45 @@ function normalizeHostForSsrf(rawHost) {
   return h;
 }
 
-function isBlockedControlPlaneLoopback(normalizedHost, portStr) {
-  const isLoopback = normalizedHost === 'localhost' || normalizedHost === '::1' || /^127\./.test(normalizedHost);
-  if (!isLoopback) return false;
+function parseIpv6FirstHextet(normalizedHost) {
+  if (!normalizedHost || !normalizedHost.includes(':')) return null;
+  const first = normalizedHost.split(':')[0];
+  if (!first || !/^[0-9a-f]{1,4}$/i.test(first)) return null;
+  return parseInt(first, 16);
+}
+
+function isLoopbackHost(normalizedHost) {
+  const h = String(normalizedHost || '').replace(/\.$/, '').toLowerCase();
+  return h === 'localhost' || h.endsWith('.localhost') || h === '::1' || /^127\./.test(h);
+}
+
+function isCloudMetadataHost(normalizedHost) {
+  const h = String(normalizedHost || '').replace(/\.$/, '').toLowerCase();
+  return h === '169.254.169.254'
+    || h === '100.100.100.200'
+    || h === 'fd00:ec2::254'
+    || h === 'metadata.google.internal'
+    || h === 'metadata';
+}
+
+function isPrivateNetworkIp(normalizedHost) {
+  const h = String(normalizedHost || '').replace(/\.$/, '').toLowerCase();
+  // RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+  if (/^10\./.test(h) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(h) || /^192\.168\./.test(h)) return true;
+  // CGNAT (RFC 6598): 100.64.0.0/10
+  if (/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+  // IPv6 Unique Local Address (ULA): fc00::/7 (0xfc00..0xfdff)
+  const firstHextet = parseIpv6FirstHextet(h);
+  if (firstHextet !== null && (firstHextet & 0xfe00) === 0xfc00) return true;
+  return false;
+}
+
+function shouldBlockPrivateNetworks(opts = {}) {
+  if (opts.blockPrivateNetworks !== undefined) return Boolean(opts.blockPrivateNetworks);
+  return String(process.env.SSRF_BLOCK_PRIVATE_IPS || '').toLowerCase() === 'true';
+}
+
+function isControlPlanePort(portStr) {
   const port = Number(portStr);
   if (!port) return false;
   const n8nPort = Number(process.env.N8N_PORT || 5678);
@@ -77,53 +118,78 @@ function isBlockedControlPlaneLoopback(normalizedHost, portStr) {
   return port === n8nPort || port === bridgePort;
 }
 
-function isBlockedIpOrHost(normalizedHost) {
+function isBlockedControlPlaneLoopback(normalizedHost, portStr) {
+  if (!isLoopbackHost(normalizedHost)) return false;
+  return isControlPlanePort(portStr);
+}
+
+function parseSsrfAllowlist(allowlistRaw) {
+  const combined = [allowlistRaw, process.env.SSRF_ALLOWLIST_HOSTS].filter(Boolean).join(',');
+  return String(combined || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, ''))
+    .filter(Boolean);
+}
+
+function hostMatchesAllowlist(rawHost, normalizedHost, allowlist) {
+  const candidates = [String(rawHost || '').toLowerCase().replace(/\.$/, ''), normalizedHost].filter(Boolean);
+  return allowlist.some((a) => candidates.some((h) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a)));
+}
+
+function isBlockedIpOrHost(normalizedHost, opts = {}) {
   if (!normalizedHost) return true;
-  if (normalizedHost === '0.0.0.0' || normalizedHost === '::' || normalizedHost === 'metadata.google.internal' || normalizedHost === 'metadata') {
+  if (isCloudMetadataHost(normalizedHost)) return true;
+  if (normalizedHost === '0.0.0.0' || /^0\./.test(normalizedHost) || normalizedHost === '::') {
     return true;
   }
-  if (/^169\.254\./.test(normalizedHost) || /^fe[89ab][0-9a-f]:/i.test(normalizedHost)) return true;
+  if (isLoopbackHost(normalizedHost)) return true;
+  // IPv4 link-local (169.254.0.0/16) và IPv6 link-local (fe80::/10 => 0xfe80..0xfebf)
+  const firstHextet = parseIpv6FirstHextet(normalizedHost);
+  if (/^169\.254\./.test(normalizedHost) || (firstHextet !== null && (firstHextet & 0xffc0) === 0xfe80)) return true;
+  if (shouldBlockPrivateNetworks(opts) && isPrivateNetworkIp(normalizedHost)) return true;
   return false;
 }
 
-export function isBlockedSsrfUrl(rawUrl) {
+export function isBlockedSsrfUrl(rawUrl, opts = {}) {
   try {
     const parsed = new URL(rawUrl);
     if (!['http:', 'https:'].includes(parsed.protocol)) return true;
     let h = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     if (!h) return true;
-    const allowlist = String(process.env.SSRF_ALLOWLIST_HOSTS || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
-    h = normalizeHostForSsrf(h);
-    if (isBlockedIpOrHost(h)) return true;
-    if (isBlockedControlPlaneLoopback(h, parsed.port)) return true;
+    const normalizedHost = normalizeHostForSsrf(h);
+    // Luôn chặn cứng Cloud Metadata và cổng control-plane trên loopback (kể cả khi allowlist có host)
+    if (isCloudMetadataHost(normalizedHost) || isBlockedControlPlaneLoopback(normalizedHost, parsed.port)) return true;
+    const allowlist = parseSsrfAllowlist(opts.allowlistRaw);
+    if (hostMatchesAllowlist(h, normalizedHost, allowlist)) return false;
+    h = normalizedHost;
+    if (isBlockedIpOrHost(h, opts)) return true;
     return false;
   } catch (_) {
     return true;
   }
 }
 
-export async function isBlockedSsrfUrlAsync(rawUrl) {
-  if (isBlockedSsrfUrl(rawUrl)) return true;
+export async function isBlockedSsrfUrlAsync(rawUrl, opts = {}) {
+  if (isBlockedSsrfUrl(rawUrl, opts)) return true;
   try {
     const parsed = new URL(rawUrl);
     let h = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     if (!h) return true;
-    const allowlist = String(process.env.SSRF_ALLOWLIST_HOSTS || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
+    const allowlist = parseSsrfAllowlist(opts.allowlistRaw);
+    const normalizedHost = normalizeHostForSsrf(h);
+    const matchedAllowlist = hostMatchesAllowlist(h, normalizedHost, allowlist);
     const isIpLiteral = /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':') || /^\d+$/.test(h);
     if (isIpLiteral) return false;
-    const records = await dns.lookup(h, { all: true });
+    // Luôn phân giải DNS (kể cả khi host thuộc allowlist) để chặn cứng Cloud Metadata & cổng control-plane loopback sau DNS
+    const lookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : dns.lookup;
+    const records = await lookup(h, { all: true });
     if (!records || records.length === 0) return true;
     for (const rec of records) {
       const ip = normalizeHostForSsrf(rec.address);
-      if (isBlockedIpOrHost(ip) || isBlockedControlPlaneLoopback(ip, parsed.port)) {
+      if (isCloudMetadataHost(ip) || isBlockedControlPlaneLoopback(ip, parsed.port)) {
+        return true;
+      }
+      if (!matchedAllowlist && isBlockedIpOrHost(ip, opts)) {
         return true;
       }
     }

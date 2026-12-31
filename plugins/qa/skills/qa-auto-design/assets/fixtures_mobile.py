@@ -21,6 +21,7 @@ def pytest_addoption(parser):
         ("--appium-server-url", os.getenv("APPIUM_SERVER_URL", ""), "URL của Appium Server"),
         ("--app-package", os.getenv("APP_PACKAGE", "com.example.trading"), "Package ID của ứng dụng Android"),
         ("--app-activity", os.getenv("APP_ACTIVITY", ".MainActivity"), "Launcher Activity của ứng dụng"),
+        ("--app-bundle-id", os.getenv("APP_BUNDLE_ID", os.getenv("IOS_BUNDLE_ID", "com.example.trading")), "Bundle ID của ứng dụng iOS"),
         ("--platform-name", os.getenv("MOBILE_PLATFORM", "Android"), "Hệ điều hành di động (Android / iOS)"),
     ]
     for opt, default_val, help_text in options:
@@ -64,27 +65,36 @@ def appium_driver(request):
         appium_server_url = request.config.getoption("--appium-server-url") or os.getenv("APPIUM_SERVER_URL", "")
         app_package = request.config.getoption("--app-package") or os.getenv("APP_PACKAGE", "com.example.trading")
         app_activity = request.config.getoption("--app-activity") or os.getenv("APP_ACTIVITY", ".MainActivity")
+        app_bundle_id = request.config.getoption("--app-bundle-id") or os.getenv("APP_BUNDLE_ID", os.getenv("IOS_BUNDLE_ID", "com.example.trading"))
         platform_name = request.config.getoption("--platform-name") or os.getenv("MOBILE_PLATFORM", "Android")
     except Exception:
         appium_server_url = os.getenv("APPIUM_SERVER_URL", "")
         app_package = os.getenv("APP_PACKAGE", "com.example.trading")
         app_activity = os.getenv("APP_ACTIVITY", ".MainActivity")
+        app_bundle_id = os.getenv("APP_BUNDLE_ID", os.getenv("IOS_BUNDLE_ID", "com.example.trading"))
         platform_name = os.getenv("MOBILE_PLATFORM", "Android")
 
-    automation_name = "UiAutomator2" if platform_name.lower() == "android" else "XCUITest"
-
-    capabilities = {
-        "platformName": platform_name,
-        "automationName": automation_name,
-        "appPackage": app_package,
-        "appActivity": app_activity,
-        "noReset": True,
-        "autoGrantPermissions": True,
-    }
+    is_android = platform_name.lower() == "android"
+    if is_android:
+        capabilities = {
+            "platformName": "Android",
+            "automationName": "UiAutomator2",
+            "appPackage": app_package,
+            "appActivity": app_activity,
+            "noReset": True,
+            "autoGrantPermissions": True,
+        }
+    else:
+        capabilities = {
+            "platformName": "iOS",
+            "automationName": "XCUITest",
+            "bundleId": app_bundle_id,
+            "noReset": True,
+        }
 
     try:
         from appium import webdriver
-        if platform_name.lower() == "android":
+        if is_android:
             from appium.options.android import UiAutomator2Options
             options = UiAutomator2Options().load_capabilities(capabilities)
         else:
@@ -105,6 +115,22 @@ def appium_driver(request):
 # ==========================================================
 # MOBILE ACTIONS HELPER
 # ==========================================================
+def _w3c_swipe(driver, start_x: int, start_y: int, end_x: int, end_y: int, duration_ms: int = 800):
+    """Vuốt bằng W3C Actions (truyền duration trực tiếp cho pointer_move, không pause gây long-press)."""
+    from selenium.webdriver.common.actions import interaction
+    from selenium.webdriver.common.actions.action_builder import ActionBuilder
+    from selenium.webdriver.common.actions.pointer_input import PointerInput
+
+    move_duration = max(1, int(duration_ms))
+    touch = PointerInput(interaction.POINTER_TOUCH, "touch")
+    actions = ActionBuilder(driver, mouse=touch, duration=move_duration)
+    touch.create_pointer_move(duration=0, x=int(start_x), y=int(start_y), origin="viewport")
+    actions.pointer_action.pointer_down()
+    actions.pointer_action.move_to_location(int(end_x), int(end_y))
+    actions.pointer_action.release()
+    actions.perform()
+
+
 class MobileActions:
     """Helper hỗ trợ các thao tác cử chỉ phổ biến trên Mobile."""
     def __init__(self, driver):
@@ -116,7 +142,7 @@ class MobileActions:
         start_x = size["width"] // 2
         start_y = int(size["height"] * 0.3)
         end_y = int(size["height"] * 0.8)
-        self.driver.swipe(start_x, start_y, start_x, end_y, duration)
+        _w3c_swipe(self.driver, start_x, start_y, start_x, end_y, duration)
 
     def swipe_up(self, duration: int = 800):
         """Vuốt cuộn trang xuống dưới."""
@@ -124,7 +150,7 @@ class MobileActions:
         start_x = size["width"] // 2
         start_y = int(size["height"] * 0.8)
         end_y = int(size["height"] * 0.3)
-        self.driver.swipe(start_x, start_y, start_x, end_y, duration)
+        _w3c_swipe(self.driver, start_x, start_y, start_x, end_y, duration)
 
 @pytest.fixture
 def mobile_actions(appium_driver):
