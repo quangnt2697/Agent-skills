@@ -172,7 +172,7 @@ test('Wave 4 hygiene: gỡ dead hooks/fixtures/conftest_template, dọn secret l
   // test_api_example.py không còn import conftest_template
   const apiEx = fs.readFileSync(path.join(projectRoot, 'plugins/qa/skills/qa-auto-design/assets/test_api_example.py'), 'utf8');
   assert.equal(apiEx.includes('conftest_template'), false);
-  assert.match(apiEx, /from fixtures_api import LoggingSession/);
+  assert.match(apiEx, /from fixtures\.fixtures_api import LoggingSession/);
 
   // squash-batch-pusher.json không còn truyền $json.apiToken
   const squashWf = fs.readFileSync(path.join(projectRoot, 'n8n-workflows/qa-squash/squash-batch-pusher.json'), 'utf8');

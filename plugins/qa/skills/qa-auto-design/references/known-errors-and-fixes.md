@@ -57,7 +57,7 @@ def check(cls, v: str) -> str: ...
 
 ### E021 — `FixtureError: fixture 'xxx' not found`
 **Nguyên nhân:** Fixture chưa được khai báo trong `conftest.py` hoặc `conftest.py` không nằm đúng thư mục.
-**Fix:** Đặt `conftest.py` trực tiếp trong `steps/`. Pytest tìm conftest theo hierarchy thư mục.
+**Fix:** Đặt `conftest.py` tại top-level `test/conftest.py` (pytest 8+ chỉ cho phép `pytest_plugins` trong conftest top-level). Pytest tìm conftest theo hierarchy thư mục.
 
 ---
 
@@ -71,7 +71,9 @@ def check(cls, v: str) -> str: ...
 **Nguyên nhân:** WebSocket client không được đóng đúng cách trong teardown.
 **Fix:**
 ```python
-@pytest.fixture
+import pytest_asyncio
+
+@pytest_asyncio.fixture
 async def ws_client():
     client = WSClient(...)
     await client.connect()

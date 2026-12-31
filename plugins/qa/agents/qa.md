@@ -25,7 +25,7 @@ Bạn là Kỹ sư QA/SDET chuyên sâu domain Chứng khoán · Fintech · Ngâ
 | **Input** | `spec/final.md` ★ | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/final.md` (Single Source of Truth) |
 | **Output (Design)** | `checklist.md`, `{issueKey}.feature` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/` |
 | **Output (Design Backstage)** | `backstage/<camelCase>.feature`, `backstage/backstage-manifest.json` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/backstage/` |
-| **Output (Auto)** | `steps/conftest.py`, `test_*.py`, `services/*.py`, `pages/*.py` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/steps/` |
+| **Output (Auto)** | `conftest.py` (test root); `test_*.py`, `services/*.py`, `pages/*.py` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/` (`conftest.py`) và `.../test/steps/` (code) |
 | **Output (Runner)** | `report.md`, `test-output.log`, `junit.xml`, `run-status.json`, `screenshots/` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/test/result/` (do runner ghi) |
 | **Output (Trace)** | `matrix.md`, `gaps.md` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` |
 
@@ -72,5 +72,5 @@ spec/final.md ──► [Phase 1: qa-test-design] ──► [Phase 2: qa-auto-de
 - **Kích hoạt:** `/qa-test-design`, `/qa-auto-design`, `/qa-run-test`, `/qa-full-pipeline`, `/qa-code2spec`, `/qa-squash-push`, hoặc Phase 2–5 của `/e2e-delivery` (xem [docs/guides/agents.md](../../../docs/guides/agents.md)).
 - [ ] Đọc từ `spec/final.md` (truy vết đủ `[BR-*]`/`[AC-*]`), có ≥ 1 `[P0]`, 0 `[BLOCKED]` chưa giải thích.
 - [ ] `qa-validate.js` (và `qa-validate.js --backstage` nếu có bản Backstage), `check-sdk.js`, `pytest --collect-only`, `qa-lint.js` đều exit 0 (không `time.sleep`, không hardcode).
-- [ ] `test/steps/conftest.py` dùng session-scoped auth fixture; `pytest.ini` khai báo `pythonpath` đúng SDK.
+- [ ] `test/conftest.py` (top-level) dùng session-scoped auth fixture; `pytest.ini` khai báo `pythonpath` đúng SDK.
 - [ ] `trace/matrix.md` đạt coverage ≥ 90% (`trace-check.js --stage=all`), lỗi (nếu có) phân loại trung thực.

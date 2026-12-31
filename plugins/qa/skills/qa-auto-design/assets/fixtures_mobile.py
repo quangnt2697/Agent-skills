@@ -34,13 +34,12 @@ def pytest_addoption(parser):
 # MOBILE WEB EMULATION FIXTURES (Playwright Mobile)
 # ==========================================================
 @pytest.fixture
-def mobile_context(browser):
+def mobile_context(playwright, browser):
     """
     Context giả lập thiết bị di động (Pixel 7).
     Tự động kích hoạt Touch Events và Viewport di động.
     """
-    from playwright.sync_api import devices
-    pixel_7 = devices.get("Pixel 7") or {"viewport": {"width": 412, "height": 915}, "is_mobile": True, "has_touch": True}
+    pixel_7 = playwright.devices.get("Pixel 7") or {"viewport": {"width": 412, "height": 915}, "is_mobile": True, "has_touch": True}
     context = browser.new_context(**pixel_7, locale="vi-VN")
     yield context
     context.close()

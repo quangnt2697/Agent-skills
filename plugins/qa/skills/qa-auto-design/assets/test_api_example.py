@@ -146,7 +146,7 @@ class TestCreateOrderAPI:
     @pytest.mark.jira("JIRA-123")
     @pytest.mark.happy_path
     @pytest.mark.smoke
-    def test_create_order_success(self, step, api_service, unique_prefix, valid_order_symbol, target_environment):
+    def test_create_order_success(self, step, api_service, unique_id, valid_order_symbol, target_environment):
         """
         Given nhà đầu tư đã xác thực với API Key hợp lệ
         When đặt lệnh mua với mã và giá lấy từ fixture thực tế
@@ -158,7 +158,7 @@ class TestCreateOrderAPI:
             payload = {
                 "symbol": sym, "side": "BUY",
                 "quantity": 100, "price": price, "order_type": "LO",
-                "client_ref": f"{unique_prefix}_ORDER",
+                "client_ref": f"{unique_id}_ORDER",
             }
             # Assertion [1]: Request Schema — validate payload trước khi gửi
             req = ExampleOrderRequest(**payload)
@@ -240,7 +240,7 @@ class TestCreateOrderAPI:
         When gọi API tạo lệnh không có header Authorization
         Then hệ thống trả về HTTP 401 Unauthorized
         """
-        from fixtures_api import LoggingSession
+        from fixtures.fixtures_api import LoggingSession
         start = time.perf_counter()
         unauth_session = LoggingSession(collector=test_log_collector)
         resp = unauth_session.post(f"{base_url}/api/v1/orders", json={

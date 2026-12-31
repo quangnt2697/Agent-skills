@@ -104,8 +104,8 @@ Tuân thủ ma trận `folder_structure_blueprint.md`:
 workspace/issues/{issueKey}/test/
 ├── pytest.ini            # ← luôn phải có
 ├── .env                  # ← copy từ template, đã điền
+├── conftest.py           # ← copy từ assets/conftest_core.py (top-level)
 ├── steps/
-│   ├── conftest.py       # ← copy từ assets/conftest_{type}.py
 │   ├── test_{feature}.py # ← file test chính
 │   ├── services/         # ← CHỈ cho API/WS
 │   ├── pages/            # ← CHỈ cho Web UI

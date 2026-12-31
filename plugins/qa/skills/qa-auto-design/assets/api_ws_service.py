@@ -64,6 +64,7 @@
 # VÍ DỤ MINH HOẠ (Agent thay thế bằng schema thực tế):
 
 import pytest
+import pytest_asyncio
 import time
 import uuid
 import asyncio
@@ -236,7 +237,7 @@ def test_api_negative_missing_field(api_service, missing_field):
 # ============================
 # Minh hoạ: Schema validation, Timestamp sequence, Data Isolation
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def ws_client(auth_token):
     """
     Import class WebSocket có sẵn của developer.

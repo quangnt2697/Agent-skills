@@ -26,8 +26,11 @@ from dotenv import load_dotenv, find_dotenv
 # ==========================================================
 # COMPOSABLE PLUGIN LOADER (pytest_plugins)
 # ==========================================================
-# Thêm thư mục test hiện tại vào sys.path để pytest nhận diện package fixtures/
-_TEST_DIR = Path(__file__).parent.resolve()
+# Thêm thư mục test vào sys.path để pytest nhận diện package fixtures/.
+# Vị trí chuẩn: test/conftest.py (top-level để pytest cho phép pytest_plugins).
+# Vẫn tương thích layout cũ test/steps/conftest.py.
+_CURRENT_DIR = Path(__file__).resolve().parent
+_TEST_DIR = _CURRENT_DIR if _CURRENT_DIR.name == "test" else _CURRENT_DIR.parent
 if str(_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(_TEST_DIR))
 
@@ -53,8 +56,7 @@ def load_hierarchical_env():
     2. Sibling task .env cùng domain (kế thừa nếu thiếu API_KEY, SECRET,...)
     3. Task-local .env (ưu tiên ghi đè cao nhất)
     """
-    current_dir = Path(__file__).resolve().parent
-    task_test_dir = current_dir if current_dir.name == "test" else current_dir.parent
+    task_test_dir = _TEST_DIR
     # Hỗ trợ cả layout chuẩn workspace/issues/{issueKey}/test và layout cũ workspace/{issueKey}/test
     task_dir = task_test_dir.parent
     parent_of_task = task_dir.parent
@@ -331,8 +333,7 @@ def target_environment():
 @pytest.fixture(scope="session")
 def market_fixture():
     """Nạp dữ liệu thị trường thật được export tại test/fixtures/market_data.json."""
-    test_dir = Path(__file__).resolve().parent
-    fixture_file = test_dir / "fixtures" / "market_data.json"
+    fixture_file = _TEST_DIR / "fixtures" / "market_data.json"
     if fixture_file.exists():
         try:
             with open(fixture_file, "r", encoding="utf-8") as f:
@@ -426,8 +427,7 @@ def pytest_runtest_makereport(item, call):
     if report.when != "call" and not report.failed:
         return
 
-    current_dir = Path(__file__).resolve().parent
-    result_dir = current_dir / "result" if current_dir.name == "test" else Path(os.getcwd()) / "test" / "result"
+    result_dir = _TEST_DIR / "result"
     result_dir.mkdir(parents=True, exist_ok=True)
     log_file = result_dir / "test-output.log"
 

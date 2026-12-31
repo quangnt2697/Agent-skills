@@ -45,10 +45,13 @@ if (isWebhookCall) {
   const headerSecret = String(
     Object.entries(reqHeaders).find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1] || ''
   ).trim();
-  const headerOk = webhookSecret.length > 0
-    && headerSecret.length === webhookSecret.length
-    && crypto
-    && crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(webhookSecret));
+  // So sánh theo độ dài byte UTF-8 (không dùng .length ký tự) để tránh RangeError với secret có ký tự đa byte
+  const headerBuf = Buffer.from(headerSecret, 'utf8');
+  const secretBuf = Buffer.from(webhookSecret, 'utf8');
+  const headerOk = secretBuf.length > 0
+    && headerBuf.length === secretBuf.length
+    && Boolean(crypto)
+    && crypto.timingSafeEqual(headerBuf, secretBuf);
   let sigOk = false;
   const sig = String(query.sig || rawFirst.sig || '').trim();
   const tsRaw = String(query.ts || rawFirst.ts || '').trim();
@@ -57,7 +60,9 @@ if (isWebhookCall) {
     const nowSec = Math.floor(Date.now() / 1000);
     if (Number.isFinite(tsNum) && Math.abs(nowSec - tsNum) <= actionLinkTtlSec) {
       const expected = crypto.createHmac('sha256', webhookSecret).update(`${skill}:${issueKey}:${tsRaw}`).digest('hex').slice(0, 24);
-      sigOk = sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+      const sigBuf = Buffer.from(sig, 'utf8');
+      const expectedBuf = Buffer.from(expected, 'utf8');
+      sigOk = sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf);
     }
   }
   const authOk = webhookSecret ? (headerOk || sigOk) : allowUnauth;

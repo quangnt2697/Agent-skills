@@ -19,6 +19,7 @@ test('qa-init.sh', async (t) => {
 
     const testDir = path.join(tmpDir, issueKey, 'test');
     assert.ok(fs.existsSync(path.join(testDir, 'conftest.py')));
+    assert.ok(!fs.existsSync(path.join(testDir, 'steps', 'conftest.py')));
     assert.ok(fs.existsSync(path.join(testDir, 'fixtures', '__init__.py')));
     assert.ok(fs.existsSync(path.join(testDir, 'fixtures', 'fixtures_api.py')));
     assert.ok(!fs.existsSync(path.join(testDir, 'fixtures', 'fixtures_ws.py')));
@@ -34,6 +35,7 @@ test('qa-init.sh', async (t) => {
 
     const testDir = path.join(tmpDir, issueKey, 'test');
     assert.ok(fs.existsSync(path.join(testDir, 'conftest.py')));
+    assert.ok(!fs.existsSync(path.join(testDir, 'steps', 'conftest.py')));
     assert.ok(fs.existsSync(path.join(testDir, 'fixtures', 'fixtures_api.py')));
     assert.ok(fs.existsSync(path.join(testDir, 'fixtures', 'fixtures_ws.py')));
     assert.ok(!fs.existsSync(path.join(testDir, 'fixtures', 'fixtures_web_ui.py')));

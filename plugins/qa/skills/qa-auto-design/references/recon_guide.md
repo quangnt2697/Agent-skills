@@ -80,7 +80,11 @@ Tài liệu này hướng dẫn chi tiết quy trình khảo sát thực tế (R
   ```python
   from playwright.async_api import async_playwright
   # Giả lập Pixel 7 hoặc iPhone 14
-  device = playwright.devices["Pixel 7"]
+  device = playwright.devices.get("Pixel 7") or {
+      "viewport": {"width": 412, "height": 915},
+      "is_mobile": True,
+      "has_touch": True,
+  }
   context = await browser.new_context(**device)
   ```
 - Khảo sát vùng cảm ứng (Touch Targets): Đảm bảo các nút bấm có kích thước tối thiểu $44 \times 44$ CSS pixels.

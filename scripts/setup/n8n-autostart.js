@@ -287,19 +287,26 @@ export async function checkAndCatchUpStandup({ rootDir = projectRoot, dryRun = f
   console.log(`[${new Date().toISOString()}] [Standup Catch-up] ☀️ Phát hiện chưa gửi Daily Standup cho ngày ${timeInfo.dateStr}. Đang kích hoạt chạy bù...`);
 
   try {
-    // 1. Kiểm tra n8n health
+    // 1. Kiểm tra n8n health (timeout ngắn để watchdog không treo vô hạn)
     const n8nBase = (envConfig.N8N_BASE_URL || `${envConfig.N8N_PROTOCOL || 'http'}://${envConfig.N8N_HOST || 'localhost'}:${envConfig.N8N_PORT || '5678'}`).replace(/\/+$/, '');
-    const healthRes = await fetch(`${n8nBase}/healthz`).catch(() => null);
+    const healthRes = await fetch(`${n8nBase}/healthz`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
     if (!healthRes || !healthRes.ok) {
       console.warn('[Standup Catch-up] ⚠️ n8n chưa phản hồi healthz, hoãn lại lần sau.');
       return { success: false, reason: 'n8n_not_ready' };
     }
 
-    // 2. Kích hoạt webhook standup
+    // 2. Kích hoạt webhook standup (gửi kèm secret để qua lớp xác thực sm-prepare-standup)
+    const webhookSecret = String(envConfig.N8N_WEBHOOK_SECRET || '').trim();
+    const webhookHeaders = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...(webhookSecret ? { 'x-n8n-webhook-secret': webhookSecret } : {})
+    };
     const webhookRes = await fetch(`${n8nBase}/webhook/sm-standup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({})
+      headers: webhookHeaders,
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(30000)
     });
 
     if (!webhookRes.ok) {
@@ -325,7 +332,8 @@ export async function checkAndCatchUpStandup({ rootDir = projectRoot, dryRun = f
       const slackRes = await fetch(slackUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(slackBody)
+        body: JSON.stringify(slackBody),
+        signal: AbortSignal.timeout(15000)
       });
       if (!slackRes.ok) {
         const slackErr = await slackRes.text().catch(() => '');

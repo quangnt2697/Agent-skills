@@ -69,12 +69,14 @@ mkdir -p "$OUTPUT_DIR/result"
 touch "$OUTPUT_DIR/fixtures/__init__.py"
 
 COPIED_FIXTURES=()
+COPIED_CONFTEST=""
 
-# 1. Copy conftest_core.py as invariant conftest.py
+# 1. Copy conftest_core.py as invariant conftest.py.
+# Canonical location: test/conftest.py (top-level so pytest_plugins is allowed by pytest 8+).
 if [ -d "$AUTO_DESIGN_ASSETS" ] && [ -f "$AUTO_DESIGN_ASSETS/conftest_core.py" ]; then
   if [ ! -f "$OUTPUT_DIR/conftest.py" ]; then
     cp "$AUTO_DESIGN_ASSETS/conftest_core.py" "$OUTPUT_DIR/conftest.py"
-    COPIED_FIXTURES+=("conftest.py (from conftest_core.py)")
+    COPIED_CONFTEST="conftest.py (from conftest_core.py)"
   fi
 fi
 
@@ -140,7 +142,11 @@ fi
 
 # Print human-friendly status to stderr
 echo "Initialized QA output directory at: $OUTPUT_DIR" >&2
-echo "  ├── conftest.py     (Invariant Core with dynamic pytest_plugins loader)" >&2
+if [ -n "$COPIED_CONFTEST" ]; then
+  echo "  ├── $COPIED_CONFTEST" >&2
+else
+  echo "  ├── conftest.py     (already exists)" >&2
+fi
 echo "  ├── fixtures/       (__init__.py, data-grounding.json, composable fixtures)" >&2
 for f in "${COPIED_FIXTURES[@]}"; do
   echo "  │   └── $f" >&2
