@@ -30,12 +30,16 @@ curl -s -u "${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}" -H "Accept: application/j
 ```bash
 # Ticket trong Sprint hiện tại (dùng cho carry-over)
 curl -s -u "${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}" -H "Accept: application/json" \
-  "${ATLASSIAN_BASE_URL}/rest/agile/1.0/sprint/{sprintId}/issue?maxResults=200&fields=summary,status,assignee,customfield_10022,customfield_10026,priority,created,updated"
+  "${ATLASSIAN_BASE_URL}/rest/agile/1.0/sprint/{sprintId}/issue?maxResults=200&fields=summary,status,assignee,customfield_10022,customfield_10026,customfield_10028,priority,created,updated"
 
 # Ticket trong Backlog
 curl -s -u "${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}" -H "Accept: application/json" \
-  "${ATLASSIAN_BASE_URL}/rest/agile/1.0/board/{boardId}/backlog?maxResults=200&fields=summary,status,assignee,customfield_10022,customfield_10026,priority,labels"
+  "${ATLASSIAN_BASE_URL}/rest/agile/1.0/board/{boardId}/backlog?maxResults=200&fields=summary,status,assignee,customfield_10022,customfield_10026,customfield_10028,priority,labels"
 ```
 
-*Ghi chú:* `customfield_10022` = Story Points. Fallback về `customfield_10016` nếu là null (Jira Cloud standard).
+*Ghi chú:* Thứ tự ưu tiên đọc Story Points (đồng bộ với `scripts/n8n-nodes/sm/sm-analyze-standup.js` và `scripts/n8n-nodes/sm/sm-prepare-issues.js`):
+1. Biến môi trường `JIRA_STORY_POINTS_FIELD` nếu được đặt (khuyến nghị `customfield_10028`).
+2. Fallback lần lượt `customfield_10022` → `customfield_10026` → `customfield_10028`.
+
+⚠️ **KHÔNG dùng `customfield_10016` làm fallback Story Points**: trên Jira Cloud của dự án trường này chứa chuỗi ngày `"[CHART] Date of First Response"` (ví dụ `"2026-..."`), `parseFloat` sẽ ra `2026` và làm sai tổng Story Points.
 

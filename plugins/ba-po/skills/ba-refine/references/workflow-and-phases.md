@@ -79,7 +79,7 @@ Tài liệu này chứa chi tiết các bước từ Tải tài liệu đến Đ
 
    - **Tải Jira task PDF:** Dùng script từ ba-spec (cập nhật đường dẫn script):
      ```bash
-     bash ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-spec/assets/jira-fetch-pdf.sh {issueKey} workspace
+     bash ${AGENT_SKILLS_HOME:-.}/plugins/ba-po/skills/ba-spec/assets/jira-fetch-pdf.sh {issueKey} workspace/issues
      ```
 
    - **Tải Confluence pages chưa có:**

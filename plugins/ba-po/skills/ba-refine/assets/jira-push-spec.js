@@ -31,7 +31,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // --- Hỗ trợ parse .env thủ công phòng khi chạy script độc lập ngoài node_modules ---
-function parseEnvFile(envPath) {
+function parseEnvFile(envPath, env = process.env) {
     if (!fs.existsSync(envPath)) return;
     const envConfig = fs.readFileSync(envPath, 'utf8');
     envConfig.split('\n').forEach(line => {
@@ -45,21 +45,22 @@ function parseEnvFile(envPath) {
                 value = value.slice(1, -1);
             }
             // Biến đã export sẵn trong shell được ưu tiên hơn .env
-            if (process.env[key] === undefined) process.env[key] = value;
+            if (env[key] === undefined) env[key] = value;
         }
     });
 }
 
-function loadEnv() {
+function loadEnv(options = {}) {
     // PLUGIN_DIR là thư mục gốc của agent-skills (cách script này 5 cấp: plugins/ba-po/skills/ba-refine/assets)
-    const pluginDir = path.resolve(__dirname, '../../../../..');
-    const projectRoot = process.cwd();
+    const pluginDir = options.pluginDir || path.resolve(__dirname, '../../../../..');
+    const projectRoot = options.projectRoot || process.cwd();
+    const env = options.env || process.env;
 
-    // 1. Nguồn chính: đọc từ plugin dir
-    parseEnvFile(path.join(pluginDir, '.env'));
-
-    // 2. Override: đọc từ project root
-    parseEnvFile(path.join(projectRoot, '.env'));
+    // Thứ tự ưu tiên: biến shell có sẵn > projectRoot/.env > pluginDir/.env.
+    // parseEnvFile chỉ gán key chưa tồn tại nên file đọc trước thắng file đọc sau.
+    parseEnvFile(path.join(projectRoot, '.env'), env);
+    parseEnvFile(path.join(pluginDir, '.env'), env);
+    return env;
 }
 
 // Trích xuất UI Elements từ Mục UI của markdown (UI Delta Mapping table) và tạo testability-manifest.json
@@ -542,7 +543,8 @@ export {
     collectLocalMockupFiles,
     exportTestabilityManifest,
     uploadMockupAttachment,
-    uploadAllMockupAttachments
+    uploadAllMockupAttachments,
+    loadEnv
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

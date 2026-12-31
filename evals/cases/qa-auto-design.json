@@ -39,32 +39,28 @@
       "id": 1,
       "kind": "dialogue",
       "prompt": "Generate automation test code từ Gherkin feature file với 10 scenarios",
-      "expected_output": "Complete pytest test files với step definitions, reusable functions, và proper structure",
+      "expected_output": "Native pytest test files (không dùng pytest-bdd @given/@when/@then) cho đủ 10 scenarios, có reuse scan, 4-tag logging đầy đủ, pass pytest --collect-only và qa-lint.js, dừng sau artifact",
       "expectations": [
-        "All Gherkin scenarios have corresponding test code",
-        "Step definitions implemented (@given, @when, @then)",
-        "Reusable helper functions extracted (not duplicated code)",
-        "Proper test structure (setup, teardown, fixtures)",
-        "No hardcoded credentials or secrets",
-        "Code passes syntax validation",
-        "Output saved to workspace/issues/{issueKey}/test/steps/",
-        "Confidence level based on coverage and quality"
+        "Maps all 10 Gherkin scenarios 1-1 to native pytest functions in `workspace/issues/{issueKey}/test/steps/test_*.py`; Given/When/Then are quoted verbatim in docstrings without pytest-bdd @given/@when/@then decorators",
+        "Each test carries `@pytest.mark.scenario(\"<exact Gherkin title>\")`, `@pytest.mark.jira(\"{issueKey}\")`, `@pytest.mark.cl(\"CL-xxx\")`, the appropriate tag marker, and a `# test-intent:` comment",
+        "Runs reuse scan and records `workspace/issues/{issueKey}/test/reuse-scan.json`; reuses existing SDK/services/helpers and keeps all assertions in the test layer",
+        "Provides top-level `workspace/issues/{issueKey}/test/conftest.py` with fixtures and safe teardown (yield inside try/finally); test data and credentials come from `.env`/fixtures with no hardcoded secrets or URLs",
+        "Implements unified 4-tag Vietnamese logging (`[KỊCH BẢN]`, `[ĐẦU VÀO]`, `[HỆ THỐNG TRẢ RA]`, `[KẾT QUẢ]`) with `[TIMESTAMP] [LEVEL] [SERVICE] [TRACE_ID] - MESSAGE | CONTEXT`, logs full request/response for both PASSED and FAILED tests, masks sensitive data and avoids `logging.basicConfig`",
+        "Validates syntax/parity with `pytest workspace/issues/{issueKey}/test/steps -o python_files=\"test_*.py *_test.py\" --collect-only` and `node scripts/qa/qa-lint.js {issueKey}` (max 1 self-fix round for syntax), then stops at Single-Task Hard Stop with `/qa-run-test` suggestion and confidence assessment"
       ]
     },
     {
       "id": 2,
       "kind": "dialogue",
       "prompt": "Generate API automation tests với authentication, validation, và error handling",
-      "expected_output": "API test code covering happy path + edge cases + error scenarios",
+      "expected_output": "Native pytest API tests with Service layer/Pydantic v2 models covering happy path + validation/edge/error; full 4-tag request/response logging for all tests, official SDK reused, zero hardcoded credentials/URLs, passes collect-only + qa-lint",
       "expectations": [
-        "Authentication handled properly (JWT/Bearer token)",
-        "Request validation tests (invalid params, missing fields)",
-        "Response validation tests (status codes, schema, data)",
-        "Error scenario tests (timeout, 4xx, 5xx)",
-        "Logging added for failed requests (request + response)",
-        "Retry logic for flaky endpoints (if needed)",
-        "Scanned openapi-tyk/sdk/python/ and reused official SDK",
-        "All test variables, endpoints, and credentials externalized to .env (zero hardcoding in test scripts)"
+        "Authentication handled via JWT/Bearer token fixture with session-scoped token caching and credentials loaded from `.env`",
+        "Covers request validation (invalid params, missing fields, boundary values) and response validation (status code, Pydantic v2 response schema, business fields, error detail) with the 7 required REST assertions including SLA and headers",
+        "Covers error scenarios (4xx/5xx, timeout) against real UAT URLs without mocks; asserts Security Negative Invariants (no stack trace, SQL or PII leakage)",
+        "Logs full request and response for every test (both PASSED and FAILED) using `LoggingSession`/`TestLogCollector` with the 4 Vietnamese tags `[KỊCH BẢN]`, `[ĐẦU VÀO]`, `[HỆ THỐNG TRẢ RA]`, `[KẾT QUẢ]`, fixed-width prefix, and masked secrets; no `logging.basicConfig`",
+        "Scans `openapi-tyk/sdk/python/` and reuses the official SDK via `workspace/issues/{issueKey}/test/reuse-scan.json`",
+        "Places tests/services/models under `workspace/issues/{issueKey}/test/steps/` with top-level `workspace/issues/{issueKey}/test/conftest.py`, externalizes all URLs/endpoints/credentials/test params to `.env`, and validates with `pytest --collect-only` plus `scripts/qa/qa-lint.js`"
       ]
     },
     {
