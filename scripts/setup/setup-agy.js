@@ -28,12 +28,30 @@ const targetScriptsDir = path.join(targetConfigDir, 'scripts');
 const targetRulesDir = path.join(targetConfigDir, 'rules');
 const targetAgentsMd = path.join(targetConfigDir, 'AGENTS.md');
 const projectRoot = path.resolve(__dirname, '..', '..');
+
+export function shouldSyncAgyPath(srcPath) {
+  const base = path.basename(srcPath);
+  if (base === '__pycache__' || base === '.DS_Store' || base.endsWith('.pyc') || base.endsWith('.pyo')) {
+    return false;
+  }
+  return true;
+}
 const sourcePluginsDir = path.join(projectRoot, 'plugins');
 const sourceReferencesDir = path.join(projectRoot, 'references');
 const sourceScriptsDir = path.join(projectRoot, 'scripts');
 const sourceRulesDir = path.join(projectRoot, '.agents', 'rules');
 const sourceAgentsMd = path.join(projectRoot, 'AGENTS.md');
 
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename);
+  } catch {
+    return process.argv[1] === __filename;
+  }
+}
+
+function main() {
 console.log('='.repeat(65));
 if (isUnlink) {
   console.log('  [ANTIGRAVITY / GEMINI CLI] GỠ BỎ AGENT-SKILLS KHỎI ~/.gemini/config');
@@ -146,7 +164,7 @@ for (const pluginDirName of subPlugins) {
     } catch (e) {}
 
     try {
-      fs.cpSync(pluginSrc, linkDest, { recursive: true, dereference: true, force: true });
+      fs.cpSync(pluginSrc, linkDest, { recursive: true, dereference: true, force: true, filter: shouldSyncAgyPath });
       console.log(`  ✅ Đã đồng bộ thư mục: ${pluginName}`);
       successCount++;
     } catch (err) {
@@ -164,7 +182,7 @@ if (!isUnlink) {
         fs.symlinkSync(sourceReferencesDir, targetReferencesDir, 'dir');
         console.log(`  ✅ Đã liên kết symlink tài liệu dùng chung: references/ -> ~/.gemini/config/references`);
       } else {
-        fs.cpSync(sourceReferencesDir, targetReferencesDir, { recursive: true, dereference: true, force: true });
+        fs.cpSync(sourceReferencesDir, targetReferencesDir, { recursive: true, dereference: true, force: true, filter: shouldSyncAgyPath });
         console.log(`  ✅ Đã đồng bộ tài liệu dùng chung: references/ -> ~/.gemini/config/references/`);
       }
     } catch (err) {
@@ -187,7 +205,7 @@ if (!isUnlink) {
           fs.symlinkSync(srcSub, dstSub, 'dir');
           console.log(`  ✅ Đã liên kết symlink scripts/${subDir}/ -> ~/.gemini/config/scripts/${subDir}`);
         } else {
-          fs.cpSync(srcSub, dstSub, { recursive: true, dereference: true, force: true });
+          fs.cpSync(srcSub, dstSub, { recursive: true, dereference: true, force: true, filter: shouldSyncAgyPath });
           console.log(`  ✅ Đã đồng bộ scripts/${subDir}/ -> ~/.gemini/config/scripts/${subDir}/`);
         }
       } catch (err) {
@@ -239,7 +257,7 @@ function buildLeanGlobalAgentsMd() {
         fs.symlinkSync(sourceRulesDir, targetRulesDir, 'dir');
         console.log(`  ✅ Đã liên kết symlink thư mục rules: rules/ -> ~/.gemini/config/rules`);
       } else {
-        fs.cpSync(sourceRulesDir, targetRulesDir, { recursive: true, dereference: true, force: true });
+        fs.cpSync(sourceRulesDir, targetRulesDir, { recursive: true, dereference: true, force: true, filter: shouldSyncAgyPath });
         console.log(`  ✅ Đã đồng bộ thư mục rules toàn cục: rules/ -> ~/.gemini/config/rules/`);
       }
     } catch (err) {
@@ -263,3 +281,8 @@ if (isUnlink) {
   console.log('   tất cả 32 skills và 6 agents sẽ được nhận diện và thực thi an toàn (không bị chặn ranh giới file).');
 }
 console.log('='.repeat(65));
+}
+
+if (isMain()) {
+  main();
+}

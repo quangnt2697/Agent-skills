@@ -1,7 +1,7 @@
 // ==============================================================================
 // jira-push-spec.js — Markdown → ADF → Jira Description
 // ==============================================================================
-// Đường push DUY NHẤT của ba-refine. Gọi qua jira-push-spec.sh.
+// Đường push DUY NHẤT của ba-refine. Chạy qua `node plugins/ba-po/skills/ba-refine/assets/jira-push-spec.js`.
 //
 // md-to-adf@0.6.4 không hỗ trợ bảng và nuốt ngắt dòng 2 khoảng trắng, nên file
 // này bọc thêm 2 lớp xử lý quanh nó:

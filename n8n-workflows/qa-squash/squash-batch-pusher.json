@@ -102,7 +102,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json || {};\nconst testCases = input.testCases || [];\n// Khóa cứng baseUrl và apiToken từ $env (chống SSRF đánh cắp SQUASH_API_TOKEN qua payload baseUrl)\nconst baseUrl = (($env && $env.SQUASH_BASE_URL) || \"\").replace(/\\/$/, \"\");\nconst apiToken = ($env && $env.SQUASH_API_TOKEN) || \"\";\nconst folderId = input.folderId || ($env && $env.SQUASH_TC_G31_FOLDER_ID);\nconst projectId = input.projectId || ($env && $env.SQUASH_PROJECT_ID);\nconst triggerSource = input._triggerSource || \"webhook\";\n\nif (testCases.length === 0 || !baseUrl) {\n  return [{\n    json: {\n      isEmpty: true,\n      baseUrl, apiToken, folderId, projectId,\n      _triggerSource: triggerSource\n    }\n  }];\n}\n\nreturn testCases.map(tc => ({\n  json: {\n    baseUrl, apiToken, folderId, projectId,\n    name: tc.name || \"Test Case\",\n    reference: tc.reference || \"\",\n    description: tc.description || \"\",\n    prerequisite: tc.prerequisite || \"\",\n    _triggerSource: triggerSource\n  }\n}));"
+        "jsCode": "const input = $input.first().json || {};\nconst testCases = input.testCases || [];\n// Khóa cứng baseUrl từ $env và KHÔNG xuất SQUASH_API_TOKEN ra node JSON (HTTP node đọc trực tiếp $env.SQUASH_API_TOKEN)\nconst baseUrl = (($env && $env.SQUASH_BASE_URL) || \"\").replace(/\\/$/, \"\");\nconst folderId = input.folderId || ($env && $env.SQUASH_TC_G31_FOLDER_ID);\nconst projectId = input.projectId || ($env && $env.SQUASH_PROJECT_ID);\nconst triggerSource = input._triggerSource || \"webhook\";\n\nif (testCases.length === 0 || !baseUrl) {\n  return [{\n    json: {\n      isEmpty: true,\n      baseUrl, folderId, projectId,\n      _triggerSource: triggerSource\n    }\n  }];\n}\n\nreturn testCases.map(tc => ({\n  json: {\n    baseUrl, folderId, projectId,\n    name: tc.name || \"Test Case\",\n    reference: tc.reference || \"\",\n    description: tc.description || \"\",\n    prerequisite: tc.prerequisite || \"\",\n    _triggerSource: triggerSource\n  }\n}));"
       },
       "id": "7",
       "name": "Legacy Prepare Batch",
@@ -122,7 +122,7 @@
           "parameters": [
             {
               "name": "Authorization",
-              "value": "=Bearer {{ $json.apiToken }}"
+              "value": "=Bearer {{ $env.SQUASH_API_TOKEN }}"
             },
             {
               "name": "Content-Type",

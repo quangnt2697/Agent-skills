@@ -115,7 +115,7 @@ case "$HTTP_CODE" in
         echo "   🔑 Account ID: ${ACCOUNT_ID}"
         echo "   🌐 Server: ${JIRA_BASE_URL}"
         echo ""
-        log_ok "Sẵn sàng sử dụng /jira {issueKey}"
+        log_ok "Sẵn sàng sử dụng /ba-spec {issueKey}"
         exit 0
         ;;
     401)

@@ -226,17 +226,34 @@ test('rejects an invalid rank-1 floor', () => {
 });
 
 test('materializes a git baseline and applies a working-tree patch', () => {
-  const workspace = materializeWorkspace({ files: ['git-workflow-and-versioning'] });
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-fixture-src-'));
+  const sampleDir = path.join(fixtureRoot, 'sample-repo');
+  fs.mkdirSync(path.join(sampleDir, '.eval'), { recursive: true });
+  fs.writeFileSync(path.join(sampleDir, 'app.js'), 'export const version = 1;\n');
+  fs.writeFileSync(
+    path.join(sampleDir, '.eval', 'working-tree.patch'),
+    [
+      'diff --git a/sample-repo/app.js b/sample-repo/app.js',
+      '--- a/sample-repo/app.js',
+      '+++ b/sample-repo/app.js',
+      '@@ -1 +1 @@',
+      '-export const version = 1;',
+      '+export const version = 2;',
+      ''
+    ].join('\n')
+  );
+  const workspace = materializeWorkspace({ files: ['sample-repo'] }, { fixturesDir: fixtureRoot });
   try {
     const status = spawnSync('git', ['status', '--short'], { cwd: workspace, encoding: 'utf8' });
     const commits = spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: workspace, encoding: 'utf8' });
 
     assert.equal(status.status, 0, status.stdout + status.stderr);
-    assert.match(status.stdout, / M git-workflow-and-versioning\/app\.js/);
+    assert.match(status.stdout, / M sample-repo\/app\.js/);
     assert.equal(commits.stdout.trim(), '1');
     assert.equal(fs.existsSync(path.join(workspace, '.eval')), false);
   } finally {
     fs.rmSync(workspace, { recursive: true, force: true });
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
   }
 });
 

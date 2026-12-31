@@ -50,7 +50,7 @@ Nếu cần lưu báo cáo (ví dụ `/cr-review --save`), ghi vào:
 | **Input** | App source code         | `{PROJECT_ROOT}/src/` hoặc paths được chỉ định               |
 | **Input** | `spec/final.md`         | `{PROJECT_ROOT}/workspace/issues/{issueKey}/spec/` (tham chiếu)     |
 | **Output**| Review findings         | Conversation (mặc định)                                      |
-| **Output**| `review-report.md`      | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` (nếu --save)   |
+| **Output**| `code-review-report.md` | `{PROJECT_ROOT}/workspace/issues/{issueKey}/trace/` (nếu --save)   |
 
 <workflow>
 ## Quy Trình Đánh Giá 3 Pha (3-Phase Review Framework)

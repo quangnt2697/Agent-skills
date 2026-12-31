@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 const VALID_UNIT_STATUSES = new Set(['planned', 'in_progress', 'covered', 'candidate', 'blocked', 'deferred']);
 const VALID_VERDICTS = new Set(['confirmed', 'needs_validation', 'rejected']);

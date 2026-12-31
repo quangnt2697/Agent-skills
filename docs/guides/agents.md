@@ -119,7 +119,7 @@ Các plugin agents không hỗ trợ frontmatter `hooks`, `mcpServers`, hoặc `
 
 ## Thêm một persona mới
 
-1. Tạo `agents/<role>.md` với định dạng frontmatter tương tự như các personas hiện có.
+1. Tạo `plugins/<plugin>/agents/<role>.md` với định dạng frontmatter tương tự như các personas hiện có.
 2. Định nghĩa vai trò, phạm vi, định dạng đầu ra và các quy tắc.
 3. Thêm một phần **Composition** ở cuối.
 4. Thêm persona vào bảng ở đầu file này.

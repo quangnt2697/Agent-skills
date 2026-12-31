@@ -56,31 +56,5 @@
         ]
       }
     ]
-  },
-  "sdd-cache": {
-    "PreToolUse": [
-      {
-        "matcher": "read_url_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash hooks/antigravity/sdd-cache-pre.sh",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "read_url_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash hooks/antigravity/sdd-cache-post.sh",
-            "timeout": 15
-          }
-        ]
-      }
-    ]
   }
 }

@@ -50,7 +50,7 @@ test('check-secrets.sh: phát hiện Atlassian/AWS/GitHub/AI tokens và chặn p
   assert.equal(traversalBlocked.status, 2);
 });
 
-test('antigravity hooks: post-tool-guard và sdd-cache-pre hoạt động đúng khi CWD là .agents/', () => {
+test('antigravity hooks: post-tool-guard hoạt động đúng khi CWD là .agents/ và sdd-cache no-op đã được gỡ', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-hook-fix-'));
   try {
     // Copy minimal hook layout into tmp/.agents/hooks/...
@@ -65,10 +65,6 @@ test('antigravity hooks: post-tool-guard và sdd-cache-pre hoạt động đúng
       path.join(projectRoot, '.agents/hooks/core/auto-format.sh'),
       path.join(hookDir, 'core/auto-format.sh')
     );
-    fs.copyFileSync(
-      path.join(projectRoot, '.agents/hooks/antigravity/sdd-cache-pre.sh'),
-      path.join(hookDir, 'antigravity/sdd-cache-pre.sh')
-    );
 
     const sampleFile = path.join(tmp, 'sample.txt');
     fs.writeFileSync(sampleFile, 'hello   \n');
@@ -80,14 +76,8 @@ test('antigravity hooks: post-tool-guard và sdd-cache-pre hoạt động đúng
     });
     assert.equal(postRes.status, 0, postRes.stderr);
 
-    const cacheRes = spawnSync('bash', [path.join(hookDir, 'antigravity/sdd-cache-pre.sh')], {
-      cwd: path.join(tmp, '.agents'),
-      input: JSON.stringify({ toolCall: { name: 'read_url_content', args: { Url: 'https://example.com/spec' } } }),
-      encoding: 'utf8'
-    });
-    assert.equal(cacheRes.status, 0, cacheRes.stderr);
-    // Cache index phải nằm ở tmp/.agents/sdd-cache, KHÔNG lồng .agents/.agents/sdd-cache
-    assert.equal(fs.existsSync(path.join(tmp, '.agents/.agents/sdd-cache')), false);
+    const hooksCfg = JSON.parse(fs.readFileSync(path.join(projectRoot, '.agents/hooks.json'), 'utf8'));
+    assert.equal('sdd-cache' in hooksCfg, false, 'Antigravity sdd-cache no-op hook phải được gỡ khỏi .agents/hooks.json');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

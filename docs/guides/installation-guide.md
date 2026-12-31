@@ -110,7 +110,7 @@ Dưới đây là cách lấy từng thông tin cơ bản để điền vào `.e
 | `PROJECT_SCAN_DIRS` | Tuỳ chọn | Đường dẫn thư mục chứa các repo code khác trên máy bạn để Agent tự động đồng bộ mỗi sáng (phân tách bằng dấu phẩy). |
 | `SQUASH_*`, `METABASE_*`, `GITLAB_*` | Tuỳ chọn | Chỉ cần điền nếu vai trò của bạn có dùng đến Squash TM (QA) hoặc Metabase TimescaleDB. |
 
-**Bước 1.4 — Khởi động Colima & Container n8n (Nạp tự động 19 Workflows):**
+**Bước 1.4 — Khởi động Colima & Container n8n (Nạp tự động 17 Workflows):**
 Sau khi lưu file `.env`, chạy lệnh sau:
 ```bash
 npm run n8n:setup
@@ -123,12 +123,12 @@ npm run n8n:setup
 > ```
 
 **Bước 1.5 — Kiểm tra xem cài đặt đã thành công 100% chưa:**
-1. **Kiểm tra giao diện Web của n8n & Host Runner Bridge:** Mở trình duyệt truy cập `http://localhost:5678` (thấy **17 workflows** ở trạng thái **Active**) và chạy `npm run bridge:status` (xác nhận Host Runner Bridge đang chạy trên cổng `5680`).
+1. **Kiểm tra giao diện Web của n8n & Host Runner Bridge:** Mở trình duyệt truy cập `http://localhost:5678` (thấy **17 workflows** — gồm 16 Active, 1 Inactive) và chạy `npm run bridge:status` (xác nhận Host Runner Bridge đang chạy trên cổng `5680`).
 2. **Chạy bộ kiểm định tự động của dự án:**
    ```bash
    npm test
    ```
-   Nếu màn hình hiện `PASSED` cho toàn bộ 10 cổng kiểm định, unit tests và skill evals là môi trường của bạn đã hoàn hảo!
+   Nếu màn hình hiện `PASSED` cho toàn bộ 11 cổng kiểm định, unit tests và skill evals là môi trường của bạn đã hoàn hảo!
 
 ---
 
@@ -244,12 +244,12 @@ Repo đã tích hợp sẵn công cụ export tự động thu thập plugin kè
 # Xuất plugin QA dạng thư mục độc lập
 npm run plugin:export -- --plugin qa
 
-# Hoặc đóng gói thành file nén .tgz để chuyển giao/CI-CD
+# Hoặc đóng gói thành file nén .tar.gz để chuyển giao/CI-CD
 npm run plugin:export -- --plugin qa --tar
 ```
 Plugin độc lập sẽ được sinh tại:
 - Thư mục: `dist/plugins/agent-skills-qa/`
-- Tarball (nếu dùng `--tar`): `dist/plugins/agent-skills-qa-<version>.tgz`
+- Tarball (nếu dùng `--tar`): `dist/plugins/agent-skills-qa-<version>.tar.gz`
 
 > **Lưu ý Quan Trọng:** Thư mục xuất ra đã có sẵn file `README.md` riêng, file cấu hình `plugin.json`, các kỹ năng con `skills/`, persona `agents/` và toàn bộ các rule chứng khoán dùng chung đi kèm. Không phát sinh broken link khi mang sang máy hoặc repo khác.
 
@@ -269,7 +269,7 @@ claude --plugin-dir /path/to/agent-skills/dist/plugins/agent-skills-qa
 Tạo hoặc sửa file `.claude/settings.json` tại thư mục gốc của repo microservice:
 ```json
 {
-  "plugins": [
+  "pluginDirs": [
     "/absolute/path/to/dist/plugins/agent-skills-qa"
   ]
 }

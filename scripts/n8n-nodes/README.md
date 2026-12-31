@@ -101,7 +101,6 @@ scripts/n8n-nodes/
 | **QA** | `qa/web-ui-format-response.js` | `n8n-workflows/qa-squash/web-ui-locator-discovery.json` | `4. Format Response` |
 | **DB** | `db/metabase-prepare-query.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Prepare & Sanitize Query` |
 | **DB** | `db/metabase-normalize-response.js` | `n8n-workflows/data-recon/metabase-query-executor.json` | `Normalize & Format Response` |
-
 | **SM** | `sm/sm-prepare-standup.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Prepare Standup Request` |
 | **SM** | `sm/sm-prepare-issues.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Prepare Sprint Issues Request` |
 | **SM** | `sm/sm-analyze-standup.js` | `n8n-workflows/ops/sm-daily-standup-cron.json` | `Analyze Velocity & Blockers` |

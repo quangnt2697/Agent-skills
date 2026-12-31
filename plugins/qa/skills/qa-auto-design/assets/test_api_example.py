@@ -240,7 +240,7 @@ class TestCreateOrderAPI:
         When gọi API tạo lệnh không có header Authorization
         Then hệ thống trả về HTTP 401 Unauthorized
         """
-        from conftest_template import LoggingSession
+        from fixtures_api import LoggingSession
         start = time.perf_counter()
         unauth_session = LoggingSession(collector=test_log_collector)
         resp = unauth_session.post(f"{base_url}/api/v1/orders", json={

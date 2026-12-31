@@ -13,6 +13,7 @@
  *   node scripts/db/db-recon.js --date 2026-09-08         # Lọc theo ngày cụ thể
  *   node scripts/db/db-recon.js --list                    # Liệt kê toàn bộ các câu query khả dụng
  *   npm run db:recon                                      # Lệnh npm tiện ích UAT
+ *   (Lưu ý: --prod hoặc --env khác uat sẽ bị từ chối fail-fast — UAT-only)
  */
 
 import fs from 'node:fs';
@@ -243,6 +244,14 @@ function showList() {
 
 async function main() {
     const cliArgs = parseCliArgs();
+
+    // Từ chối rõ ràng nếu caller truyền --prod hoặc --env khác uat (kiểm tra trước cả --list)
+    if (cliArgs.prod || (cliArgs.env && String(cliArgs.env).toLowerCase() !== 'uat')) {
+        const badEnv = cliArgs.prod ? '--prod' : `--env=${cliArgs.env}`;
+        console.error(`❌ Từ chối tham số ${badEnv}: db-recon chỉ cho phép chạy read-only trên môi trường UAT.`);
+        process.exitCode = 1;
+        return;
+    }
 
     if (cliArgs.list) {
         showList();

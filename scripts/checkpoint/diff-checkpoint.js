@@ -9,11 +9,8 @@
  *   node scripts/checkpoint/diff-checkpoint.js [--file <checkpoint-file>]
  */
 
-'use strict';
-
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);

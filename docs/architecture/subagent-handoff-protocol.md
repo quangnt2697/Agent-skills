@@ -12,12 +12,12 @@ Trong hệ sinh thái `agent-skills` (Nhánh `main`: 6 Plugins, 6 Personas), vi�
 
 | Tác nhân (Subagent) | File Định Nghĩa | Quyền Công Cụ (Tools) | Ranh Giới Ghi File (Write Scope) | Ràng Buộc Bảo Mật |
 |---|---|---|---|---|
-| **BA/PO** | `plugins/ba-po/agents/ba-po.md` | `read_url_content`, `view_file`, `write_to_file`, `ask_question`, CLI helpers (`extract-asis-ui.js`, `render-mockup.js`, `jira-push-spec.js`) | `workspace/issues/{issueKey}/spec/*`<br/>`workspace/issues/{issueKey}/source/*` | ❌ Cấm sửa code ứng dụng `src/*`<br/>❌ Cấm viết test automation |
-| **QA/SDET** | `plugins/qa/agents/qa.md` | `run_command`, `view_file`, `write_to_file`, `grep_search`, `list_dir` | `workspace/issues/{issueKey}/test/*`<br/>`workspace/issues/{issueKey}/trace/*` | ❌ Cấm tự ý sửa `spec/*`<br/>❌ Cấm sửa app code `src/*` |
-| **Scrum Master** | `plugins/scrum-master/agents/scrum-master.md` | `view_file`, `grep_search`, `list_dir`, `run_command`, `write_to_file` | `workspace/sprints/{sprintId}/*`<br/>`config/sm-config.yaml` | ❌ Cấm sửa `workspace/issues/*` |
-| **Code Reviewer** | `plugins/code-reviewer/agents/code-reviewer.md` | `view_file`, `grep_search`, `list_dir`, `run_command` | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code trực tiếp khi đang review |
-| **Security Auditor** | `plugins/code-reviewer/agents/security-auditor.md` | `view_file`, `grep_search`, `list_dir`, `run_command` | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code |
-| **Web Performance Auditor** | `plugins/code-reviewer/agents/web-performance-auditor.md` | `view_file`, `grep_search`, `list_dir`, `run_command`, Chrome DevTools | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code |
+| **BA/PO** | `plugins/ba-po/agents/ba-po.md` | `read_file`, `write_file`, `edit_file`, `ask_question`, CLI helpers (`extract-asis-ui.js`, `render-mockup.js`, `jira-push-spec.js`) | `workspace/issues/{issueKey}/spec/*`<br/>`workspace/issues/{issueKey}/source/*` | ❌ Cấm sửa code ứng dụng `src/*`<br/>❌ Cấm viết test automation |
+| **QA/SDET** | `plugins/qa/agents/qa.md` | `run_command`, `read_file`, `write_file`, `edit_file` | `workspace/issues/{issueKey}/test/*`<br/>`workspace/issues/{issueKey}/trace/*` | ❌ Cấm tự ý sửa `spec/*`<br/>❌ Cấm sửa app code `src/*` |
+| **Scrum Master** | `plugins/scrum-master/agents/scrum-master.md` | `read_file`, `run_command`, `write_file`, `edit_file` | `workspace/sprints/{sprintId}/*`<br/>`config/sm-config.yaml` | ❌ Cấm sửa `workspace/issues/*` |
+| **Code Reviewer** | `plugins/code-reviewer/agents/code-reviewer.md` | `read_file`, `run_command` (read-only) | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code trực tiếp khi đang review |
+| **Security Auditor** | `plugins/code-reviewer/agents/security-auditor.md` | `read_file`, `run_command` (read-only) | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code |
+| **Web Performance Auditor** | `plugins/code-reviewer/agents/web-performance-auditor.md` | `read_file`, `run_command` (read-only), Chrome DevTools | Read-Only (hoặc báo cáo trong `trace/`) | ❌ Cấm ghi sửa app code |
 
 ---
 
