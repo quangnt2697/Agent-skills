@@ -30,6 +30,33 @@ const N8N_BASE_URL = (process.env.N8N_BASE_URL || `${process.env.N8N_PROTOCOL ||
 const DEFAULT_TIMEOUT_MS = parseInt(process.env.N8N_WEBHOOK_TIMEOUT_MS || '8000', 10);
 
 /**
+ * Parse cờ timeout chờ kết quả test từ CLI.
+ * - `--wait-timeout-ms=<ms>`: đơn vị mili-giây (chính xác).
+ * - `--wait-timeout=<giây>`: theo tài liệu là giây; giá trị nhỏ (<= 3600) được quy đổi sang ms.
+ *   Giá trị lớn hơn 3600 giữ nguyên ms để tương thích với cách truyền cũ.
+ * @param {string[]} flags
+ * @returns {number|undefined}
+ */
+export function parseWaitTimeoutMs(flags = []) {
+  const msFlag = flags.find((f) => typeof f === 'string' && f.startsWith('--wait-timeout-ms='));
+  if (msFlag) {
+    const raw = msFlag.slice('--wait-timeout-ms='.length).trim();
+    if (!/^\d+$/.test(raw)) return undefined;
+    const ms = Number(raw);
+    return Number.isSafeInteger(ms) && ms > 0 ? ms : undefined;
+  }
+  const secFlag = flags.find((f) => typeof f === 'string' && f.startsWith('--wait-timeout='));
+  if (secFlag) {
+    const raw = secFlag.slice('--wait-timeout='.length).trim();
+    if (!/^\d+$/.test(raw)) return undefined;
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value <= 0) return undefined;
+    return value <= 3600 ? value * 1000 : value;
+  }
+  return undefined;
+}
+
+/**
  * Gửi webhook đến n8n với timeout và error handling.
  * @param {string} webhookPath Webhook path (VD: 'jira-prep' hoặc 'webhook/jira-prep')
  * @param {object} payload Dữ liệu gửi đi
@@ -704,8 +731,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           const pos = rest.filter((a) => !a.startsWith('--'));
           const params = JSON.parse(pos[0] || '{}');
           const noWait = flags.includes('--no-wait') || params.wait === false;
-          const waitTimeoutFlag = flags.find((f) => f.startsWith('--wait-timeout='));
-          const waitTimeoutMs = waitTimeoutFlag ? parseInt(waitTimeoutFlag.split('=')[1], 10) : undefined;
+          const waitTimeoutMs = parseWaitTimeoutMs(flags);
           const controller = new AbortController();
           const onSig = () => controller.abort();
           process.on('SIGINT', onSig);

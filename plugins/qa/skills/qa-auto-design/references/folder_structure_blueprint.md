@@ -15,10 +15,10 @@ workspace/issues/{issueKey}/test/
 ├── {issueKey}.feature                  # Kịch bản BDD Gherkin (sinh bởi qa-test-design)
 ├── .env                                # Task-level config (kế thừa từ Root/Shared & ghi đè riêng)
 ├── pytest.ini                          # Cấu hình test runner chuẩn (pythonpath, log_cli, reporting)
+├── conftest.py                         # Root fixtures: nạp env phân tầng, auth token, shared fixture
 ├── fixtures/                           # Test data fixtures từ TimescaleDB (sinh bởi n8n securities-fixture)
 │   └── *.json                          # Dữ liệu snapshot, price limits, tick samples chuẩn hóa
 ├── steps/                              # Toàn bộ mã nguồn thực thi test
-│   ├── conftest.py                     # Root fixtures: nạp env phân tầng, auth token, shared fixture
 │   ├── test_{feature_name}.py          # File test chính (ánh xạ 1-1 với Gherkin scenario)
 │   ├── services/                       # API/WS client classes (hoặc wrapper quanh SDK có sẵn)
 │   │   ├── __init__.py
@@ -54,7 +54,7 @@ Agent **TUYỆT ĐỐI KHÔNG** sinh ra các thư mục không liên quan đến
 | `.env` | ✅ | ✅ | ✅ | ✅ | Nạp tự động từ Root/Sibling/Template |
 | `pytest.ini` | ✅ | ✅ | ✅ | ✅ | Cấu hình test runner & pythonpath |
 | `fixtures/` | ✅ | ✅ | ✅ | ✅ | Test fixtures từ TimescaleDB (nếu cần test data) |
-| `steps/conftest.py` | ✅ | ✅ | ✅ | ✅ | Fixtures dùng chung toàn task |
+| `conftest.py` | ✅ | ✅ | ✅ | ✅ | Fixtures dùng chung toàn task (top-level `test/`) |
 | `steps/test_*.py` | ✅ | ✅ | ✅ | ✅ | File test chính (chứa assert & marks) |
 | `steps/services/` | ✅ | ✅ | ❌ | ❌ | **CẤM** sinh trong Web UI/Mobile trừ khi mock API |
 | `steps/pages/` | ❌ | ❌ | ✅ | ✅ | **CẤM** sinh trong API/WebSocket |
@@ -90,7 +90,7 @@ markers =
 
 > **Lợi ích:** Đặt `pythonpath` cho phép import trực tiếp SDK dùng chung từ repo root (`../../..`) mà không bị lỗi `ModuleNotFoundError`. `asyncio_default_fixture_loop_scope = function` loại bỏ `PytestDeprecationWarning` khỏi stderr; hạ `log_cli_level = WARNING` giảm kích thước log và tăng tốc suite lớn (log đầy đủ vẫn được runner ghi ra `test-output.log`).
 
-### 3.2. File `steps/conftest.py`
+### 3.2. File `conftest.py`
 - Là điểm tập trung (Single Entrypoint) cho toàn bộ fixtures của task.
 - Chứa logic `load_hierarchical_env()` để tự động nạp kế thừa `.env` từ Root và các task anh em cùng loại.
 - Chứa session-scoped fixtures: `base_url`, `api_key`, `api_secret`, `auth_token`, `ws_url`, `browser_context_args`.

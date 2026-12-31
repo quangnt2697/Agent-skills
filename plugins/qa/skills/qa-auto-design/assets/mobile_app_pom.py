@@ -47,13 +47,12 @@ class MobileTradingScreen:
 
 
 @pytest.fixture
-def mobile_page(browser: Browser):
+def mobile_page(playwright, browser: Browser):
     """
     Khởi tạo context giả lập thiết bị di động (Pixel 7 hoặc iPhone 14).
     Tự động bật touch, mobile viewport và user agent chuẩn.
     """
-    from playwright.sync_api import devices
-    pixel_7 = devices["Pixel 7"]
+    pixel_7 = playwright.devices.get("Pixel 7") or {"viewport": {"width": 412, "height": 915}, "is_mobile": True, "has_touch": True}
     context = browser.new_context(**pixel_7, locale="vi-VN")
     page = context.new_page()
     yield page

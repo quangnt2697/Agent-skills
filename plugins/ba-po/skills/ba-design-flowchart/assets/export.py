@@ -11,13 +11,15 @@ Tính năng:
 
 Sử dụng:
   python3 export.py <src.html> <out.png|out.svg> [scale] [--transparent]
-  python3 export.py <src.html> --both [scale]
+  python3 export.py <src.html> --both [<out|dir>] [scale]
+  python3 export.py <src.html> <out> --both [scale]
 """
 
 import sys
 import re
 import os
 import json
+import math
 import shutil
 import subprocess
 import pathlib
@@ -73,6 +75,7 @@ def export_svg(src_path: pathlib.Path, out_path: pathlib.Path) -> bool:
     # 5. Thêm header XML declaration
     final_svg = '<?xml version="1.0" encoding="UTF-8"?>\n' + svg_str.strip() + '\n'
 
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(final_svg, encoding='utf-8')
     print(f"✅ Đã xuất SVG độc lập: {out_path} ({out_path.stat().st_size} bytes)")
     return True
@@ -184,6 +187,7 @@ def _export_png_via_host_bridge(src_path: pathlib.Path, out_path: pathlib.Path, 
 
 def export_png(src_path: pathlib.Path, out_path: pathlib.Path, scale: float = 2.0, transparent: bool = True) -> bool:
     """Render và chụp ảnh PNG qua Host Runner Bridge (fallback Playwright cục bộ) với Viewport tối thiểu Full HD (1920x1080)."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     # Đọc viewBox của SVG trong HTML để tính kích thước viewport tối ưu
     content = src_path.read_text(encoding='utf-8')
     vb_match = re.search(r'<svg\b[^>]*viewBox=["\']\s*[\d.-]+\s+[\d.-]+\s+([\d.-]+)\s+([\d.-]+)\s*["\']', content, re.IGNORECASE)
@@ -245,6 +249,45 @@ def export_png(src_path: pathlib.Path, out_path: pathlib.Path, scale: float = 2.
         print(f"⚠️ Python Playwright chưa khả dụng ({e}), thử Node Playwright fallback...")
         return _export_png_node_fallback(src_path, out_path, vp_w, vp_h, scale, transparent)
 
+_NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?$")
+_NONFINITE_TOKEN_RE = re.compile(r"^[+-]?(?:nan|inf|infinity)$", re.IGNORECASE)
+
+
+def _looks_like_scale(value: str) -> bool:
+    return bool(_NUMERIC_TOKEN_RE.match(value) or _NONFINITE_TOKEN_RE.match(value))
+
+
+def _parse_scale(value: str):
+    if not _looks_like_scale(value):
+        return None
+    try:
+        num = float(value)
+    except ValueError:
+        return None
+    return num if math.isfinite(num) and num > 0 else None
+
+
+def _resolve_from_cwd(value: str) -> pathlib.Path:
+    p = pathlib.Path(value).expanduser()
+    if not p.is_absolute():
+        p = pathlib.Path.cwd() / p
+    return p.resolve()
+
+
+def _both_outputs_for(target_value, base_stem, parent_dir):
+    if target_value is None:
+        return parent_dir / f"{base_stem}.svg", parent_dir / f"{base_stem}.png"
+    target_path = _resolve_from_cwd(target_value)
+    if target_value.endswith((os.sep, "/")) or target_path.is_dir():
+        return target_path / f"{base_stem}.svg", target_path / f"{base_stem}.png"
+    if target_path.suffix.lower() in (".png", ".svg"):
+        return target_path.with_suffix(".svg"), target_path.with_suffix(".png")
+    return (
+        pathlib.Path(str(target_path) + ".svg"),
+        pathlib.Path(str(target_path) + ".png"),
+    )
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python3 export.py <src.html> [<out.png|out.svg|--both>] [scale] [--transparent]")
@@ -255,42 +298,53 @@ def main():
         print(f"❌ Không tìm thấy file nguồn: {src_file}")
         sys.exit(1)
 
-    target = sys.argv[2] if len(sys.argv) > 2 else "--both"
     scale = 2.0
     transparent = True
+    target = None
+    both = False
 
-    # Parse tham số scale và flags
-    for arg in sys.argv[3:]:
-        if arg.replace('.', '', 1).isdigit():
-            scale = float(arg)
-        elif arg == '--opaque' or arg == '--white':
+    # Parse tham số ở MỌI vị trí sau src: --both, target path, scale, transparent flags
+    for arg in sys.argv[2:]:
+        if arg in ("--both", "both", "all"):
+            both = True
+        elif arg in ("--opaque", "--white"):
             transparent = False
-        elif arg == '--transparent':
+        elif arg == "--transparent":
             transparent = True
+        elif arg.startswith("--"):
+            print(f"⚠️ Bỏ qua cờ không hỗ trợ: {arg}")
+        elif _looks_like_scale(arg):
+            parsed_scale = _parse_scale(arg)
+            if parsed_scale is None:
+                print(f"❌ Scale phải là số dương hữu hạn: {arg}")
+                sys.exit(1)
+            scale = parsed_scale
+        elif target is None:
+            target = arg
 
     base_stem = src_file.stem
     parent_dir = src_file.parent
+    want_both = both or target is None
 
     ok = True
-    if target == "--both" or target == "both" or target == "all":
-        out_svg = parent_dir / f"{base_stem}.svg"
-        out_png = parent_dir / f"{base_stem}.png"
+    if want_both:
+        out_svg, out_png = _both_outputs_for(target, base_stem, parent_dir)
         svg_ok = export_svg(src_file, out_svg)
         png_ok = export_png(src_file, out_png, scale=scale, transparent=transparent)
         ok = bool(svg_ok) and bool(png_ok)
-    elif target.lower().endswith('.svg'):
-        out_svg = pathlib.Path(target) if pathlib.Path(target).is_absolute() else (parent_dir / target)
-        ok = bool(export_svg(src_file, out_svg))
-    elif target.lower().endswith('.png'):
-        out_png = pathlib.Path(target) if pathlib.Path(target).is_absolute() else (parent_dir / target)
-        ok = bool(export_png(src_file, out_png, scale=scale, transparent=transparent))
     else:
-        # Nếu truyền tên thư mục hoặc tên file không có extension
-        out_svg = parent_dir / f"{target}.svg"
-        out_png = parent_dir / f"{target}.png"
-        svg_ok = export_svg(src_file, out_svg)
-        png_ok = export_png(src_file, out_png, scale=scale, transparent=transparent)
-        ok = bool(svg_ok) and bool(png_ok)
+        # Target tương đối được resolve theo CWD (không ghép double vào parent_dir của src)
+        target_path = _resolve_from_cwd(target)
+        if target_path.suffix.lower() == ".svg":
+            ok = bool(export_svg(src_file, target_path))
+        elif target_path.suffix.lower() == ".png":
+            ok = bool(export_png(src_file, target_path, scale=scale, transparent=transparent))
+        else:
+            out_svg = pathlib.Path(str(target_path) + ".svg")
+            out_png = pathlib.Path(str(target_path) + ".png")
+            svg_ok = export_svg(src_file, out_svg)
+            png_ok = export_png(src_file, out_png, scale=scale, transparent=transparent)
+            ok = bool(svg_ok) and bool(png_ok)
 
     if not ok:
         print("❌ Export thất bại (một hoặc nhiều định dạng không ghi được).")

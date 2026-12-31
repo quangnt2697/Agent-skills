@@ -50,7 +50,7 @@ metadata:
     ```bash
     node ${AGENT_SKILLS_HOME:-.}/scripts/lib/n8n-client.js triggerAsyncTest '{"issueKey":"{issueKey}","testFiles":"workspace/issues/{issueKey}/test/steps/"}'
     ```
-  - Cờ chọn lọc an toàn (đặt trong JSON payload): `lastFailed: true` (`--lf`), `keyword` (`-k`), `maxfail` (mặc định `0` = chạy đủ để báo toàn bộ lỗi), `workers` (mặc định `1`), `timeoutPerTest`, `fixOnly: true` (tính `fixAttempts`/`loopGuard`). Cờ CLI: `--no-wait` (trả `runId` ngay), `--wait-timeout=<giây>`.
+  - Cờ chọn lọc an toàn (đặt trong JSON payload): `lastFailed: true` (`--lf`), `keyword` (`-k`), `maxfail` (mặc định `0` = chạy đủ để báo toàn bộ lỗi), `workers` (mặc định `1`), `timeoutPerTest`, `fixOnly: true` (tính `fixAttempts`/`loopGuard`). Cờ CLI: `--no-wait` (trả `runId` ngay), `--wait-timeout=<giây>` (giá trị ≤ 3600 được hiểu là giây; > 3600 giữ đơn vị ms) hoặc `--wait-timeout-ms=<ms>` (đơn vị mili-giây chính xác).
   - Runner tự áp dụng `--timeout`, `--junitxml`, timeout toàn suite (780s), redact log và ủy quyền sang **Host Runner Bridge** chạy Pytest/Playwright (`HEADLESS=true` mặc định) trực tiếp trên máy Host ngoài OS Sandbox — **TUYỆT ĐỐI KHÔNG** yêu cầu quyền `Full access` hay tự mở Chromium trực tiếp bằng Bash.
   - ⚡ **Chế độ Async 1 watcher process:** mặc định CLI tự chờ và in **1 JSON kết quả cuối** (không để agent poll lặp lại). Với suite >3 phút, chạy lệnh CLI với `run_in_background: true` để nhận thông báo khi xong, hoặc dùng `--no-wait` rồi đọc `test/result/run-status.json` một lần khi cần. Tuyệt đối không tự gọi tool kiểm tra trạng thái nhiều vòng.
 - **Bước 3: Verify (Xác minh kết quả)**
@@ -67,7 +67,7 @@ Runner sẽ trả kết quả JSON với các mã lỗi như `COLLECT_IMPORT_ERR
 Giao tiếp lỗi theo chuẩn Action-First:
 ```text
 ⛔ ERROR — COLLECT_IMPORT_ERROR
-Dòng lỗi: ModuleNotFoundError: No module named 'dnse' (steps/conftest.py:4)
+Dòng lỗi: ModuleNotFoundError: No module named 'dnse' (conftest.py:4)
 Người nhận: qa-auto-design
 Bước tiếp theo: Chạy `/qa-auto-design {issueKey}` để sửa script.
 ```

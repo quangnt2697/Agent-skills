@@ -58,7 +58,7 @@ Khi khởi tạo hoặc sinh mã test cho một task tại `workspace/issues/{is
 
 ## 2. Hàm Nạp Môi Trường Phân Tầng Trong `conftest.py`
 
-Trong file `steps/conftest.py`, sử dụng hàm `load_hierarchical_env()` để tự động nạp cấu hình theo đúng thứ tự ưu tiên:
+Trong file `conftest.py` (top-level `test/conftest.py`), sử dụng hàm `load_hierarchical_env()` để tự động nạp cấu hình theo đúng thứ tự ưu tiên:
 
 ```python
 import os
@@ -66,23 +66,35 @@ import glob
 from pathlib import Path
 from dotenv import load_dotenv, find_dotenv
 
+# Vị trí chuẩn: test/conftest.py (top-level để pytest cho phép pytest_plugins)
+_CURRENT_DIR = Path(__file__).resolve().parent
+_TEST_DIR = _CURRENT_DIR if _CURRENT_DIR.name == "test" else _CURRENT_DIR.parent
+
 def load_hierarchical_env():
     """
     Nạp cấu hình môi trường phân tầng:
     0. Central agent-skills/.env (kho credentials tập trung trên máy)
     1. Root .env của project hiện tại (nền tảng)
-    2. Sibling task .env cùng domain (kế thừa credentials đã khởi tạo: API_KEY, SECRET,...)
+    2. Sibling task .env cùng domain (kế thừa nếu thiếu API_KEY, SECRET,...)
     3. Task-local .env (ưu tiên ghi đè cao nhất)
     """
-    current_dir = Path(__file__).resolve().parent  # steps/
-    task_test_dir = current_dir.parent             # workspace/issues/{issueKey}/test/
-    workspace_dir = task_test_dir.parent.parent    # workspace/
-    project_root = workspace_dir.parent            # repo root của project hiện tại
+    task_test_dir = _TEST_DIR
+    # Hỗ trợ cả layout chuẩn workspace/issues/{issueKey}/test và layout cũ workspace/{issueKey}/test
+    task_dir = task_test_dir.parent
+    parent_of_task = task_dir.parent
+    workspace_dir = parent_of_task.parent if parent_of_task.name == "issues" else parent_of_task
+    project_root = workspace_dir.parent
 
-    # 0. Nạp từ Repo agent-skills/.env trung tâm (Lưu tập trung toàn bộ credentials trên máy)
+    # 0. Nạp từ Central agent-skills/.env
     agent_env_candidates = [
         os.getenv("AGENT_SKILLS_ENV_PATH"),
         os.getenv("AGENT_SKILLS_PATH", "") + "/.env" if os.getenv("AGENT_SKILLS_PATH") else None,
+        next(
+            (p for p in [
+                project_root.parent / "agent-skills" / ".env",
+                project_root.parent.parent / "agent-skills" / ".env",
+            ] if Path(p).exists()), None
+        ),
         project_root.parent / "agent-skills" / ".env",
         project_root / ".env" if project_root.name == "agent-skills" else None,
     ]
@@ -91,14 +103,14 @@ def load_hierarchical_env():
             load_dotenv(candidate, override=False)
             break
 
-    # 1. Nạp từ Project Root của dự án hiện tại (nếu có cấu hình riêng)
+    # 1. Nạp từ Project Root
     root_env = project_root / ".env"
     if root_env.exists():
         load_dotenv(root_env, override=False)
 
-    # 2. Kế thừa từ Sibling Tasks (nếu thiếu API_KEY hoặc API_SECRET)
+    # 2. Kế thừa từ Sibling Tasks
     if not os.getenv("API_KEY") or not os.getenv("API_SECRET"):
-        sibling_envs = glob.glob(str(workspace_dir / "*" / "test" / ".env"))
+        sibling_envs = glob.glob(str(workspace_dir / "*" / "test" / ".env")) + glob.glob(str(workspace_dir / "issues" / "*" / "test" / ".env"))
         for sib in sibling_envs:
             if Path(sib).resolve() != (task_test_dir / ".env").resolve():
                 load_dotenv(sib, override=False)
@@ -112,9 +124,7 @@ def load_hierarchical_env():
     else:
         load_dotenv(find_dotenv(usecwd=True))
 
-# Gọi nạp ngay khi khởi động conftest
 load_hierarchical_env()
-```
 ```
 
 ---
@@ -289,8 +299,7 @@ Fixture `market_fixture` và `valid_order_symbol` tự động nạp dữ liệu
 ```python
 @pytest.fixture(scope="session")
 def market_fixture():
-    test_dir = Path(__file__).resolve().parent.parent
-    fixture_file = test_dir / "fixtures" / "market_data.json"
+    fixture_file = _TEST_DIR / "fixtures" / "market_data.json"
     if fixture_file.exists():
         with open(fixture_file, "r", encoding="utf-8") as f:
             payload = json.load(f)
@@ -311,22 +320,14 @@ Nhờ cơ chế này, mã test không bao giờ phải hardcode giá hoặc mã 
 
 ```python
 @pytest.fixture(scope="session")
-def ors_admin_client(test_log_collector):
-    """
-    Tự động kết nối tới ORS Admin UAT để bắn Execution Reports:
-    - ORS_ADMIN_URL: Đọc từ .env (Login lấy JWT)
-    - ORS_FO_URL: Đọc từ .env (Gateway Cơ sở và Phái sinh)
-    """
-    admin_url = os.getenv("ORS_ADMIN_URL")
-    fo_url = os.getenv("ORS_FO_URL")
-    username = os.getenv("ORS_ADMIN_USERNAME")
-    password = os.getenv("ORS_ADMIN_PASSWORD")
-
-    if not all([admin_url, fo_url, username, password]):
-        pytest.skip("Chưa cấu hình đầy đủ ORS Admin credentials trong .env")
-
-    client = OrsAdminClient(admin_url=admin_url, fo_url=fo_url, collector=test_log_collector)
-    client.login(username=username, password=password)
+def ors_admin_client(ors_admin_url, ors_admin_username, ors_admin_password, session_log_collector):
+    """Fixture cấp OrsAdminClient phục vụ kịch bản khớp lệnh hoặc hủy lệnh cưỡng chế."""
+    client = OrsAdminClient(
+        ors_admin_url=ors_admin_url,
+        username=ors_admin_username,
+        password=ors_admin_password,
+        collector=session_log_collector
+    )
     return client
 ```
 

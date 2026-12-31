@@ -18,14 +18,42 @@ else
     echo "✅ Homebrew đã sẵn sàng."
 fi
 
-# 2. Kiểm tra & Cài đặt Node.js
+# 2. Kiểm tra & Cài đặt Node.js (yêu cầu >= 22.5.0)
 if ! command -v node &> /dev/null; then
     echo "📦 Node.js chưa được cài đặt. Đang cài đặt Node.js qua Homebrew..."
     brew install node
-else
-    NODE_VERSION=$(node -v)
-    echo "✅ Node.js đã sẵn sàng ($NODE_VERSION)."
 fi
+NODE_VERSION=$(node -v)
+if [[ "$NODE_VERSION" =~ ^v?([0-9]+)\.([0-9]+) ]]; then
+    NODE_MAJOR="${BASH_REMATCH[1]}"
+    NODE_MINOR="${BASH_REMATCH[2]}"
+    if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 5 ]; }; then
+        echo "⚠️ Node.js $NODE_VERSION thấp hơn 22.5.0. Đang nâng cấp qua Homebrew..."
+        brew upgrade node || brew install node
+        hash -r
+        NODE_VERSION=$(node -v)
+        if [[ "$NODE_VERSION" =~ ^v?([0-9]+)\.([0-9]+) ]]; then
+            NODE_MAJOR="${BASH_REMATCH[1]}"
+            NODE_MINOR="${BASH_REMATCH[2]}"
+        fi
+        if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 5 ]; }; then
+            echo "❌ Node.js $NODE_VERSION vẫn thấp hơn 22.5.0. Vui lòng nâng cấp Node.js thủ công rồi chạy lại."
+            exit 1
+        fi
+    fi
+fi
+echo "✅ Node.js đã sẵn sàng ($NODE_VERSION)."
+
+# 2b. Kiểm tra & Cài đặt jq (bắt buộc cho doctor và các script JSON)
+if ! command -v jq &> /dev/null; then
+    echo "📦 jq chưa được cài đặt. Đang cài đặt jq qua Homebrew..."
+    brew install jq
+fi
+if ! command -v jq &> /dev/null; then
+    echo "❌ Không thể cài đặt jq. Vui lòng chạy: brew install jq"
+    exit 1
+fi
+echo "✅ jq đã sẵn sàng ($(jq --version))."
 
 # 3. Kiểm tra & Cài đặt Colima + Docker CLI + Docker Compose (Không cần quyền root/admin)
 if ! command -v colima &> /dev/null || ! command -v docker &> /dev/null || ! command -v docker-compose &> /dev/null; then
@@ -46,15 +74,16 @@ if [ ! -f .env ]; then
 else
     echo "✅ File .env đã tồn tại."
 fi
-if [ -f .env ]; then
-    node scripts/setup/split-n8n-env.js
-fi
-
 # 5. Cài đặt các thư viện npm
 echo "📦 Cài đặt các thư viện Node.js (Dependencies)..."
 npm install
 
-# 5a. Cài đặt agent-browser (Rust CLI + CDP Daemon cho QA Web UI, Mockup & WebPerf)
+# 5a. Tách .env.n8n (chạy SAU npm install để dotenv trong node_modules sẵn sàng)
+if [ -f .env ]; then
+    node scripts/setup/split-n8n-env.js
+fi
+
+# 5b. Cài đặt agent-browser (Rust CLI + CDP Daemon cho QA Web UI, Mockup & WebPerf)
 if ! command -v agent-browser &> /dev/null; then
     echo "🌐 Đang cài đặt agent-browser CLI (ưu tiên Homebrew, fallback npm global)..."
     if brew install agent-browser 2>/dev/null; then
@@ -70,7 +99,7 @@ else
     echo "✅ agent-browser đã sẵn sàng ($(agent-browser --version 2>/dev/null || echo 'installed'))."
 fi
 
-# 5b. Tạo file cấu hình cục bộ từ mẫu (nếu chưa có)
+# 5c. Tạo file cấu hình cục bộ từ mẫu (nếu chưa có)
 mkdir -p config
 [ -f config/projects.json ] || [ -f projects.json ] || { [ -f config/projects.json.example ] && cp config/projects.json.example config/projects.json && echo "📄 Tạo config/projects.json từ mẫu."; }
 [ -f config/sm-config.yaml ] || [ -f sm-config.yaml ] || { [ -f config/sm-config.example.yaml ] && cp config/sm-config.example.yaml config/sm-config.yaml && echo "📄 Tạo config/sm-config.yaml từ mẫu."; }

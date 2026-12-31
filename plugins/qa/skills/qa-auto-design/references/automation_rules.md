@@ -515,7 +515,7 @@ def test_api_field_validation_matrix(api_service, valid_base_payload, field, bad
    - Tương tự POM nhưng thiết kế theo từng Screen/Drawer/Modal của ứng dụng di động.
    - Chỉ chứa selectors và gestures/actions, không đặt assertions trong Screen class.
 2. **Lựa chọn Framework phù hợp:**
-   - **Playwright Mobile Emulation:** Dành cho Mobile Web, PWA hoặc Webview tích hợp. Sử dụng context giả lập thiết bị (`devices["Pixel 7"]`, `devices["iPhone 14"]`) kèm thao tác `tap()`.
+   - **Playwright Mobile Emulation:** Dành cho Mobile Web, PWA hoặc Webview tích hợp. Sử dụng context giả lập thiết bị qua fixture `playwright` (`playwright.devices.get("Pixel 7")`, `playwright.devices.get("iPhone 14")`) kèm thao tác `tap()`.
    - **Appium Python Client:** Dành cho Native App (.apk, .aab, .ipa).
 3. **Thứ tự ưu tiên Mobile Locators (Appium):**
    1. `AppiumBy.ACCESSIBILITY_ID` (hoặc `content-desc` trên Android, `accessibilityIdentifier` trên iOS) — **Ưu tiên số 1, ổn định nhất**.

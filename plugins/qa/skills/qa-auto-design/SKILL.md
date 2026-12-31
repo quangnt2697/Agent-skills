@@ -101,7 +101,7 @@ metadata:
 
 | File Output | Đường dẫn chuẩn | Hành vi khi gọi lại |
 |---|---|---|
-| conftest.py | `workspace/issues/{issueKey}/test/steps/conftest.py` | **Ghi đè** hoàn toàn |
+| conftest.py | `workspace/issues/{issueKey}/test/conftest.py` | **Ghi đè** hoàn toàn |
 | Test steps | `workspace/issues/{issueKey}/test/steps/test_*.py` | **Ghi đè** từng file tương ứng |
 | Service layer | `workspace/issues/{issueKey}/test/steps/services/*.py` | **Ghi đè** từng file tương ứng |
 | Page Object (Web UI) | `workspace/issues/{issueKey}/test/steps/pages/*.py` | **Ghi đè** từng file tương ứng |

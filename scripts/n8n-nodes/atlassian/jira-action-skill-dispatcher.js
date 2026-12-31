@@ -90,11 +90,16 @@ if (webhookSecret) {
     const nowSec = Math.floor(Date.now() / 1000);
     if (Number.isFinite(tsNum) && Math.abs(nowSec - tsNum) <= actionLinkTtlSec) {
       const expectedTsSig = crypto.createHmac('sha256', String(webhookSecret)).update(`${skill}:${issueKey}:${tsRaw}`).digest('hex').slice(0, 24);
-      sigOk = sig.length === expectedTsSig.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedTsSig));
+      const sigBuf = Buffer.from(sig, 'utf8');
+      const expectedBuf = Buffer.from(expectedTsSig, 'utf8');
+      sigOk = sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf);
     }
   }
-  const hdrOk = headerSecret.length === String(webhookSecret).trim().length &&
-    crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(String(webhookSecret).trim()));
+  // So sánh theo độ dài byte UTF-8 để tránh RangeError với secret/header có ký tự đa byte
+  const headerBuf = Buffer.from(headerSecret, 'utf8');
+  const secretBuf = Buffer.from(String(webhookSecret).trim(), 'utf8');
+  const hdrOk = secretBuf.length > 0 && headerBuf.length === secretBuf.length &&
+    crypto.timingSafeEqual(headerBuf, secretBuf);
   if (!sigOk && !hdrOk) {
     return [{
       json: {

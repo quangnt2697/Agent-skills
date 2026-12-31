@@ -160,7 +160,13 @@ class WSClient:
 class WSAdminClient:
     """Gọi WebSocket Admin REST API để tra cứu số connection, stream và ép ngắt socket."""
     def __init__(self, ws_admin_url: str, collector: Optional[Any] = None):
-        self._url = ws_admin_url.rstrip("/") if ws_admin_url else ""
+        raw_url = (ws_admin_url or "").strip()
+        # Admin API dùng HTTP/REST: chấp nhận cả wss:// / ws:// bằng cách chuẩn hóa sang https:// / http://
+        if raw_url.lower().startswith("wss://"):
+            raw_url = "https://" + raw_url[6:]
+        elif raw_url.lower().startswith("ws://"):
+            raw_url = "http://" + raw_url[5:]
+        self._url = raw_url.rstrip("/")
         self._collector = collector
 
     def get_monitor_current(self) -> dict:
