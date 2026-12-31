@@ -168,9 +168,9 @@ def ws_client(ws_url, api_key, auth_token, test_log_collector):
     return WSClient(ws_url=ws_url, api_key=api_key, token=auth_token, collector=test_log_collector)
 
 @pytest.fixture(scope="session")
-def ws_admin_client(ws_admin_url, test_log_collector):
+def ws_admin_client(ws_admin_url, session_log_collector):
     """Fixture cấp WSAdminClient phục vụ kiểm tra hạn mức & test disconnect."""
-    return WSAdminClient(ws_admin_url=ws_admin_url, collector=test_log_collector)
+    return WSAdminClient(ws_admin_url=ws_admin_url, collector=session_log_collector)
 
 @pytest.fixture
 def ws_session_factory(ws_url, api_key, auth_token, test_log_collector):

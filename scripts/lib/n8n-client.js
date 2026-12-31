@@ -529,7 +529,9 @@ export async function triggerAgentSkill(skill, issueKey, extraParams = {}, optio
   }
   const secret = (process.env.N8N_WEBHOOK_SECRET || '').trim();
   if (secret) {
-    qs.set('sig', crypto.createHmac('sha256', secret).update(`${skill}:${issueKey}`).digest('hex').slice(0, 24));
+    const ts = Math.floor(Date.now() / 1000);
+    qs.set('ts', String(ts));
+    qs.set('sig', crypto.createHmac('sha256', secret).update(`${skill}:${issueKey}:${ts}`).digest('hex').slice(0, 24));
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

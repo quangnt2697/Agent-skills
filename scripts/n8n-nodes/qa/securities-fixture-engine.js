@@ -12,10 +12,43 @@
  * - trả về JSON thuần túy để tăng tốc quy trình sinh test tự động.
  */
 
+const crypto = require('crypto');
+
 const input = $input.first();
 const json = (input && input.json) || {};
 
-// 1. Nạp biến môi trường xác thực từ $env hoặc process.env
+// 0. Xác thực x-n8n-webhook-secret khi gọi qua webhook và secret được cấu hình
+let triggerSource = 'internal';
+let webhookHeaders = json.headers || {};
+try {
+  const trigWh = $('Webhook Trigger (securities-fixture)').first();
+  if (trigWh && trigWh.json) {
+    triggerSource = 'webhook';
+    if (trigWh.json.headers) webhookHeaders = trigWh.json.headers;
+  }
+} catch (_) {}
+const webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String(($env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (triggerSource === 'webhook') {
+  const headerVal = Object.entries(webhookHeaders || {})
+    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+  const provided = String(headerVal || '').trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
+    return [{
+      json: {
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.'
+      }
+    }];
+  }
+}
+
+// 1. Nạp biến môi trường xác thực từ $env hoặc process.env (CHỈ trả cờ has*, tuyệt đối KHÔNG trả raw secret)
 const procEnv = (() => {
   try {
     const p = typeof process !== 'undefined' ? process : require('process');
@@ -271,8 +304,6 @@ return [{
     timestamp: now.toISOString(),
     auth: {
       baseUrl,
-      apiKey,
-      apiSecret,
       hasApiKey: Boolean(apiKey),
       hasApiSecret: Boolean(apiSecret)
     },

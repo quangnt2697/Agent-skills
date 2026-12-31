@@ -11,9 +11,47 @@ const util = require('util');
 
 const execFileAsync = util.promisify(execFile);
 
+const crypto = require('crypto');
 const input = $input.first();
 const json = (input && input.json) || {};
 const body = json.body || json;
+
+let isWebhookCall = Boolean(json.headers);
+let webhookHeaders = json.headers || {};
+try {
+  if (typeof $ !== 'undefined') {
+    const wh = $('Webhook Trigger (security-scan)').first();
+    if (wh && wh.json && (wh.json.headers || wh.json.body || wh.json.query)) {
+      isWebhookCall = true;
+      webhookHeaders = wh.json.headers || webhookHeaders;
+    }
+  }
+} catch (_) {}
+const webhookSecret = String((typeof $env !== 'undefined' && $env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String((typeof $env !== 'undefined' && $env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (isWebhookCall) {
+  const headerVal = Object.entries(webhookHeaders || {})
+    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+  const provided = String(headerVal || '').trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
+    return [{
+      json: {
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+        message: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+        projectPath: '',
+        auditOutput: '',
+        scanContent: '',
+        _triggerSource: 'security-scan'
+      }
+    }];
+  }
+}
 
 const safeProc = (() => {
   try { return typeof process !== 'undefined' ? process : require('process'); } catch (_) { return null; }

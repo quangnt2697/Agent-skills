@@ -102,9 +102,10 @@ try {
 
   const data = bridgeRes.data || {};
   if (bridgeRes.status >= 400) {
+    const { tradingPassword: _p, tradingUsername: _u, password: _pw, ...safeInp } = inp;
     return [{
       json: {
-        ...inp,
+        ...safeInp,
         success: false,
         exitCode: 1,
         stderr: data.error || `Host Bridge HTTP ${bridgeRes.status}`

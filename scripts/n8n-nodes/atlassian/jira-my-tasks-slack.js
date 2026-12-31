@@ -16,7 +16,7 @@ if (allInputs.length === 0) return [];
 const baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\/+$/, '');
 const n8nBase = (($env && $env.N8N_BASE_URL) || `${($env && $env.N8N_PROTOCOL) || 'http'}://${($env && $env.N8N_HOST) || 'localhost'}:${($env && $env.N8N_PORT) || '5678'}`).replace(/\/+$/, '');
 const webhookBase = `${n8nBase}/webhook/agent-trigger-skill`;
-const webhookSecret = ($env && $env.N8N_WEBHOOK_SECRET) || '';
+const webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();
 const cryptoMod = (webhookSecret && typeof require === 'function') ? require('crypto') : null;
 
 // Cấu hình nhãn & biểu tượng theo loại sự kiện
@@ -74,8 +74,9 @@ for (const inputItem of allInputs) {
   const isDoneState = ['done', 'closed', 'resolved', 'completed'].some(s => statusLower === s || statusLower.includes(s));
 
   const buildActionUrl = (skillName) => {
+    const ts = Math.floor(Date.now() / 1000);
     const sigPart = cryptoMod
-      ? `&sig=${cryptoMod.createHmac('sha256', String(webhookSecret)).update(`${skillName}:${issueKey}`).digest('hex').slice(0, 24)}`
+      ? `&ts=${ts}&sig=${cryptoMod.createHmac('sha256', String(webhookSecret)).update(`${skillName}:${issueKey}:${ts}`).digest('hex').slice(0, 24)}`
       : '';
     return `${webhookBase}?skill=${skillName}&issueKey=${issueKey}${threadQuery}${sigPart}`;
   };

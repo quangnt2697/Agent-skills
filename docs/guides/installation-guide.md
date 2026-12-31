@@ -26,13 +26,13 @@ brew --version
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   ```
 
-### Bước 0.2: Cài đặt Git & Node.js (Phiên bản >= 20)
+### Bước 0.2: Cài đặt Git & Node.js (Phiên bản >= 22.5)
 Kiểm tra xem máy đã có Git và Node.js chưa:
 ```bash
 git --version && node -v
 ```
-- Nếu `node -v` hiện từ `v20.x.x` trở lên → **Đã đạt yêu cầu, chuyển sang Bước 0.3.**
-- Nếu chưa có hoặc phiên bản thấp hơn 20, chạy lệnh sau để cài đặt:
+- Nếu `node -v` hiện từ `v22.5.0` trở lên (yêu cầu cho `node:sqlite`) → **Đã đạt yêu cầu, chuyển sang Bước 0.3.**
+- Nếu chưa có hoặc phiên bản thấp hơn 22.5, chạy lệnh sau để cài đặt:
   ```bash
   brew install git node
   ```

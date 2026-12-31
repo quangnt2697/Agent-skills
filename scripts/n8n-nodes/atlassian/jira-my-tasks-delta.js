@@ -23,6 +23,9 @@ const path = require('path');
 const firstInput = (typeof $input !== 'undefined' && typeof $input.first === 'function') ? $input.first() : null;
 const rawFirst = (firstInput && firstInput.json) || {};
 
+// Pass-through lỗi từ entry/auth gate (không biến UNAUTHORIZED thành cảnh báo JIRA-ALERT)
+if (rawFirst.isError) return [{ json: rawFirst }];
+
 // Kiểm tra lỗi trả về từ Jira REST API (401/403/500/Network)
 if (rawFirst.error || (Array.isArray(rawFirst.errorMessages) && rawFirst.errorMessages.length > 0)) {
   const rawErr = (Array.isArray(rawFirst.errorMessages) && rawFirst.errorMessages.join('; ')) ||

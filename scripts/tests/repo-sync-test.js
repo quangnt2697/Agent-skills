@@ -395,6 +395,26 @@ test('repo-sync syncSingleRepo: Mặc định ưu tiên remote (xóa thay đổi
   assert.equal(kept.status, 'DIRTY_SKIPPED');
   assert.equal(fs.readFileSync(path.join(localDir, 'app.txt'), 'utf8').trim(), 'dirty edit');
 
+  // 1b. Wave 1 C6: Với --no-reset: phải giữ nguyên dirty & KHÔNG reset commit local
+  const noResetDirty = await syncSingleRepo(localDir, { noReset: true });
+  assert.equal(noResetDirty.status, 'DIRTY_SKIPPED');
+  assert.equal(fs.readFileSync(path.join(localDir, 'app.txt'), 'utf8').trim(), 'dirty edit');
+  assert.equal(fs.existsSync(path.join(localDir, 'untracked.txt')), true);
+
+  // Dọn dirty file tạm để kiểm tra --no-reset với commit local diverged (ahead > 0)
+  fs.writeFileSync(path.join(localDir, 'app.txt'), 'base\n');
+  fs.rmSync(path.join(localDir, 'untracked.txt'));
+  const localAheadSha = gitCmd(localDir, ['rev-parse', 'HEAD']);
+  const noResetDiverged = await syncSingleRepo(localDir, { noReset: true });
+  assert.equal(noResetDiverged.status, 'DIVERGED');
+  assert.equal(noResetDiverged.wasReset, false);
+  assert.equal(gitCmd(localDir, ['rev-parse', 'HEAD']), localAheadSha);
+  assert.equal(fs.existsSync(path.join(localDir, 'local-only.txt')), true);
+
+  // Khôi phục lại dirty/untracked cho bước kiểm tra mặc định bên dưới
+  fs.writeFileSync(path.join(localDir, 'app.txt'), 'dirty edit\n');
+  fs.writeFileSync(path.join(localDir, 'untracked.txt'), 'untracked\n');
+
   // 2. Mặc định (không --keep-local): bỏ thay đổi local, reset cứng theo remote, KHÔNG merge commit
   const synced = await syncSingleRepo(localDir, {});
   assert.equal(synced.status, 'PULLED');

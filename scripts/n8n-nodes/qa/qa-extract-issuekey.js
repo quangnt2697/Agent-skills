@@ -58,8 +58,9 @@ try {
 } catch (_) {}
 
 // 2. Xác thực x-n8n-webhook-secret khi gọi qua webhook
-const webhookSecret = (typeof $env !== 'undefined' && $env && $env.N8N_WEBHOOK_SECRET) || '';
-if (triggerSource === 'webhook' && webhookSecret) {
+const webhookSecret = String((typeof $env !== 'undefined' && $env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String((typeof $env !== 'undefined' && $env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (triggerSource === 'webhook') {
   const headers = json.headers || (json.body && json.body.headers) || {};
   const getHeader = (name) => {
     const target = name.toLowerCase();
@@ -70,8 +71,9 @@ if (triggerSource === 'webhook' && webhookSecret) {
   };
   const provided = String(getHeader('x-n8n-webhook-secret') || '').trim();
   const a = Buffer.from(provided, 'utf8');
-  const b = Buffer.from(String(webhookSecret).trim(), 'utf8');
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
     return [{
       json: {
         error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',

@@ -17,7 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
-import { ensureBridgeBackground, isBridgeHealthy, stopBridgeBackground } from '../lib/host-bridge.js';
+import { ensureBridgeBackground, isBridgeHealthy, stopBridgeBackground, syncCorporateCaBundle } from '../lib/host-bridge.js';
+import { ensureN8nEnvFile } from './split-n8n-env.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -192,6 +193,8 @@ export function ensureContainerRunning({ rootDir = projectRoot, dryRun = false }
       }
     })();
 
+    ensureN8nEnvFile(rootDir);
+    syncCorporateCaBundle(rootDir);
     execSync(`${hasCompose} up -d`, { cwd: rootDir, stdio: 'inherit' });
     execSync('node scripts/n8n/import-and-activate.js', { cwd: rootDir, stdio: 'inherit' });
     return { running: true, started: true };

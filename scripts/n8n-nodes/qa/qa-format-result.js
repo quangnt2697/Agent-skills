@@ -35,35 +35,10 @@ if (input.json._asyncRunning || (input.json.status === 'RUNNING' && input.json.r
 
 if (!issueKey || extractNode.error) {
   const errMsg = extractNode.error || 'Thiếu issueKey hợp lệ.';
-  let fixAttempts = execRes.fixAttempts || 0;
-let errorSignature = execRes.errorSignature || '';
-let loopGuard = execRes.loopGuard || null;
-if (!errorSignature) {
-  errorSignature = buildErrorSignature({ failures: failures || [], verdict, errorCode });
-}
-if (!fixAttempts && (execRes.fixOnly === true || (scopeFromExtract && scopeFromExtract.filters && scopeFromExtract.filters.fixOnly))) {
-  try {
-    const histPath = path.join(resultDir, 'run-history.jsonl');
-    if (fs.existsSync(histPath)) {
-      const lines = fs.readFileSync(histPath, 'utf8').split(/\r?\n/).filter(Boolean);
-      let same = 0;
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const h = JSON.parse(lines[i]);
-        if (h.errorSignature !== errorSignature || h.verdict === 'PASS' || h.fixOnly !== true) break;
-        same++;
-      }
-      fixAttempts = same + 1;
-      if (fixAttempts >= 2) loopGuard = { stop: true, reason: 'SAME_ERROR_REPEATED', fixAttempts, errorSignature };
-    } else {
-      fixAttempts = 1;
-    }
-  } catch (_) { fixAttempts = 1; }
-}
-
-const rendered = renderTestReport({
+  const rendered = renderTestReport({
     issueKey: issueKey || 'UNKNOWN',
     project,
-    verdict: extractNode.errorType === 'UNAUTHORIZED' ? 'ERROR' : 'ERROR',
+    verdict: 'ERROR',
     errorCode: extractNode.errorType === 'UNAUTHORIZED' ? 'UNAUTHORIZED' : 'MISSING_ISSUEKEY',
     errorDetail: errMsg,
     runId: input.json.runId || null
@@ -132,9 +107,35 @@ const scopeFromExtract = (() => {
   if (extractNode.keyword) filters.keyword = extractNode.keyword;
   const mf = Number.parseInt(extractNode.maxfail, 10);
   if (mf > 0) filters.maxfail = mf;
+  if (extractNode.fixOnly === true || extractNode.fixOnly === 'true') filters.fixOnly = true;
   if (Object.keys(filters).length > 0) return { partial: true, filters };
   return null;
 })();
+
+let fixAttempts = execRes.fixAttempts || 0;
+let errorSignature = execRes.errorSignature || '';
+let loopGuard = execRes.loopGuard || null;
+if (!errorSignature) {
+  errorSignature = buildErrorSignature({ failures: failures || [], verdict, errorCode });
+}
+if (!fixAttempts && (execRes.fixOnly === true || (scopeFromExtract && scopeFromExtract.filters && scopeFromExtract.filters.fixOnly))) {
+  try {
+    const histPath = path.join(resultDir, 'run-history.jsonl');
+    if (fs.existsSync(histPath)) {
+      const lines = fs.readFileSync(histPath, 'utf8').split(/\r?\n/).filter(Boolean);
+      let same = 0;
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const h = JSON.parse(lines[i]);
+        if (h.errorSignature !== errorSignature || h.verdict === 'PASS' || h.fixOnly !== true) break;
+        same++;
+      }
+      fixAttempts = same + 1;
+      if (fixAttempts >= 2) loopGuard = { stop: true, reason: 'SAME_ERROR_REPEATED', fixAttempts, errorSignature };
+    } else {
+      fixAttempts = 1;
+    }
+  } catch (_) { fixAttempts = 1; }
+}
 
 const rendered = renderTestReport({
   issueKey,

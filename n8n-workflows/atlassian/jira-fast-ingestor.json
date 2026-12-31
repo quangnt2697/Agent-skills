@@ -33,7 +33,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first();\nconst json = (input && input.json) || {};\nconst body = json.body || json;\nconst params = body.params || json.params || {};\n\n// 1. Nhận diện nguồn gọi\nlet triggerSource = 'internal';\ntry {\n  const trigWebhook = $('Webhook Trigger (jira-prep)').first();\n  if (trigWebhook && trigWebhook.json) {\n    triggerSource = 'webhook';\n  }\n} catch (_) {}\n\n// 2. Trích xuất thông số\nconst issueKey = (params.issueKey || body.issueKey || json.issueKey || '').trim().toUpperCase();\nconst project = (params.project || body.project || json.project || '').trim();\nconst userName = json.userName || body.userName || json.user_name || body.user_name || 'User';\n\nconst baseUrl = (body.baseUrl || json.baseUrl || ($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\\/+$/, '');\nconst email = ($env && $env.ATLASSIAN_EMAIL) || '';\nconst token = ($env && $env.ATLASSIAN_API_TOKEN) || '';\nconst authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');\n\nconst sprintField = ($env && $env.JIRA_SPRINT_CUSTOM_FIELD) || 'customfield_10018';\nconst fields = `summary,description,status,assignee,priority,attachment,issuelinks,reporter,labels,sprint,${sprintField},customfield_10020,customfield_10016,issuetype,components,subtasks,parent,comment`;\nconst jiraApiUrl = `${baseUrl}/rest/api/3/issue/${issueKey}?fields=${fields}`;\n\nreturn [{\n  json: {\n    issueKey,\n    project,\n    userName,\n    baseUrl,\n    authHeader,\n    jiraApiUrl,\n    _triggerSource: triggerSource,\n    _originalInput: json\n  }\n}];\n"
+        "jsCode": "const crypto = require('crypto');\n\nconst input = $input.first();\nconst json = (input && input.json) || {};\nconst body = json.body || json;\nconst params = body.params || json.params || {};\n\n// 1. Nhận diện nguồn gọi\nlet triggerSource = 'internal';\nlet webhookHeaders = json.headers || {};\ntry {\n  const trigWebhook = $('Webhook Trigger (jira-prep)').first();\n  if (trigWebhook && trigWebhook.json) {\n    triggerSource = 'webhook';\n    if (trigWebhook.json.headers) webhookHeaders = trigWebhook.json.headers;\n  }\n} catch (_) {}\n\n// 1b. Xác thực x-n8n-webhook-secret khi gọi qua webhook và secret được cấu hình\nconst webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();\nconst allowUnauth = String(($env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';\nif (triggerSource === 'webhook') {\n  const headerVal = Object.entries(webhookHeaders || {})\n    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];\n  const provided = String(headerVal || '').trim();\n  const a = Buffer.from(provided, 'utf8');\n  const b = Buffer.from(webhookSecret, 'utf8');\n  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;\n  if (!authOk) {\n    return [{\n      json: {\n        isError: true,\n        errorType: 'UNAUTHORIZED',\n        httpStatus: 401,\n        error: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',\n        _triggerSource: triggerSource\n      }\n    }];\n  }\n}\n\n// 2. Trích xuất thông số — khóa cứng baseUrl từ $env (chống SSRF đánh cắp Basic Auth)\nconst ISSUE_KEY_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;\nconst rawIssueKey = (params.issueKey || body.issueKey || json.issueKey || '').trim().toUpperCase();\nconst issueKey = ISSUE_KEY_RE.test(rawIssueKey) ? rawIssueKey : '';\nconst project = (params.project || body.project || json.project || '').trim();\nconst userName = json.userName || body.userName || json.user_name || body.user_name || 'User';\nif (!issueKey) {\n  return [{\n    json: {\n      isError: true,\n      errorType: 'INVALID_ISSUE_KEY',\n      httpStatus: 400,\n      error: 'Thiếu hoặc sai định dạng issueKey Jira.',\n      issueKey: rawIssueKey,\n      project,\n      userName,\n      baseUrl: (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\\/+$/, ''),\n      jiraApiUrl: '',\n      _triggerSource: triggerSource,\n      _originalInput: json\n    }\n  }];\n}\n\nconst baseUrl = (($env && $env.ATLASSIAN_BASE_URL) || '').replace(/\\/+$/, '');\nconst email = ($env && $env.ATLASSIAN_EMAIL) || '';\nconst token = ($env && $env.ATLASSIAN_API_TOKEN) || '';\nconst authHeader = 'Basic ' + Buffer.from(`${email}:${token}`).toString('base64');\n\nconst sprintField = ($env && $env.JIRA_SPRINT_CUSTOM_FIELD) || 'customfield_10018';\nconst fields = `summary,description,status,assignee,priority,attachment,issuelinks,reporter,labels,sprint,${sprintField},customfield_10020,customfield_10016,issuetype,components,subtasks,parent,comment`;\nconst jiraApiUrl = (baseUrl && issueKey)\n  ? `${baseUrl}/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=${fields}`\n  : '';\n\nreturn [{\n  json: {\n    issueKey,\n    project,\n    userName,\n    baseUrl,\n    authHeader,\n    jiraApiUrl,\n    _triggerSource: triggerSource,\n    _originalInput: json\n  }\n}];\n"
       },
       "id": "prep-jira",
       "name": "Prepare Jira Request",
@@ -103,7 +103,9 @@
     {
       "parameters": {
         "respondWith": "firstIncomingItem",
-        "options": {}
+        "options": {
+          "responseCode": "={{ $json.httpStatus || 200 }}"
+        }
       },
       "id": "5",
       "name": "Respond to Webhook",
@@ -125,6 +127,37 @@
       "position": [
         1320,
         420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isError }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-jira-prep-error",
+      "name": "Check Jira Prep Error",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        600,
+        440
       ]
     }
   ],
@@ -155,7 +188,7 @@
       "main": [
         [
           {
-            "node": "Fetch Jira REST API",
+            "node": "Check Jira Prep Error",
             "type": "main",
             "index": 0
           }
@@ -196,6 +229,24 @@
         [
           {
             "node": "Return to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Jira Prep Error": {
+      "main": [
+        [
+          {
+            "node": "Route by Caller",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Jira REST API",
             "type": "main",
             "index": 0
           }

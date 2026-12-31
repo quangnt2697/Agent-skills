@@ -9,9 +9,44 @@
  * - trả về diff ngữ nghĩa thuần túy cho agent skill.
  */
 
+const crypto = require('crypto');
 const input = $input.first();
 const json = (input && input.json) || {};
 const body = json.body || json;
+
+let isWebhookCall = Boolean(json.headers);
+let webhookHeaders = json.headers || {};
+try {
+  if (typeof $ !== 'undefined') {
+    const wh = $('Webhook Trigger (cr-diff-clean)').first();
+    if (wh && wh.json && (wh.json.headers || wh.json.body || wh.json.query)) {
+      isWebhookCall = true;
+      webhookHeaders = wh.json.headers || webhookHeaders;
+    }
+  }
+} catch (_) {}
+const webhookSecret = String(($env && $env.N8N_WEBHOOK_SECRET) || '').trim();
+const allowUnauth = String(($env && $env.ALLOW_UNAUTHENTICATED_WEBHOOKS) || '').toLowerCase() === 'true';
+if (isWebhookCall) {
+  const headerVal = Object.entries(webhookHeaders || {})
+    .find(([k]) => String(k).toLowerCase() === 'x-n8n-webhook-secret')?.[1];
+  const provided = String(headerVal || '').trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(webhookSecret, 'utf8');
+  const authOk = webhookSecret ? (a.length === b.length && crypto.timingSafeEqual(a, b)) : allowUnauth;
+  if (!authOk) {
+    return [{
+      json: {
+        isError: true,
+        errorType: 'UNAUTHORIZED',
+        httpStatus: 401,
+        message: 'UNAUTHORIZED: Thiếu hoặc sai x-n8n-webhook-secret.',
+        filteredDiff: '',
+        summary: { totalFiles: 0, additions: 0, deletions: 0 }
+      }
+    }];
+  }
+}
 
 const rawDiff = body.rawDiff || body.gitDiffText || body.diff || '';
 const maxLinesPerFile = parseInt(body.maxLinesPerFile || '500', 10);

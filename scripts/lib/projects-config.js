@@ -46,7 +46,18 @@ export function translateContainerPath(rawPath, rootDir) {
 
 function normalizeHostForSsrf(rawHost) {
   let h = String(rawHost || '').replace(/^\[|\]$/g, '').toLowerCase();
-  if (h.startsWith('::ffff:')) h = h.slice('::ffff:'.length);
+  if (h.startsWith('::ffff:')) {
+    const tail = h.slice('::ffff:'.length);
+    // WHATWG URL chuẩn hóa IPv4-mapped IPv6 thành dạng hex (VD: ::ffff:a9fe:a9fe -> 169.254.169.254)
+    const hexMatch = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMatch) {
+      const hi = parseInt(hexMatch[1], 16);
+      const lo = parseInt(hexMatch[2], 16);
+      h = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+    } else {
+      h = tail;
+    }
+  }
   if (/^\d+$/.test(h)) {
     const n = Number(h);
     if (Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff) {
@@ -54,6 +65,25 @@ function normalizeHostForSsrf(rawHost) {
     }
   }
   return h;
+}
+
+function isBlockedControlPlaneLoopback(normalizedHost, portStr) {
+  const isLoopback = normalizedHost === 'localhost' || normalizedHost === '::1' || /^127\./.test(normalizedHost);
+  if (!isLoopback) return false;
+  const port = Number(portStr);
+  if (!port) return false;
+  const n8nPort = Number(process.env.N8N_PORT || 5678);
+  const bridgePort = Number(process.env.HOST_BRIDGE_PORT || 5680);
+  return port === n8nPort || port === bridgePort;
+}
+
+function isBlockedIpOrHost(normalizedHost) {
+  if (!normalizedHost) return true;
+  if (normalizedHost === '0.0.0.0' || normalizedHost === '::' || normalizedHost === 'metadata.google.internal' || normalizedHost === 'metadata') {
+    return true;
+  }
+  if (/^169\.254\./.test(normalizedHost) || /^fe[89ab][0-9a-f]:/i.test(normalizedHost)) return true;
+  return false;
 }
 
 export function isBlockedSsrfUrl(rawUrl) {
@@ -68,8 +98,8 @@ export function isBlockedSsrfUrl(rawUrl) {
       .filter(Boolean);
     if (allowlist.some((a) => (a.startsWith('*.') ? h.endsWith(a.slice(1)) : h === a))) return false;
     h = normalizeHostForSsrf(h);
-    if (h === '0.0.0.0' || h === 'metadata.google.internal' || h === 'metadata') return true;
-    if (/^169\.254\./.test(h) || /^fe80:/i.test(h)) return true;
+    if (isBlockedIpOrHost(h)) return true;
+    if (isBlockedControlPlaneLoopback(h, parsed.port)) return true;
     return false;
   } catch (_) {
     return true;
@@ -90,15 +120,17 @@ export async function isBlockedSsrfUrlAsync(rawUrl) {
     const isIpLiteral = /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':') || /^\d+$/.test(h);
     if (isIpLiteral) return false;
     const records = await dns.lookup(h, { all: true });
+    if (!records || records.length === 0) return true;
     for (const rec of records) {
       const ip = normalizeHostForSsrf(rec.address);
-      if (ip === '0.0.0.0' || /^169\.254\./.test(ip) || /^fe80:/i.test(ip) || ip === 'metadata.google.internal') {
+      if (isBlockedIpOrHost(ip) || isBlockedControlPlaneLoopback(ip, parsed.port)) {
         return true;
       }
     }
     return false;
   } catch (_) {
-    return false;
+    // Fail-closed khi DNS lookup thất bại để tránh bypass SSRF bằng DNS error
+    return true;
   }
 }
 
@@ -139,13 +171,24 @@ export function resolveHostProjectDir({ issueKey, project = '', rootDir }) {
   ].map((p) => path.resolve(p));
 
   let cwd = rootDir;
+  let pathBlocked = false;
   if (project) {
-    if (projects[project]) {
+    if (Object.prototype.hasOwnProperty.call(projects, project)) {
       cwd = path.resolve(projects[project]);
     } else {
-      const foundInScan = scanDirs.map((d) => path.resolve(d, project)).find((c) => fs.existsSync(c));
-      if (foundInScan) cwd = foundInScan;
-      else if (fs.existsSync(path.resolve(rootDir, project))) cwd = path.resolve(rootDir, project);
+      const scanCandidate = scanDirs
+        .map((d) => path.resolve(d, project))
+        .find((c) => isPathInsideRoots(c, allowedRoots) && fs.existsSync(c));
+      const rootCandidate = path.resolve(rootDir, project);
+      if (scanCandidate) {
+        cwd = scanCandidate;
+      } else if (isPathInsideRoots(rootCandidate, allowedRoots) && fs.existsSync(rootCandidate)) {
+        cwd = rootCandidate;
+      } else if (project.includes('..') || path.isAbsolute(project)) {
+        // Chặn path traversal thoát khỏi allowedRoots (VD: ../../../../../../tmp)
+        pathBlocked = true;
+        project = '';
+      }
     }
   } else {
     const projectKeys = Object.keys(projects);
@@ -169,5 +212,5 @@ export function resolveHostProjectDir({ issueKey, project = '', rootDir }) {
     }
   }
 
-  return { cwd, project, allowedRoots };
+  return { cwd, project, allowedRoots, ...(pathBlocked ? { pathBlocked: true } : {}) };
 }

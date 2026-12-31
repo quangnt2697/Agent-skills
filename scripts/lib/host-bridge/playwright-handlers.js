@@ -214,19 +214,68 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
     };
   }
 
+  const rawLoginUrl = payload.loginUrl ? String(payload.loginUrl).trim() : '';
+  if (rawLoginUrl && (!/^https?:\/\//i.test(rawLoginUrl) || await isBlockedSsrfUrlAsync(rawLoginUrl))) {
+    return { status: 400, body: { success: false, error: 'loginUrl phải là http(s):// hợp lệ và không thuộc địa chỉ bị chặn.' } };
+  }
+
   const resolvedAuthType = String(
     payload.authType || (/dadmin|admin|dashboard/i.test(resolvedUrl) ? 'dashboard' : 'trading')
   ).toLowerCase().trim();
 
-  const tradingUsername = resolvedAuthType === 'dashboard'
-    ? String(payload.username || payload.tradingUsername || mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_UAT_USERNAME || '').trim()
-    : String(payload.username || payload.tradingUsername || mergedEnv.TRADING_UAT_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim();
-  const tradingPassword = resolvedAuthType === 'dashboard'
-    ? String(payload.password || payload.tradingPassword || mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_UAT_PASSWORD || '').trim()
-    : String(payload.password || payload.tradingPassword || mergedEnv.TRADING_UAT_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim();
+  const explicitUser = String(payload.username || payload.tradingUsername || '').trim();
+  const explicitPass = String(payload.password || payload.tradingPassword || '').trim();
+  // Chỉ coi là credentials caller tự cung cấp khi có ĐỦ cả username lẫn password;
+  // nếu thiếu 1 trường thì trường còn lại sẽ lấy từ .env nên vẫn phải qua trusted-origin guard.
+  const usesEnvCreds = !explicitUser || !explicitPass;
+  const tradingUsername = explicitUser || (resolvedAuthType === 'dashboard'
+    ? String(mergedEnv.DASHBOARD_USERNAME || mergedEnv.TRADING_UAT_USERNAME || '').trim()
+    : String(mergedEnv.TRADING_UAT_USERNAME || mergedEnv.DASHBOARD_USERNAME || '').trim());
+  const tradingPassword = explicitPass || (resolvedAuthType === 'dashboard'
+    ? String(mergedEnv.DASHBOARD_PASSWORD || mergedEnv.TRADING_UAT_PASSWORD || '').trim()
+    : String(mergedEnv.TRADING_UAT_PASSWORD || mergedEnv.DASHBOARD_PASSWORD || '').trim());
   const skipLogin = payload.skipLogin !== undefined
     ? Boolean(payload.skipLogin)
     : Boolean(urlOverride && (!tradingUsername || !tradingPassword));
+
+  const loginUrl = rawLoginUrl || (urlOverride ? resolvedUrl : `${resolvedUrl}/login`);
+  const targetUrl = urlOverride
+    ? resolvedUrl
+    : (targetPage === 'home' || !targetPage ? resolvedUrl : `${resolvedUrl}/${targetPage}`);
+
+  if (await isBlockedSsrfUrlAsync(targetUrl) || (!skipLogin && await isBlockedSsrfUrlAsync(loginUrl))) {
+    return { status: 400, body: { success: false, error: 'URL đích hoặc loginUrl thuộc địa chỉ bị chặn SSRF.' } };
+  }
+
+  // Khi dùng credentials từ .env, chỉ cho phép auto-login vào origin thuộc cấu hình UAT/Dashboard tin cậy
+  if (!skipLogin && usesEnvCreds) {
+    const trustedOrigins = new Set();
+    for (const rawTrusted of [mergedEnv.WEB_BASE_URL, mergedEnv.DASHBOARD_URL, issueKeyUrl]) {
+      if (!rawTrusted) continue;
+      try { trustedOrigins.add(new URL(rawTrusted).origin); } catch (_) {}
+    }
+    let loginOrigin = '';
+    let loginHost = '';
+    try {
+      const parsedLogin = new URL(loginUrl);
+      loginOrigin = parsedLogin.origin;
+      loginHost = parsedLogin.hostname.toLowerCase();
+    } catch (_) {}
+    const allowlistHosts = String(mergedEnv.SSRF_ALLOWLIST_HOSTS || process.env.SSRF_ALLOWLIST_HOSTS || '')
+      .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const inAllowlist = allowlistHosts.some((a) => (a.startsWith('*.') ? loginHost.endsWith(a.slice(1)) : loginHost === a));
+    if (!trustedOrigins.has(loginOrigin) && !inAllowlist) {
+      return {
+        status: 403,
+        body: {
+          success: false,
+          error: trustedOrigins.size === 0 && allowlistHosts.length === 0
+            ? `Chưa cấu hình WEB_BASE_URL / DASHBOARD_URL / ISSUE_KEY_URL hoặc SSRF_ALLOWLIST_HOSTS để xác thực origin auto-login (${loginOrigin || loginUrl}). Truyền skipLogin: true nếu chỉ muốn quét trang công khai.`
+            : `Từ chối tự động điền credentials .env vào origin không tin cậy (${loginOrigin || loginUrl}). Truyền skipLogin: true nếu chỉ muốn quét trang công khai.`
+        }
+      };
+    }
+  }
 
   if (!skipLogin && (!tradingUsername || !tradingPassword)) {
     return {
@@ -285,13 +334,6 @@ export async function handleDiscoverWebLocators(payload = {}, rootDir = DEFAULT_
       }
     };
   }
-
-  const loginUrl = payload.loginUrl
-    ? String(payload.loginUrl).trim()
-    : (urlOverride ? resolvedUrl : `${resolvedUrl}/login`);
-  const targetUrl = urlOverride
-    ? resolvedUrl
-    : (targetPage === 'home' || !targetPage ? resolvedUrl : `${resolvedUrl}/${targetPage}`);
 
   const result = {
     issueKey,
