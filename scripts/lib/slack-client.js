@@ -369,7 +369,8 @@ export async function sendSlackMessage({ text, blocks, attachments, channel, web
     const res = await fetch(targetWebhook, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
     });
 
     if (!res.ok) {
@@ -397,7 +398,8 @@ export async function sendSlackMessage({ text, blocks, attachments, channel, web
         'Content-Type': 'application/json; charset=utf-8',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
     });
 
     const data = await res.json().catch(() => ({}));

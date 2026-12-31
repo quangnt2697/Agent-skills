@@ -47,6 +47,11 @@ export class DiscordGatewayClient {
     }
   }
 
+  isHealthy() {
+    const openState = this.WebSocketImpl.OPEN ?? 1;
+    return Boolean(!this.stopped && this.ws && this.ws.readyState === openState && this.heartbeatAcked);
+  }
+
   _clearHeartbeat() {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);

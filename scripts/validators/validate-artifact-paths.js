@@ -102,15 +102,6 @@ const LEGACY_PATHS = [
 // tree root itself carries no such marker and is still checked.
 const TREE_CONTINUATION_RE = /^\s*[│├└]/;
 
-// Files that define the BA -> QA -> DEV pipeline. Historical analysis and
-// proposal docs under docs/ are excluded on purpose: they describe how the
-// layout used to look, and rewriting that history would be a lie.
-const WORKSPACE_GUARDED_GLOBS = [
-  { dir: 'skills', depth: 2, name: 'SKILL.md' },
-  { dir: '.claude/commands', depth: 1, ext: '.md' },
-  { dir: 'commands', depth: 1, ext: '.toml' },
-  { dir: 'agents', depth: 1, ext: '.md' },
-];
 const WORKSPACE_GUARDED_EXTRA = [
   'CLAUDE.md',
   '.agents/rules/data-tracking-guidelines.md',
@@ -164,7 +155,7 @@ function getPluginFiles() {
   return files;
 }
 
-// Expands WORKSPACE_GUARDED_GLOBS into concrete repo-relative paths. Missing
+// Collects repo-relative plugin files and extra guarded docs. Missing
 // directories yield nothing rather than throwing: forks may drop either tree.
 function collectWorkspaceGuardedFiles() {
   const files = getPluginFiles();

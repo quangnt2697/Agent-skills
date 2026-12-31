@@ -26,52 +26,15 @@
  * Zero dependencies. Exit code 1 on any error-level failure.
  */
 
-'use strict';
-
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseFrontmatter } from '../lib/skill-lint.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-
-function parseFrontmatter(content) {
-  const match = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!match) return null;
-
-  const result = {};
-  const lines = match[1].split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-    if (/^\s/.test(line)) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    if (!key) continue;
-    const rawValue = line.slice(colonIdx + 1).trim();
-
-    if (/^[>|][-+]?\d*$/.test(rawValue)) {
-      const parts = [];
-      let j = i + 1;
-      for (; j < lines.length; j++) {
-        if (lines[j].trim() === '') { parts.push(''); continue; }
-        if (!/^\s/.test(lines[j])) break;
-        parts.push(lines[j].trim());
-      }
-      i = j - 1;
-      const joined = rawValue.startsWith('|') ? parts.join('\n') : parts.join(' ');
-      result[key] = joined.replace(/\s+/g, ' ').trim();
-    } else {
-      result[key] = rawValue.replace(/^['"]|['"]$/g, '');
-    }
-  }
-  return result;
-}
 
 const ROOT = path.join(__dirname, '..', '..');
 const PLUGINS_DIR = path.join(ROOT, 'plugins');

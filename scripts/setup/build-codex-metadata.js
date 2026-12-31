@@ -185,7 +185,7 @@ function normalizeSkillFrontmatter(skillFile) {
   return true;
 }
 
-export function generateOpenAiYaml(pluginName, skillDir) {
+export function buildOpenAiYamlContent(pluginName, skillDir) {
   const skillFile = path.join(skillDir, 'SKILL.md');
   if (!fs.existsSync(skillFile)) return null;
 
@@ -213,16 +213,23 @@ export function generateOpenAiYaml(pluginName, skillDir) {
     `  allow_implicit_invocation: ${disableAuto ? 'false' : 'true'}`,
     '',
   ];
+  return yamlLines.join('\n');
+}
+
+export function generateOpenAiYaml(pluginName, skillDir) {
+  const content = buildOpenAiYamlContent(pluginName, skillDir);
+  if (content === null) return null;
 
   const outDir = path.join(skillDir, 'agents');
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, 'openai.yaml');
-  fs.writeFileSync(outPath, yamlLines.join('\n'), 'utf8');
+  fs.writeFileSync(outPath, content, 'utf8');
   return outPath;
 }
 
 function main() {
   const normalize = process.argv.includes('--normalize');
+  const check = process.argv.includes('--check');
   if (!fs.existsSync(PLUGINS_DIR)) {
     console.error(`ERROR: plugins directory not found at ${PLUGINS_DIR}`);
     process.exit(1);
@@ -230,6 +237,7 @@ function main() {
 
   let normalizedCount = 0;
   let generatedCount = 0;
+  const driftIssues = [];
 
   const plugins = fs.readdirSync(PLUGINS_DIR).filter(d => fs.statSync(path.join(PLUGINS_DIR, d)).isDirectory()).sort();
   for (const plugin of plugins) {
@@ -241,6 +249,21 @@ function main() {
       const skillFile = path.join(skillDir, 'SKILL.md');
       if (!fs.existsSync(skillFile)) continue;
 
+      if (check) {
+        const expected = buildOpenAiYamlContent(plugin, skillDir);
+        const outPath = path.join(skillDir, 'agents', 'openai.yaml');
+        if (expected !== null) {
+          if (!fs.existsSync(outPath)) {
+            driftIssues.push(`Missing agents/openai.yaml: ${path.relative(REPO_ROOT, outPath)}`);
+          } else if (fs.readFileSync(outPath, 'utf8') !== expected) {
+            driftIssues.push(`Drifted agents/openai.yaml: ${path.relative(REPO_ROOT, outPath)} (run "npm run build")`);
+          } else {
+            generatedCount++;
+          }
+        }
+        continue;
+      }
+
       if (normalize && normalizeSkillFrontmatter(skillFile)) {
         normalizedCount++;
       }
@@ -248,6 +271,16 @@ function main() {
         generatedCount++;
       }
     }
+  }
+
+  if (check) {
+    if (driftIssues.length > 0) {
+      console.error('❌ Codex metadata drift detected:');
+      for (const issue of driftIssues) console.error(`  - ${issue}`);
+      process.exit(1);
+    }
+    console.log(`✅ All ${generatedCount} agents/openai.yaml files are in sync.`);
+    return;
   }
 
   if (normalize) {

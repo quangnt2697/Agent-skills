@@ -258,7 +258,8 @@ async function resolveJiraMediaUuid(contentUrl, authHeader) {
     const res = await fetch(contentUrl, {
       method: 'GET',
       headers: { Authorization: authHeader },
-      redirect: 'manual'
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15000)
     });
     const loc = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : '';
     const m = String(loc || '').match(/\/file\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);

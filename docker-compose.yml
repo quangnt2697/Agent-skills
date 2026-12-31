@@ -36,7 +36,12 @@ services:
       - ./workspace:/workspace/workspace
       - ./.n8n-data:/workspace/.n8n-data
       - ./.cache:/workspace/.cache
-      - ./.n8n-errors.log:/workspace/.n8n-errors.log
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${N8N_PORT:-5678}/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     logging:
       driver: "json-file"
       options:
@@ -102,6 +107,12 @@ services:
       - ./references:/app/references:ro
       - ./node_modules/dotenv:/app/node_modules/dotenv:ro
       - ./.discord-data:/app/.discord-data
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('/app/.discord-data/health.json','utf8'));process.exit(d.ok&&d.connected&&(Date.now()-d.ts)<120000?0:1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     logging:
       driver: "json-file"
       options:

@@ -32,16 +32,21 @@ function main() {
     process.exit(1);
   }
 
-  const plugins = fs.readdirSync(PLUGINS_DIR).filter(d => fs.statSync(path.join(PLUGINS_DIR, d)).isDirectory());
+  const plugins = fs.readdirSync(PLUGINS_DIR).filter(d => fs.statSync(path.join(PLUGINS_DIR, d)).isDirectory()).sort();
   
   let allSkillDirs = [];
   let skillToPathMap = new Map();
+  let duplicateErrors = [];
   
   for (const plugin of plugins) {
     const skillsDir = path.join(PLUGINS_DIR, plugin, 'skills');
     if (fs.existsSync(skillsDir)) {
       const skillsInPlugin = fs.readdirSync(skillsDir).filter(d => fs.statSync(path.join(skillsDir, d)).isDirectory());
       for (const skill of skillsInPlugin) {
+        if (skillToPathMap.has(skill)) {
+          duplicateErrors.push(`Duplicate skill name "${skill}" found in both "${path.relative(PLUGINS_DIR, skillToPathMap.get(skill))}" and "${plugin}/skills"`);
+          continue;
+        }
         allSkillDirs.push(skill);
         skillToPathMap.set(skill, skillsDir);
       }
@@ -51,8 +56,12 @@ function main() {
   allSkillDirs.sort();
   const knownSkills = new Set(allSkillDirs);
 
-  let totalErrors   = 0;
+  let totalErrors   = duplicateErrors.length;
   let totalWarnings = 0;
+
+  for (const dup of duplicateErrors) {
+    console.log(`  ✗  ERROR: ${dup}`);
+  }
 
   for (const dirName of allSkillDirs) {
     const skillsDir = skillToPathMap.get(dirName);

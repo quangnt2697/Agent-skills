@@ -19,11 +19,12 @@
  *
  * Exit codes: 0 = all manifests agree, 1 = drift detected
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync as fsRealpath } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 
 const MANIFEST_PATHS = [
+  "package.json",
   "plugin.json",
   ".codex-plugin/plugin.json",
   ".claude-plugin/plugin.json",
@@ -49,9 +50,22 @@ const MANIFEST_PATHS = [
   "plugins/fintech-data/.codex-plugin/plugin.json",
 ];
 
-function readManifestVersion(manifestPath) {
+function readManifestVersions(manifestPath) {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  return manifest.version ?? manifest.plugins?.[0]?.version;
+  const entries = [];
+  const hasTopLevel = manifest.version !== undefined;
+  if (hasTopLevel) {
+    entries.push({ suffix: "", version: manifest.version });
+  }
+  if (Array.isArray(manifest.plugins)) {
+    for (let i = 0; i < manifest.plugins.length; i++) {
+      const v = manifest.plugins[i]?.version;
+      if (v !== undefined) {
+        entries.push({ suffix: !hasTopLevel && i === 0 ? "" : `#plugins[${i}]`, version: v });
+      }
+    }
+  }
+  return entries;
 }
 
 /**
@@ -63,9 +77,9 @@ function collectVersions(paths = MANIFEST_PATHS, root = "") {
   for (const manifestPath of paths) {
     const full = root ? `${root}/${manifestPath}` : manifestPath;
     if (!existsSync(full)) continue;
-    const version = readManifestVersion(full);
-    if (version === undefined) continue;
-    found.push({ path: manifestPath, version });
+    for (const entry of readManifestVersions(full)) {
+      found.push({ path: `${manifestPath}${entry.suffix}`, version: entry.version });
+    }
   }
   return found;
 }
@@ -104,8 +118,6 @@ function isMain() {
     return process.argv[1] === fileURLToPath(import.meta.url);
   }
 }
-
-import { realpathSync as fsRealpath } from "node:fs";
 
 if (isMain()) main();
 

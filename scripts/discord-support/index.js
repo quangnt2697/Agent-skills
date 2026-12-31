@@ -7,6 +7,8 @@
  *   node scripts/discord-support/index.js            # Khởi động bot lắng nghe realtime
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { redactSensitiveText } from '../lib/redact-secrets.js';
 import { sendSlackMessage } from '../lib/slack-client.js';
 import { loadSupportConfig, validateConfig } from './config.js';
@@ -18,6 +20,7 @@ import { buildCustomerAckMessage, buildSlackForumChannelPayload, buildSlackSuppo
 import { buildPolicyRefusalMessage, evaluateInboundQuestion } from './safety-guard.js';
 import { createKbScheduler } from './scheduler.js';
 import {
+  closeAllSupportDbs,
   findRecentDuplicateTicket,
   hasProcessedMessage,
   hasProcessedThread,
@@ -71,12 +74,23 @@ export function createSupportEventHandler(cfg, deps = {}) {
   // Khoá chống trùng trong tiến trình (khách gửi lại cùng câu hỏi khi tin trước còn đang xử lý LLM/KB)
   const inFlightDedupKeys = new Map();
 
+  const MAX_CHANNEL_META_CACHE = 500;
   const channelMetaCache = new Map();
+  const setChannelMeta = (key, value) => {
+    const k = String(key || '');
+    if (!k) return;
+    if (channelMetaCache.has(k)) channelMetaCache.delete(k);
+    else if (channelMetaCache.size >= MAX_CHANNEL_META_CACHE) {
+      const oldestKey = channelMetaCache.keys().next().value;
+      if (oldestKey !== undefined) channelMetaCache.delete(oldestKey);
+    }
+    channelMetaCache.set(k, value);
+  };
   if (cfg.discord.forumChannelId) {
-    channelMetaCache.set(String(cfg.discord.forumChannelId), { type: 15, name: 'forum-discussion' });
+    setChannelMeta(cfg.discord.forumChannelId, { type: 15, name: 'forum-discussion' });
   }
   if (cfg.discord.helpChannelId) {
-    channelMetaCache.set(String(cfg.discord.helpChannelId), { type: 0, name: 'help' });
+    setChannelMeta(cfg.discord.helpChannelId, { type: 0, name: 'help' });
   }
 
   let botUserId = deps.botUserId || '';
@@ -359,7 +373,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
       const info = await fetchChannel(cfg.discord.botToken, pid);
       if (info && info.id) {
         const meta = { type: Number(info.type), name: String(info.name || ''), parentId: String(info.parent_id || '') };
-        channelMetaCache.set(String(info.id), meta);
+        setChannelMeta(info.id, meta);
         return (meta.type === 15 || meta.type === 16) ? meta : null;
       }
     } catch (err) {
@@ -379,7 +393,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
         const info = await fetchChannel(cfg.discord.botToken, cid);
         if (info && info.id) {
           meta = { type: Number(info.type), name: String(info.name || ''), parentId: String(info.parent_id || '') };
-          channelMetaCache.set(cid, meta);
+          setChannelMeta(cid, meta);
         }
       } catch (err) {
         console.warn(`[discord-support] Không kiểm tra được thread ${cid}:`, err.message);
@@ -406,25 +420,25 @@ export function createSupportEventHandler(cfg, deps = {}) {
     if (eventType === 'GUILD_CREATE') {
       if (Array.isArray(data.channels)) {
         for (const ch of data.channels) {
-          if (ch?.id) channelMetaCache.set(String(ch.id), { type: Number(ch.type), name: String(ch.name || ''), parentId: String(ch.parent_id || '') });
+          if (ch?.id) setChannelMeta(ch.id, { type: Number(ch.type), name: String(ch.name || ''), parentId: String(ch.parent_id || '') });
         }
       }
       if (Array.isArray(data.threads)) {
         for (const th of data.threads) {
-          if (th?.id) channelMetaCache.set(String(th.id), { type: Number(th.type || 11), name: String(th.name || ''), parentId: String(th.parent_id || '') });
+          if (th?.id) setChannelMeta(th.id, { type: Number(th.type || 11), name: String(th.name || ''), parentId: String(th.parent_id || '') });
         }
       }
       return;
     }
     if ((eventType === 'CHANNEL_UPDATE' || eventType === 'THREAD_UPDATE') && data.id) {
-      channelMetaCache.set(String(data.id), { type: Number(data.type), name: String(data.name || ''), parentId: String(data.parent_id || '') });
+      setChannelMeta(data.id, { type: Number(data.type), name: String(data.name || ''), parentId: String(data.parent_id || '') });
       return;
     }
 
     // 0b. Kênh Forum mới được tạo (type 15 = GUILD_FORUM, 16 = GUILD_MEDIA) -> báo vào Slack
     if (eventType === 'CHANNEL_CREATE' && data.id) {
       const chType = Number(data.type);
-      channelMetaCache.set(String(data.id), { type: chType, name: String(data.name || '') });
+      setChannelMeta(data.id, { type: chType, name: String(data.name || '') });
       if (chType !== 15 && chType !== 16) return;
 
       const dedupMsgId = `forumch-${data.id}`;
@@ -473,7 +487,7 @@ export function createSupportEventHandler(cfg, deps = {}) {
     // A. Bài viết mới trong BẤT KỲ kênh Forum nào (type 15 / 16 hoặc DISCORD_FORUM_CHANNEL_ID)
     if (eventType === 'THREAD_CREATE') {
       if (data.id) {
-        channelMetaCache.set(String(data.id), {
+        setChannelMeta(data.id, {
           type: Number(data.type || 11),
           name: String(data.name || ''),
           parentId: String(data.parent_id || '')
@@ -748,6 +762,102 @@ export function createSupportEventHandler(cfg, deps = {}) {
   return { handleDispatch, setBotUserId, processCustomerQuestion, catchupMissedQuestions };
 }
 
+export function writeBotHealthFile(healthPath, connected, pid = process.pid) {
+  try {
+    fs.mkdirSync(path.dirname(healthPath), { recursive: true });
+    const tmpPath = `${healthPath}.${pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify({
+      ok: Boolean(connected),
+      connected: Boolean(connected),
+      pid,
+      ts: Date.now()
+    }), 'utf8');
+    fs.renameSync(tmpPath, healthPath);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function isBotHealthFileFresh(healthPath, maxAgeMs = 120000, now = Date.now()) {
+  try {
+    const d = JSON.parse(fs.readFileSync(healthPath, 'utf8'));
+    return Boolean(d && d.ok && d.connected && (now - d.ts) < maxAgeMs);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function bootstrapSupportGateway({
+  cfg,
+  handler,
+  scheduler,
+  createGateway = (opts) => new DiscordGatewayClient(opts),
+  healthPath = path.join(path.dirname(cfg.dbPath), 'health.json'),
+  logger = console
+} = {}) {
+  const inFlightDispatches = new Set();
+  const trackTask = (promise) => {
+    const p = Promise.resolve(promise).finally(() => inFlightDispatches.delete(p));
+    inFlightDispatches.add(p);
+    return p;
+  };
+  const writeHealth = (connected) => writeBotHealthFile(healthPath, connected, process.pid);
+
+  let healthTimer = null;
+  const gateway = createGateway({
+    botToken: cfg.discord.botToken,
+    onReady: (readyData) => {
+      const user = readyData?.user;
+      if (user?.id) handler.setBotUserId?.(user.id);
+      writeHealth(true);
+      if (!healthTimer) {
+        healthTimer = setInterval(() => {
+          writeHealth(gateway.isHealthy());
+        }, 30000);
+        healthTimer.unref?.();
+      }
+      logger.log(`🤖 Discord Support Bot đã sẵn sàng (${user?.username || 'Bot'})`);
+      logger.log(`   • Forum Channel ID: ${cfg.discord.forumChannelId || 'N/A'}`);
+      logger.log(`   • Help Channel ID : ${cfg.discord.helpChannelId || 'N/A'}`);
+      logger.log(`   • Staff Roles: ${cfg.discord.staffRoleIds?.size || 0} | Staff Users: ${cfg.discord.staffUserIds?.size || 0}`);
+      if ((cfg.discord.staffRoleIds?.size || 0) === 0 && (cfg.discord.staffUserIds?.size || 0) === 0) {
+        logger.warn('   ⚠️ Chưa cấu hình DISCORD_STAFF_ROLE_IDS/DISCORD_STAFF_USER_IDS — catch-up có thể nhầm Staff thành khách hàng và bắn lại câu hỏi đã trả lời.');
+      }
+      scheduler?.start?.();
+      if (cfg.catchup?.enabled !== false && typeof handler.catchupMissedQuestions === 'function') {
+        trackTask(handler.catchupMissedQuestions().catch((err) => logger.warn('[catch-up] Lỗi quét bù:', err.message)));
+      }
+    },
+    onDispatch: (t, d) => trackTask(handler.handleDispatch(t, d))
+  });
+
+  let shuttingDown = false;
+  const shutdown = async ({ exit = true } = {}) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.log('\n🔄 Đang dừng Discord Support Bot...');
+    if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+    writeHealth(false);
+    scheduler?.stop?.();
+    gateway.stop?.();
+    if (inFlightDispatches.size > 0) {
+      await Promise.race([
+        Promise.allSettled([...inFlightDispatches]),
+        new Promise((resolve) => setTimeout(resolve, 5000))
+      ]);
+    }
+    closeAllSupportDbs();
+    if (exit) process.exit(0);
+  };
+
+  // Reset health.json trước khi kết nối để tránh stale ok:true sau crash/SIGKILL trước khi WebSocket READY
+  writeHealth(false);
+  gateway.start();
+
+  return { gateway, healthPath, writeHealth, shutdown };
+}
+
 function main() {
   const args = process.argv.slice(2);
   const cfg = loadSupportConfig();
@@ -785,36 +895,9 @@ function main() {
 
   const handler = createSupportEventHandler(cfg);
   const scheduler = createKbScheduler(cfg);
-  const gateway = new DiscordGatewayClient({
-    botToken: cfg.discord.botToken,
-    onReady: (readyData) => {
-      const user = readyData?.user;
-      if (user?.id) handler.setBotUserId(user.id);
-      console.log(`🤖 Discord Support Bot đã sẵn sàng (${user?.username || 'Bot'})`);
-      console.log(`   • Forum Channel ID: ${cfg.discord.forumChannelId || 'N/A'}`);
-      console.log(`   • Help Channel ID : ${cfg.discord.helpChannelId || 'N/A'}`);
-      console.log(`   • Staff Roles: ${cfg.discord.staffRoleIds.size} | Staff Users: ${cfg.discord.staffUserIds.size}`);
-      if (cfg.discord.staffRoleIds.size === 0 && cfg.discord.staffUserIds.size === 0) {
-        console.warn('   ⚠️ Chưa cấu hình DISCORD_STAFF_ROLE_IDS/DISCORD_STAFF_USER_IDS — catch-up có thể nhầm Staff thành khách hàng và bắn lại câu hỏi đã trả lời.');
-      }
-      scheduler.start();
-      if (cfg.catchup?.enabled !== false) {
-        handler.catchupMissedQuestions().catch((err) => console.warn('[catch-up] Lỗi quét bù:', err.message));
-      }
-    },
-    onDispatch: (t, d) => handler.handleDispatch(t, d)
-  });
-
-  const shutdown = () => {
-    console.log('\n🔄 Đang dừng Discord Support Bot...');
-    scheduler.stop();
-    gateway.stop();
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-
-  gateway.start();
+  const { shutdown } = bootstrapSupportGateway({ cfg, handler, scheduler });
+  process.on('SIGINT', () => shutdown({ exit: true }));
+  process.on('SIGTERM', () => shutdown({ exit: true }));
 }
 
 const isCli = process.argv[1] && new URL(import.meta.url).pathname === process.argv[1];

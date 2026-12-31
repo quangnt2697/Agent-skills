@@ -11,6 +11,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const RUNNER = path.join(__dirname, '..', 'evals', 'run-evals.js');
+const SKILL_LINT = path.join(__dirname, '..', 'lib', 'skill-lint.js');
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -53,9 +54,11 @@ function completeCase(skillName, positivePrompt, topK = 1, files) {
 function makeSandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skills-run-evals-test-'));
   fs.mkdirSync(path.join(root, 'scripts', 'evals'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'cases'), { recursive: true });
   fs.mkdirSync(path.join(root, 'evals', 'fixtures', 'project'), { recursive: true });
   fs.copyFileSync(RUNNER, path.join(root, 'scripts', 'evals', 'run-evals.js'));
+  fs.copyFileSync(SKILL_LINT, path.join(root, 'scripts', 'lib', 'skill-lint.js'));
   fs.writeFileSync(path.join(root, 'evals', 'fixtures', 'project', 'context.txt'), 'fixture\n');
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ type: 'module' }));
   return root;

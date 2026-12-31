@@ -15,6 +15,27 @@ const json = (input && input.json) || {};
 // Pass-through lỗi từ entry/auth gate (không biến UNAUTHORIZED thành tài liệu rỗng)
 if (json.isError) return [{ json }];
 
+// Bắt lỗi HTTP 4xx/5xx trả về từ Confluence API (không nuốt thành 'Untitled Document')
+const rawStatus = Number(json.statusCode || json.status || (json.error && json.error.status) || 0);
+const hasApiErrors = Array.isArray(json.errors) && json.errors.length > 0 && !json.body;
+if (json.error || rawStatus >= 400 || hasApiErrors) {
+  const errMsg = (json.error && (json.error.message || json.error.description || (typeof json.error === 'string' ? json.error : '')))
+    || (hasApiErrors ? (json.errors[0].title || json.errors[0].detail || json.errors[0].message) : '')
+    || json.message
+    || `Confluence API trả về lỗi HTTP ${rawStatus || 500}`;
+  return [{
+    json: {
+      isError: true,
+      errorType: 'CONFLUENCE_API_ERROR',
+      httpStatus: rawStatus >= 400 ? rawStatus : 502,
+      error: String(errMsg),
+      pageId: json.id || json.pageId || '',
+      title: '',
+      markdownContent: ''
+    }
+  }];
+}
+
 // 1. Trích xuất thông tin trang Confluence
 const pageId = json.id || json.pageId || '';
 const title = json.title || 'Untitled Document';

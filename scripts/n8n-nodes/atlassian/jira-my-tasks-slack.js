@@ -41,6 +41,7 @@ const outputItems = [];
 
 for (const inputItem of allInputs) {
   const data = inputItem.json || {};
+  if (data._noDelta) continue;
   const issueKey = data.issueKey || '';
   if (!issueKey) continue;
 

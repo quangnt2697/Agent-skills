@@ -27,17 +27,50 @@ import dotenv from 'dotenv';
 
 const execFileAsync = promisify(execFile);
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+const PROJECTS_JSON_CONFIG_PATH = path.resolve(ROOT_DIR, 'config', 'projects.json');
+const PROJECTS_JSON_ROOT_PATH = path.resolve(ROOT_DIR, 'projects.json');
+const PROJECTS_EXAMPLE_CONFIG_PATH = path.resolve(ROOT_DIR, 'config', 'projects.json.example');
+const PROJECTS_EXAMPLE_ROOT_PATH = path.resolve(ROOT_DIR, 'projects.json.example');
+
+// Nạp .env trước khi đọc timeout / cấu hình; override=false nên không ghi đè biến shell đã đặt sẵn
+export function loadRepoSyncEnv(rootDir = ROOT_DIR) {
+  const envPath = path.resolve(rootDir, '.env');
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath, quiet: true });
+    return true;
+  }
+  return false;
+}
+
+loadRepoSyncEnv(ROOT_DIR);
+
+export function resolveGitTimeouts(env = process.env) {
+  const gitTimeoutMs = Math.max(5000, Number.parseInt(env?.REPO_SYNC_GIT_TIMEOUT_MS || '60000', 10) || 60000);
+  const netTimeoutMs = Math.max(15000, Number.parseInt(env?.REPO_SYNC_NET_TIMEOUT_MS || '180000', 10) || 180000);
+  return { gitTimeoutMs, netTimeoutMs };
+}
+
 /**
  * Chạy lệnh git không qua shell (chống command injection), bất đồng bộ.
  * Trả về stdout (đã trim). Ném lỗi kèm stderr khi thất bại.
  */
 async function git(cmd, { cwd, timeout } = {}) {
+  const effectiveTimeout = timeout ?? resolveGitTimeouts(process.env).gitTimeoutMs;
   const argv = Array.isArray(cmd)
     ? cmd.map(String)
     : [...cmd.replace(/^git\s+/, '').matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)]
         .map(m => m[1] ?? m[2] ?? m[3]);
   try {
-    const { stdout } = await execFileAsync('git', argv, { cwd, timeout, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const { stdout } = await execFileAsync('git', argv, {
+      cwd,
+      timeout: effectiveTimeout,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    });
     return stdout.trim();
   } catch (err) {
     const stderr = (err.stderr || '').toString().trim();
@@ -49,26 +82,13 @@ async function git(cmd, { cwd, timeout } = {}) {
 async function isValidBranchName(name) {
   if (!name || name.startsWith('-')) return false;
   try {
-    await execFileAsync('git', ['check-ref-format', '--branch', name]);
+    await execFileAsync('git', ['check-ref-format', '--branch', name], {
+      timeout: 5000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    });
     return true;
   } catch {
     return false;
-  }
-}
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '..', '..');
-const PROJECTS_JSON_CONFIG_PATH = path.resolve(ROOT_DIR, 'config', 'projects.json');
-const PROJECTS_JSON_ROOT_PATH = path.resolve(ROOT_DIR, 'projects.json');
-const PROJECTS_EXAMPLE_CONFIG_PATH = path.resolve(ROOT_DIR, 'config', 'projects.json.example');
-const PROJECTS_EXAMPLE_ROOT_PATH = path.resolve(ROOT_DIR, 'projects.json.example');
-
-// Tự động load .env nếu PROJECT_SCAN_DIRS chưa được set trong env
-if (!process.env.PROJECT_SCAN_DIRS) {
-  const envPath = path.resolve(ROOT_DIR, '.env');
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath, quiet: true });
   }
 }
 
@@ -429,7 +449,8 @@ export async function syncSingleRepo(repoPath, options = {}) {
     }
 
     // 3. Fetch toàn bộ các nhánh từ remote
-    await git(['fetch', '--all', '--prune'], { cwd: repoPath, timeout: 60000 });
+    const { netTimeoutMs } = resolveGitTimeouts(process.env);
+    await git(['fetch', '--all', '--prune'], { cwd: repoPath, timeout: netTimeoutMs });
 
     // 4. Lấy danh sách toàn bộ các nhánh local
     const branchListOut = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], { cwd: repoPath });
@@ -578,7 +599,7 @@ export async function syncSingleRepo(repoPath, options = {}) {
             bRes.status = 'BEHIND';
             bRes.message = `[Dry-run] Có ${behindCount} commit mới`;
           } else {
-            await git(['pull', '--ff-only'], { cwd: repoPath });
+            await git(['pull', '--ff-only'], { cwd: repoPath, timeout: netTimeoutMs });
             bRes.status = 'PULLED';
             bRes.message = `Đã kéo +${behindCount} commit`;
             hasPulled = true;

@@ -5,7 +5,7 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { openSupportDb } from './ticket-store.js';
+import { openSupportDb, withSupportDb } from './ticket-store.js';
 
 function ensureColumn(db, tableName, columnName, columnDef) {
   const cols = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
@@ -14,9 +14,10 @@ function ensureColumn(db, tableName, columnName, columnDef) {
   }
 }
 
-export function openKbDb(dbPath) {
-  const db = openSupportDb(dbPath);
+function applyKbSchema(db) {
   db.exec(`
+    PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS kb_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       source_type TEXT NOT NULL,
@@ -152,6 +153,21 @@ export function openKbDb(dbPath) {
   ensureColumn(db, 'kb_documents', 'doc_layer', "TEXT NOT NULL DEFAULT 'official_spec'");
   ensureColumn(db, 'kb_chunks', 'doc_layer', "TEXT NOT NULL DEFAULT 'official_spec'");
   ensureColumn(db, 'kb_qa', 'doc_layer', "TEXT NOT NULL DEFAULT 'discord_qa'");
+}
+
+export function withKbDb(dbPath, fn) {
+  return withSupportDb(dbPath, (db, entry) => {
+    if (!entry.kbInited) {
+      applyKbSchema(db);
+      entry.kbInited = true;
+    }
+    return fn(db);
+  });
+}
+
+export function openKbDb(dbPath) {
+  const db = openSupportDb(dbPath);
+  applyKbSchema(db);
   return db;
 }
 
@@ -182,8 +198,7 @@ export function upsertKbDocument(dbPath, {
 
   const scopeValue = normalizeScopeTagString(scopeTags, scopeTag);
   const hash = contentHash || sha256(`${title}\n${sourceUrl}\n${scopeValue}\n${docLayer}\n${cleanChunks.join('\n')}`);
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const existing = db.prepare('SELECT id, content_hash FROM kb_documents WHERE source_type = ? AND source_id = ?')
       .get(String(sourceType), String(sourceId));
     if (existing && existing.content_hash === hash) {
@@ -223,9 +238,7 @@ export function upsertKbDocument(dbPath, {
       db.exec('ROLLBACK');
       throw err;
     }
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function upsertKbQa(dbPath, {
@@ -244,8 +257,7 @@ export function upsertKbQa(dbPath, {
   const scopeValue = normalizeScopeTagString(scopeTags, scopeTag);
   const contentHash = sha256(`${q}\n${a}\n${scopeValue}\n${docLayer}\n${sourceUrl}`);
 
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const existing = db.prepare('SELECT question, answer, source_url, scope_tag, doc_layer FROM kb_qa WHERE source_id = ?')
       .get(String(sourceId));
     if (existing) {
@@ -267,9 +279,7 @@ export function upsertKbQa(dbPath, {
         updated_at = excluded.updated_at
     `).run(String(sourceId), String(channelType), q, a, String(sourceUrl), scopeValue, String(docLayer), now);
     return { skipped: false, changed: true };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 const STOPWORDS = new Set([
@@ -403,8 +413,7 @@ export function searchKb(dbPath, query, { limit = 8, scopeTags = [], maxChunksPe
   const ftsQuery = buildFtsOrQuery(query);
   if (!ftsQuery) return [];
 
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const cleanTags = Array.isArray(scopeTags) ? [...new Set(scopeTags.filter(Boolean))] : [];
     const candidatePool = [];
 
@@ -437,15 +446,12 @@ export function searchKb(dbPath, query, { limit = 8, scopeTags = [], maxChunksPe
     }
 
     return finalResults;
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function pruneKbDocuments(dbPath, keepByType = {}, managedTypes = ['agent-skills-repo', 'confluence-page', 'confluence-attachment', 'local-doc', 'dnse-official-docs']) {
   if (!dbPath || !fs.existsSync(dbPath)) return { removed: 0 };
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     let removed = 0;
     for (const sourceType of managedTypes) {
       const keepSet = new Set([...(keepByType[sourceType] || [])].map(String));
@@ -458,41 +464,32 @@ export function pruneKbDocuments(dbPath, keepByType = {}, managedTypes = ['agent
       }
     }
     return { removed };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function getKbStats(dbPath) {
   if (!dbPath || !fs.existsSync(dbPath)) return { documents: 0, chunks: 0, qa: 0, templates: 0, byScope: [] };
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const docs = db.prepare('SELECT COUNT(*) AS n FROM kb_documents').get().n;
     const chunks = db.prepare('SELECT COUNT(*) AS n FROM kb_chunks').get().n;
     const qa = db.prepare('SELECT COUNT(*) AS n FROM kb_qa').get().n;
     const templates = db.prepare('SELECT COUNT(*) AS n FROM kb_templates WHERE enabled = 1').get().n;
     const byScope = db.prepare('SELECT scope_tag, doc_layer, COUNT(*) AS docs, SUM(chunk_count) AS chunks FROM kb_documents GROUP BY scope_tag, doc_layer').all();
     return { documents: docs, chunks, qa, templates, byScope };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function getSyncState(dbPath, key) {
   if (!dbPath || !key || !fs.existsSync(dbPath)) return '';
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const row = db.prepare('SELECT value FROM kb_sync_state WHERE key = ?').get(String(key));
     return row ? String(row.value || '') : '';
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function setSyncState(dbPath, key, value) {
   if (!dbPath || !key) return;
-  const db = openKbDb(dbPath);
-  try {
+  withKbDb(dbPath, (db) => {
     const now = new Date().toISOString();
     db.prepare(`
       INSERT INTO kb_sync_state (key, value, updated_at)
@@ -501,9 +498,7 @@ export function setSyncState(dbPath, key, value) {
         value = excluded.value,
         updated_at = excluded.updated_at
     `).run(String(key), String(value ?? ''), now);
-  } finally {
-    db.close();
-  }
+  });
 }
 
 function parseJsonArraySafe(raw) {
@@ -535,8 +530,7 @@ export function upsertKbTemplate(dbPath, {
   const keywordsJson = JSON.stringify(parseJsonArraySafe(triggerKeywords));
   const fieldsJson = JSON.stringify(parseJsonArraySafe(requiredFields));
   const now = new Date().toISOString();
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     db.prepare(`
       INSERT INTO kb_templates (
         template_key, title, scope_tag, trigger_keywords, required_fields,
@@ -566,29 +560,23 @@ export function upsertKbTemplate(dbPath, {
       now
     );
     return { skipped: false, templateKey: key };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function setKbTemplateEnabled(dbPath, templateKey, enabled) {
   const key = String(templateKey || '').trim().toLowerCase();
   if (!dbPath || !key || !fs.existsSync(dbPath)) return { changed: 0 };
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const now = new Date().toISOString();
     const res = db.prepare('UPDATE kb_templates SET enabled = ?, updated_at = ? WHERE template_key = ?')
       .run(enabled ? 1 : 0, now, key);
     return { changed: Number(res.changes || 0) };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function listKbTemplates(dbPath, { onlyEnabled = true } = {}) {
   if (!dbPath || !fs.existsSync(dbPath)) return [];
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const sql = onlyEnabled
       ? 'SELECT * FROM kb_templates WHERE enabled = 1 ORDER BY updated_at DESC'
       : 'SELECT * FROM kb_templates ORDER BY updated_at DESC';
@@ -605,9 +593,7 @@ export function listKbTemplates(dbPath, { onlyEnabled = true } = {}) {
       enabled: Boolean(r.enabled),
       updatedAt: r.updated_at
     }));
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function searchKbTemplates(dbPath, query, { limit = 3, scopeTags = [] } = {}) {
@@ -616,8 +602,7 @@ export function searchKbTemplates(dbPath, query, { limit = 3, scopeTags = [] } =
   const ftsQuery = buildFtsOrQuery(query);
   if (!rawLower.trim()) return [];
 
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const ftsScores = new Map();
     if (ftsQuery) {
       const rows = db.prepare(`
@@ -663,15 +648,12 @@ export function searchKbTemplates(dbPath, query, { limit = 3, scopeTags = [] } =
     return scored
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function listRecentKbQa(dbPath, { sinceIso = '', limit = 200 } = {}) {
   if (!dbPath || !fs.existsSync(dbPath)) return [];
-  const db = openKbDb(dbPath);
-  try {
+  return withKbDb(dbPath, (db) => {
     const sql = sinceIso
       ? 'SELECT * FROM kb_qa WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT ?'
       : 'SELECT * FROM kb_qa ORDER BY updated_at DESC LIMIT ?';
@@ -688,7 +670,5 @@ export function listRecentKbQa(dbPath, { sinceIso = '', limit = 200 } = {}) {
       scopeTag: r.scope_tag,
       updatedAt: r.updated_at
     }));
-  } finally {
-    db.close();
-  }
+  });
 }
